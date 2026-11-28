@@ -65,6 +65,8 @@ test("takes the title from the file name and updates the Scenes sidebar", async 
   );
 
   await expect(page.getByLabel("Screenplay title")).toHaveValue("Night Shift");
+  // Importing opens a new script and shows the Scripts tab, so switch back to Scenes.
+  await page.getByRole("tab", { name: /Scenes/ }).click();
   const scenes = page.getByRole("navigation", { name: "Scenes" });
   await expect(scenes).toContainText("INT. WAREHOUSE - NIGHT");
   await expect(scenes).toContainText("EXT. LOADING DOCK - DAWN");
@@ -85,3 +87,124 @@ for (const { title, filename } of [
     expect((await exportFdx(page)).filename).toBe(filename);
   });
 }
+
+for (const { name, contents, message } of [
+  {
+    name: "broken.fdx",
+    contents: "<FinalDraft><Content><Paragraph>",
+    message: "This file is not a valid Final Draft document.",
+  },
+  {
+    name: "empty.fdx",
+    contents: '<?xml version="1.0"?><FinalDraft DocumentType="Script"><Content/></FinalDraft>',
+    message: "The Final Draft file contains no screenplay paragraphs.",
+  },
+]) {
+  test(`shows an error and keeps the draft when importing ${name} (#19)`, async ({ page }) => {
+    await importFdx(page, "Keep.fdx", fdxDocument([{ type: "Action", text: "Keep this draft." }]));
+    await expect(page.getByLabel("Screenplay title")).toHaveValue("Keep");
+    const before = await renderedParagraphs(page);
+
+    await importFdx(page, name, contents);
+
+    await expect(page.getByRole("alert")).toHaveText(message);
+    await expect(page.getByLabel("Screenplay title")).toHaveValue("Keep");
+    expect(await renderedParagraphs(page)).toEqual(before);
+  });
+}
+
+test("importing over a non-empty draft keeps that draft (#20)", async ({ page }) => {
+  const editor = page.locator(".paragraph-editor[data-paragraph-id]").first();
+  await editor.click();
+  await page.keyboard.type("INT. MY OWN DRAFT - DAY");
+  await editor.blur();
+  const titleInput = page.getByLabel("Screenplay title");
+  const originalTitle = await titleInput.inputValue();
+
+  await importFdx(page, "Imported.fdx", fdxDocument([{ type: "Action", text: "From the file." }]));
+
+  await expect(titleInput).toHaveValue("Imported");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "action", text: "From the file." }]);
+
+  await page.getByRole("tab", { name: /Scripts/ }).click();
+  const scripts = page.getByRole("navigation", { name: "Scripts" });
+  await scripts.getByRole("button", { name: originalTitle }).click();
+  await expect(titleInput).toHaveValue(originalTitle);
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "scene-heading", text: "INT. MY OWN DRAFT - DAY" }]);
+});
+
+test("imports wrapped dual dialogue as separate paragraphs (#18)", async ({ page }) => {
+  await importFdx(
+    page,
+    "Dual.fdx",
+    fdxDocument(`<Paragraph Type="Action"><Text>They speak at once.</Text></Paragraph>
+    <Paragraph>
+      <DualDialogue>
+        <Paragraph Type="Character"><Text>ANNA</Text></Paragraph>
+        <Paragraph Type="Dialogue"><Text>Left side.</Text></Paragraph>
+        <Paragraph Type="Character"><Text>BEN</Text></Paragraph>
+        <Paragraph Type="Dialogue"><Text>Right side.</Text></Paragraph>
+      </DualDialogue>
+    </Paragraph>`),
+  );
+
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "action", text: "They speak at once." },
+      { type: "character", text: "ANNA" },
+      { type: "dialogue", text: "Left side." },
+      { type: "character", text: "BEN" },
+      { type: "dialogue", text: "Right side." },
+    ]);
+});
+
+test("editing a paragraph with a duplicated UUID changes only that paragraph (#17)", async ({
+  page,
+}) => {
+  const uuid = "11111111-2222-3333-4444-555555555555";
+  await importFdx(
+    page,
+    "Dupes.fdx",
+    fdxDocument([
+      { type: "Action", text: "First line.", uuid },
+      { type: "Action", text: "Second line.", uuid },
+    ]),
+  );
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "action", text: "First line." },
+      { type: "action", text: "Second line." },
+    ]);
+
+  const editors = page.locator(".paragraph-editor[data-paragraph-id]");
+  for (const [index, suffix] of [
+    [0, " One."],
+    [1, " Two."],
+  ] as const) {
+    await editors.nth(index).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(suffix);
+    await editors.nth(index).blur();
+  }
+  const expected = [
+    { type: "action", text: "First line. One." },
+    { type: "action", text: "Second line. Two." },
+  ];
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+
+  await page.reload();
+  // A reload reopens the default local draft; switch back to the imported script.
+  await page.getByRole("tab", { name: /Scripts/ }).click();
+  await page
+    .getByRole("navigation", { name: "Scripts" })
+    .getByRole("button", { name: "Dupes" })
+    .click();
+  await expect(page.getByLabel("Screenplay title")).toHaveValue("Dupes");
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+});
