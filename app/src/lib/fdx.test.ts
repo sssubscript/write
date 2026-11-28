@@ -35,6 +35,28 @@ describe("FDX document model", () => {
     ]);
   });
 
+  it("imports dual dialogue wrapped in an untyped paragraph as separate elements", () => {
+    const wrapped = `<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Scene Heading"><Text>INT. KITCHEN - DAY</Text></Paragraph>
+<Paragraph><DualDialogue>
+<Paragraph Type="Character"><Text>BOB</Text></Paragraph>
+<Paragraph Type="Dialogue"><Text>Hi there.</Text></Paragraph>
+<Paragraph Type="Character"><Text>ALICE</Text></Paragraph>
+<Paragraph Type="Dialogue"><Text>Hello!</Text></Paragraph>
+</DualDialogue></Paragraph>
+<Paragraph Type="Action"><Text>They hug.</Text></Paragraph>
+</Content></FinalDraft>`;
+
+    expect(parseFdx(wrapped).map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "scene-heading", text: "INT. KITCHEN - DAY" },
+      { type: "character", text: "BOB" },
+      { type: "dialogue", text: "Hi there." },
+      { type: "character", text: "ALICE" },
+      { type: "dialogue", text: "Hello!" },
+      { type: "action", text: "They hug." },
+    ]);
+  });
+
   it("exports a Final Draft document that round-trips text and element types", () => {
     const paragraphs = parseFdx(document);
     const withoutIds = (items: typeof paragraphs) =>

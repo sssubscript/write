@@ -73,6 +73,20 @@ const finalDraftType: Record<ParagraphType, string> = {
 
 const id = () => crypto.randomUUID();
 
+const childrenNamed = (element: Element, name: string) =>
+  Array.from(element.children).filter((child) => child.localName.toLowerCase() === name);
+
+// Final Draft writes dual dialogue either directly under <Content> or wrapped in an
+// untyped <Paragraph>; in both cases the speeches are the inner paragraphs, in order.
+function contentParagraphs(element: Element): Element[] {
+  const name = element.localName.toLowerCase();
+  if (name === "dualdialogue") return childrenNamed(element, "paragraph");
+  if (name !== "paragraph") return [];
+  const dual = childrenNamed(element, "dualdialogue");
+  if (dual.length === 0) return [element];
+  return dual.flatMap((block) => childrenNamed(block, "paragraph"));
+}
+
 export function parseFdx(xml: string): ScreenplayParagraph[] {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (
@@ -89,9 +103,8 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
 
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  return Array.from(
-    content.querySelectorAll(":scope > Paragraph, :scope > DualDialogue > Paragraph"),
-  )
+  return Array.from(content.children)
+    .flatMap(contentParagraphs)
     .map((element) => ({
       id: id(),
       type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
