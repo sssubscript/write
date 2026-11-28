@@ -21,6 +21,7 @@ import {
   mergeWithNextElement,
 } from "./lib/editor_key_behavior";
 import { type EditorMode, editorModes } from "./lib/editor_mode";
+import { exportFilename } from "./lib/export_filename";
 import {
   cycleParagraphType,
   nextParagraphType,
@@ -503,7 +504,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     const blob = new Blob([serializeFdx(snapshot.paragraphs)], { type: "application/xml" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${snapshot.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "screenplay"}.fdx`;
+    link.download = exportFilename(snapshot.title, "fdx");
     link.click();
     URL.revokeObjectURL(link.href);
     analytics.track("document exported", { format: "fdx" });
@@ -516,7 +517,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${snapshot.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "screenplay"}.subscript`;
+    link.download = exportFilename(snapshot.title, "subscript");
     link.click();
     URL.revokeObjectURL(link.href);
     analytics.track("document exported", { format: "subscript" });
@@ -532,7 +533,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     body.append(
       "file",
       new Blob([serializeFdx(snapshot.paragraphs)], { type: "application/vnd.finaldraft" }),
-      `${snapshot.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "screenplay"}.fdx`,
+      exportFilename(snapshot.title, "fdx"),
     );
 
     try {
