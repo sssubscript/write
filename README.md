@@ -1,5 +1,8 @@
 # Write
 
+[![Maintainability](https://qlty.sh/gh/sssubscript/projects/write/maintainability.svg)](https://qlty.sh/gh/sssubscript/projects/write)
+[![Code Coverage](https://qlty.sh/gh/sssubscript/projects/write/coverage.svg)](https://qlty.sh/gh/sssubscript/projects/write)
+
 Write is a free, open-source, local-first screenwriting app. No account, no server, no lock-in: your script lives in your browser, syncs peer-to-peer when you collaborate, and every edit is cryptographically signed so you always know who wrote what.
 
 Write is a project of **[Subscript](https://subscript.to)** — a home for screenwriters to get their scripts read, reviewed, and into festivals and contests. Write is Subscript's answer to "where do I actually write the thing?" It's free and open source because the tool you draft in shouldn't be a subscription. If you want feedback on a finished draft, a home for your script, or to submit to contests, that's what [subscript.to](https://subscript.to) is for.
