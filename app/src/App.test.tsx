@@ -88,3 +88,34 @@ describe("analytics bridge", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }, 15000);
 });
+
+describe("Final Draft import", () => {
+  const importFdx = async (host: HTMLElement, contents: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      // jsdom's File lacks text(), which the import reads the file with.
+      value: [Object.assign(new File([contents], "bad.fdx"), { text: async () => contents })],
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return waitFor(() => host.querySelector<HTMLElement>(".import-error"));
+  };
+
+  it.each([
+    ["not xml", "This file is not a valid Final Draft document."],
+    [
+      "<FinalDraft><Content/></FinalDraft>",
+      "The Final Draft file contains no screenplay paragraphs.",
+    ],
+  ])("shows an error instead of failing silently for %s", async (contents, message) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const handle = mount(host);
+    await waitFor(() => firstParagraph(host));
+
+    const error = await importFdx(host, contents);
+    expect(error.getAttribute("role")).toBe("alert");
+    expect(error.textContent).toBe(message);
+    handle.unmount();
+  });
+});

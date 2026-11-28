@@ -226,6 +226,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const [loglineDraft, setLoglineDraft] = useState("");
   const [genreDraft, setGenreDraft] = useState<string[]>([]);
   const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "uploading" | "error">("idle");
+  const [importError, setImportError] = useState<string | null>(null);
   const [newScriptOpen, setNewScriptOpen] = useState(false);
   const [newScriptTitle, setNewScriptTitle] = useState("");
   const [pendingProjectTitle, setPendingProjectTitle] = useState("Untitled screenplay");
@@ -1106,7 +1107,14 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
               accept=".fdx,application/xml,text/xml"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) void importFile(file);
+                if (file) {
+                  setImportError(null);
+                  importFile(file).catch((error: unknown) => {
+                    setImportError(
+                      error instanceof Error ? error.message : "The file could not be imported.",
+                    );
+                  });
+                }
                 event.currentTarget.value = "";
               }}
             />
@@ -1152,6 +1160,11 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             {feedbackStatus === "error" && (
               <span className="feedback-error" role="status">
                 Upload failed. Try again.
+              </span>
+            )}
+            {importError && (
+              <span className="feedback-error import-error" role="alert">
+                {importError}
               </span>
             )}
           </div>
