@@ -25,13 +25,13 @@ describe("FDX document model", () => {
   it("imports semantic paragraphs, inline runs, and dual dialogue content", () => {
     const paragraphs = parseFdx(document);
 
-    expect(paragraphs).toEqual([
-      { id: "scene-1", type: "scene-heading", text: "INT. ROOM - NIGHT" },
-      { id: "action-1", type: "action", text: "One careful cut." },
-      { id: "ada", type: "character", text: "ADA" },
-      { id: "left", type: "dialogue", text: "Left side." },
-      { id: "lin", type: "character", text: "LIN" },
-      { id: "right", type: "dialogue", text: "Right side." },
+    expect(paragraphs.map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "scene-heading", text: "INT. ROOM - NIGHT" },
+      { type: "action", text: "One careful cut." },
+      { type: "character", text: "ADA" },
+      { type: "dialogue", text: "Left side." },
+      { type: "character", text: "LIN" },
+      { type: "dialogue", text: "Right side." },
     ]);
   });
 
@@ -59,7 +59,34 @@ describe("FDX document model", () => {
 
   it("exports a Final Draft document that round-trips text and element types", () => {
     const paragraphs = parseFdx(document);
-    expect(parseFdx(serializeFdx(paragraphs))).toEqual(paragraphs);
+    const withoutIds = (items: typeof paragraphs) =>
+      items.map(({ type, text }) => ({ type, text }));
+    expect(withoutIds(parseFdx(serializeFdx(paragraphs)))).toEqual(withoutIds(paragraphs));
+  });
+
+  it("assigns unique ids even when the file repeats or omits paragraph UUIDs", () => {
+    const paragraphs = parseFdx(`<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Scene Heading"><Text>INT. KITCHEN - DAY</Text></Paragraph>
+<Paragraph Type="Action" UUID="dup"><Text>Line one</Text></Paragraph>
+<Paragraph Type="Action" UUID="dup"><Text>Line two same uuid</Text></Paragraph>
+<Paragraph Type="Action" Id="dup"><Text>Line three same id</Text></Paragraph>
+</Content></FinalDraft>`);
+
+    expect(paragraphs.map(({ text }) => text)).toEqual([
+      "INT. KITCHEN - DAY",
+      "Line one",
+      "Line two same uuid",
+      "Line three same id",
+    ]);
+    const ids = paragraphs.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).not.toContain("dup");
+  });
+
+  it("assigns fresh ids each time the same file is imported", () => {
+    const first = parseFdx(document).map(({ id }) => id);
+    const second = parseFdx(document).map(({ id }) => id);
+    expect(first.filter((id) => second.includes(id))).toEqual([]);
   });
 
   it("rejects malformed and unrelated XML", () => {
