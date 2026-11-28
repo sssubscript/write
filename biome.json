@@ -5,6 +5,8 @@
       "app/src/**/*.{ts,tsx,js,jsx,json}",
       "app/worker/**/*.{ts,tsx,js,jsx,json}",
       "app/vite.config.ts",
+      "app/playwright.config.ts",
+      "app/e2e/**/*.ts",
       "signaling/src/**/*.{ts,tsx,js,jsx,json}",
       "package.json",
       "biome.json"

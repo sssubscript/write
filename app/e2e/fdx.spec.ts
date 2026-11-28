@@ -13,7 +13,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("round-trips styled text runs, entities, and every paragraph type", async ({ page }) => {
-  const xml = fdxDocument(`<Paragraph Type="Scene Heading"><Text>INT. DINER - </Text><Text Style="Bold">NIGHT</Text></Paragraph>
+  const xml =
+    fdxDocument(`<Paragraph Type="Scene Heading"><Text>INT. DINER - </Text><Text Style="Bold">NIGHT</Text></Paragraph>
     <Paragraph Type="Action"><Text>Salt &amp; pepper </Text><Text Style="Italic">shakers</Text><Text> rattle.</Text></Paragraph>
     <Paragraph Type="Character"><Text>MAYA</Text></Paragraph>
     <Paragraph Type="Parenthetical"><Text>(whispering)</Text></Paragraph>

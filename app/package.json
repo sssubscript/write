@@ -9,6 +9,7 @@
     "build:embed": "tsc -b && vite build --config vite.embed.config.ts",
     "lint": "tsc -b && biome check src vite.config.ts vite.embed.config.ts",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "cf:dev": "pnpm run build && wrangler dev",
     "deploy:dry-run": "pnpm run build && wrangler deploy --dry-run",
     "deploy": "pnpm run build && wrangler deploy"
