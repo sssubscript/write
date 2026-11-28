@@ -55,6 +55,60 @@ describe("screenplay editing", () => {
   }, 15000);
 });
 
+describe("FDX import", () => {
+  it("opens the import as a new script and keeps the open draft", async () => {
+    // jsdom does not implement scrolling, which opening a new script uses.
+    Element.prototype.scrollTo ??= () => undefined;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const handle = mount(host);
+    const paragraph = await waitFor(() => firstParagraph(host));
+    const editable = paragraph.closest<HTMLElement>(".screenplay-editable")!;
+    paragraph.textContent = "INT. HOUSE - NIGHT";
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild!, paragraph.textContent.length);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    editable.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const originalScriptCount = host.querySelectorAll(
+      ".script-list button:not(.script-list__new)",
+    ).length;
+
+    const fdx = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="3"><Content>
+<Paragraph Type="Scene Heading"><Text>EXT. FIELD - DAY</Text></Paragraph>
+</Content></FinalDraft>`;
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      // jsdom's File has no text(), so hand the input a minimal file-like object.
+      value: [{ name: "Imported Pilot.fdx", text: async () => fdx }],
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const texts = () =>
+      [...host.querySelectorAll(".paragraph-editor[data-paragraph-id]")].map(
+        (element) => element.textContent,
+      );
+    await waitFor(() => texts().includes("EXT. FIELD - DAY"));
+    expect(texts()).not.toContain("INT. HOUSE - NIGHT");
+    const scriptButtons = () => [
+      ...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)"),
+    ];
+    await waitFor(() => scriptButtons().length > originalScriptCount);
+    expect(host.querySelector(".script-list .is-active")?.textContent).toContain("Imported Pilot");
+
+    // The draft that was open before the import is still there, unchanged.
+    scriptButtons()
+      .find((button) => !button.classList.contains("is-active"))!
+      .click();
+    await waitFor(() => texts().includes("INT. HOUSE - NIGHT"));
+    handle.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }, 15000);
+});
+
 describe("analytics bridge", () => {
   it("emits content-free lifecycle events to a host-injected bridge", async () => {
     // jsdom does not implement scrolling, which creating a script uses.
