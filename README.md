@@ -15,7 +15,28 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 - **Peer-to-peer collaboration**: share a link and collaborators sync directly with you over WebRTC ([Yjs](https://yjs.dev/) + [y-webrtc](https://github.com/yjs/y-webrtc)). There's no central server that stores your document.
 - **Signed provenance**: every edit and annotation is signed with a device-local Ed25519 key, so you can always verify who wrote or commented on a passage.
 - **No account required**: a self-issued, device-bound identity is created automatically. Give your device a name and start writing.
-- **Screenplay-native editing**: scene headings, action, dialogue, and the rest of standard screenplay format, with Final Draft (FDX) import and export.
+- **Screenplay-native editing**: scene headings, action, dialogue, and the rest of standard screenplay format, with Final Draft (FDX) import and export (see [Importing and exporting](#importing-and-exporting) for what carries over).
+
+## Importing and exporting
+
+Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
+
+**Import FDX replaces the open script.** It doesn't add a new script. The imported file overwrites the script you have open, along with its notes, its saved signed versions, its logline and genres, and its undo history. The script takes its title from the file name. Nothing asks you to confirm, and you can't undo it ([#20](https://github.com/sssubscript/write/issues/20)). If you want to keep the current script, export it first (**Export signed archive** saves a copy that includes notes and signed history), or create a new script and import into that.
+
+What an import keeps and what it drops:
+
+| Final Draft feature | On import |
+| --- | --- |
+| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action. |
+| Paragraph text | Kept. Empty Action paragraphs are dropped. |
+| Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped. |
+| Dual dialogue | Not supported. Final Draft's dual-dialogue blocks are imported as a single Action paragraph ([#18](https://github.com/sssubscript/write/issues/18)). |
+| Title page | Dropped. |
+| Scene numbers | Dropped. |
+| Revisions (revision marks, colors, and sets) | Dropped. Only the current text is imported. |
+| Script notes, page layout, headers and footers, SmartType lists | Dropped. |
+
+**Export FDX writes a minimal file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To keep notes and signed history, use **Export signed archive** instead.
 
 ## Developing
 

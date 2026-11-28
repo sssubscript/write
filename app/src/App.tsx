@@ -226,9 +226,14 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const [loglineDraft, setLoglineDraft] = useState("");
   const [genreDraft, setGenreDraft] = useState<string[]>([]);
   const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "uploading" | "error">("idle");
+  const [importError, setImportError] = useState<string | null>(null);
   const [newScriptOpen, setNewScriptOpen] = useState(false);
   const [newScriptTitle, setNewScriptTitle] = useState("");
   const [pendingProjectTitle, setPendingProjectTitle] = useState("Untitled screenplay");
+  // Paragraphs an import opens into a brand-new script, keyed by that script's id.
+  const pendingImport = useRef<{ projectId: string; paragraphs: ScreenplayParagraph[] } | null>(
+    null,
+  );
   const [focusParagraphId, setFocusParagraphId] = useState<string | null>(null);
   const [activeParagraphId, setActiveParagraphId] = useState<string | null>(null);
   const [hoveredParagraphId, setHoveredParagraphId] = useState<string | null>(null);
@@ -366,9 +371,13 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
         config,
         projectId,
         pendingProjectTitle,
+        pendingImport.current?.projectId === projectId
+          ? pendingImport.current.paragraphs
+          : undefined,
       );
       opened = loadedProject;
       if (!active) return loadedProject.destroy();
+      if (pendingImport.current?.projectId === projectId) pendingImport.current = null;
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
@@ -497,7 +506,10 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     const paragraphs = parseFdx(await file.text());
     if (!paragraphs.length)
       throw new Error("The Final Draft file contains no screenplay paragraphs.");
-    await project.replaceDocument(file.name.replace(/\.fdx$/i, ""), paragraphs);
+    // Import into a new script so the open draft, its notes, and its saved versions are kept.
+    const nextProjectId = crypto.randomUUID();
+    pendingImport.current = { projectId: nextProjectId, paragraphs };
+    openNewScript(nextProjectId, file.name.replace(/\.fdx$/i, "").trim() || "Untitled screenplay");
   };
 
   const exportFile = () => {
@@ -752,9 +764,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     setProjectId(nextProjectId);
   };
 
-  const createScript = () => {
-    const title = newScriptTitle.trim() || "Untitled screenplay";
-    const nextProjectId = crypto.randomUUID();
+  const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
       setNewScriptOpen(false);
       setNewScriptTitle("");
@@ -764,9 +774,13 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
       setProject(null);
       setProjectId(nextProjectId);
     });
-    analytics.track("document created");
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
     setFocusParagraphId(null);
+  };
+
+  const createScript = () => {
+    openNewScript(crypto.randomUUID(), newScriptTitle.trim() || "Untitled screenplay");
+    analytics.track("document created");
   };
 
   const insertElement = async (afterId: string, type: ParagraphType) => {
@@ -1106,7 +1120,14 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
               accept=".fdx,application/xml,text/xml"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) void importFile(file);
+                if (file) {
+                  setImportError(null);
+                  importFile(file).catch((error: unknown) => {
+                    setImportError(
+                      error instanceof Error ? error.message : "The file could not be imported.",
+                    );
+                  });
+                }
                 event.currentTarget.value = "";
               }}
             />
@@ -1152,6 +1173,11 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             {feedbackStatus === "error" && (
               <span className="feedback-error" role="status">
                 Upload failed. Try again.
+              </span>
+            )}
+            {importError && (
+              <span className="feedback-error import-error" role="alert">
+                {importError}
               </span>
             )}
           </div>

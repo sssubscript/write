@@ -268,6 +268,7 @@ export class LocalProject {
     config: WriteConfig,
     projectId = "local-draft",
     initialTitle = "Untitled screenplay",
+    initialParagraphs?: ScreenplayParagraph[],
   ) {
     // Opening the same empty project twice (e.g. a StrictMode double effect) would create two
     // blank documents that merge in IndexedDB, so each open waits for the previous one to finish.
@@ -277,7 +278,9 @@ export class LocalProject {
       await project.persistence.whenSynced;
       project.migrateParagraphText();
       if (project.paragraphStore.length === 0) {
-        project.createDocument(initialTitle);
+        if (initialParagraphs?.length)
+          await project.replaceDocument(initialTitle, initialParagraphs);
+        else project.createDocument(initialTitle);
       }
       return project;
     });

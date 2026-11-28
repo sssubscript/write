@@ -21,4 +21,29 @@ describe("LocalProject.open", () => {
       reopened.destroy();
     }
   });
+
+  it("opens an empty project with initial paragraphs as an import", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `import-open-${crypto.randomUUID()}`;
+    const paragraphs = [
+      { id: "scene-1", type: "scene-heading" as const, text: "EXT. FIELD - DAY" },
+      { id: "action-1", type: "action" as const, text: "Wind." },
+    ];
+
+    const project = await LocalProject.open(
+      identity,
+      defaultConfig,
+      projectId,
+      "Pilot",
+      paragraphs,
+    );
+    try {
+      const snapshot = project.snapshot();
+      expect(snapshot.title).toBe("Pilot");
+      expect(snapshot.paragraphs.map(({ text }) => text)).toEqual(["EXT. FIELD - DAY", "Wind."]);
+      expect(snapshot.operations.map(({ payload }) => payload.kind)).toEqual(["import"]);
+    } finally {
+      project.destroy();
+    }
+  });
 });
