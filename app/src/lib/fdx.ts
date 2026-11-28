@@ -87,11 +87,13 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
   );
   if (!content) return [];
 
+  // File UUIDs are ignored: hand-edited or merged files often repeat them, and
+  // duplicate ids make edits land in the wrong paragraph.
   return Array.from(
     content.querySelectorAll(":scope > Paragraph, :scope > DualDialogue > Paragraph"),
   )
     .map((element) => ({
-      id: element.getAttribute("UUID") || element.getAttribute("Id") || id(),
+      id: id(),
       type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
       text:
         Array.from(element.children)
