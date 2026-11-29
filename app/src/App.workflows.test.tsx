@@ -612,8 +612,6 @@ describe("versions", () => {
   it("lists the previewed version's scenes and notes while previewing it", async () => {
     await setup();
     await type(0, "INT. HOUSE - DAY");
-    // Let the typed edit commit before annotating it.
-    await sleep(450);
     await click(button("Annotate", host));
     await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
     selectInTextarea(0, 5, 10);
@@ -630,7 +628,6 @@ describe("versions", () => {
     // v1 renames the scene and adds a second note.
     await click(button("Write", host));
     await type(0, "INT. HOUSE - DAY LATER");
-    await sleep(450);
     await click(button("Annotate", host));
     await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
     selectInTextarea(0, 17, 22);

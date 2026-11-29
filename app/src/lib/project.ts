@@ -460,6 +460,9 @@ export class LocalProject {
   }
 
   async addAnnotation(annotation: Omit<Annotation, "id" | "createdAt">) {
+    // The range is measured against the text on screen, so commit any pending
+    // edit first; otherwise that edit would later shift the new note.
+    await this.flushPendingEdits();
     const complete: Annotation = {
       ...annotation,
       id: crypto.randomUUID(),
