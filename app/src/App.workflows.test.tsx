@@ -237,6 +237,37 @@ describe("writing with the keyboard", () => {
     expect(paragraphs()).toHaveLength(1);
   });
 
+  it("pushes an element down on Enter at its start and keeps the caret there", async () => {
+    await setup();
+    await type(0, "INT. HOUSE - DAY");
+    await press(paragraphs()[0], "Enter");
+    await waitFor(() => paragraphs().length === 2);
+    await type(1, "Mara walks in.");
+    const caretAtStartOf = (text: string) => {
+      const selection = window.getSelection()!;
+      const element = selection.anchorNode?.parentElement?.closest<HTMLElement>(
+        "[data-paragraph-id]",
+      );
+      return selection.isCollapsed && selection.anchorOffset === 0 && element?.textContent === text;
+    };
+
+    // At a later element, the new one goes above it, typed as it would follow the previous one.
+    placeCaret(paragraphs()[1], 0);
+    await press(paragraphs()[1], "Enter");
+    await waitFor(() => paragraphs().length === 3);
+    expect(texts()).toEqual(["INT. HOUSE - DAY", "", "Mara walks in."]);
+    expect(types()).toEqual(["scene-heading", "action", "action"]);
+    await waitFor(() => caretAtStartOf("Mara walks in."));
+
+    // At the first element, the new one takes the element's own type.
+    placeCaret(paragraphs()[0], 0);
+    await press(paragraphs()[0], "Enter");
+    await waitFor(() => paragraphs().length === 4);
+    expect(texts()).toEqual(["", "INT. HOUSE - DAY", "", "Mara walks in."]);
+    expect(types()).toEqual(["scene-heading", "scene-heading", "action", "action"]);
+    await waitFor(() => caretAtStartOf("INT. HOUSE - DAY"));
+  });
+
   it("merges, removes, and steps over empty elements with Delete and Backspace", async () => {
     await setup();
     await type(0, "FADE IN:");
