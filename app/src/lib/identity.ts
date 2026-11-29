@@ -559,7 +559,7 @@ export async function verify<T>(entry: Signed<T>) {
       "createdAt" in (entry.payload as object)
         ? String((entry.payload as { createdAt?: string }).createdAt)
         : undefined;
-    return verifyIdentity(entry.author, createdAt);
+    return await verifyIdentity(entry.author, createdAt);
   } catch {
     return false;
   }
