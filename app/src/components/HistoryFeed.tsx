@@ -23,6 +23,15 @@ export const historyCardCaption = (
   return `${relation} ${checkpointVersion(parent, checkpoints)}`;
 };
 
+const historyCardKindLabel = (entry: Checkpoint) =>
+  entry.payload.kind === "auto" ? "Saved automatically" : "Saved manually";
+
+/** The "What changed?" message saved with a version, unless it only repeats the kind. */
+export const historyCardMessage = (entry: Checkpoint) => {
+  const message = entry.payload.message?.trim();
+  return message && message !== historyCardKindLabel(entry) ? message : null;
+};
+
 const historyCardClassName = (
   entry: Checkpoint,
   currentVersionId: string | null,
@@ -44,6 +53,7 @@ function HistoryCard({
   onPreview: (commitId: string) => void;
 }) {
   const branchDepth = Math.min(3, checkpointBranchDepth(entry.payload.id, checkpoints));
+  const message = historyCardMessage(entry);
   return (
     <button
       className={historyCardClassName(entry, currentVersionId, previewCommitId)}
@@ -59,9 +69,9 @@ function HistoryCard({
           timeStyle: "short",
         })}
       </time>
+      {message && <span className="history-card__message">{message}</span>}
       <p>
-        {entry.payload.kind === "auto" ? "Saved automatically" : "Saved manually"} ·{" "}
-        {entry.payload.operationCount} signed changes
+        {historyCardKindLabel(entry)} · {entry.payload.operationCount} signed changes
       </p>
       <small>{historyCardCaption(entry, checkpoints, currentVersionId)}</small>
       <code>{shortId(entry.payload.stateHash)}</code>
