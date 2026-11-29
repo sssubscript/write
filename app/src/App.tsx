@@ -235,6 +235,12 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     null,
   );
   const [focusParagraphId, setFocusParagraphId] = useState<string | null>(null);
+  // Whether the next `focusParagraphId` focus puts the caret at the end instead of the start.
+  const focusParagraphAtEnd = useRef(false);
+  const focusParagraph = (paragraphId: string | null, atEnd = false) => {
+    focusParagraphAtEnd.current = atEnd;
+    setFocusParagraphId(paragraphId);
+  };
   const [activeParagraphId, setActiveParagraphId] = useState<string | null>(null);
   const [hoveredParagraphId, setHoveredParagraphId] = useState<string | null>(null);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
@@ -287,8 +293,14 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     const editor = input.closest<HTMLElement>(".screenplay-editable");
     editor?.focus();
     const range = document.createRange();
-    range.selectNodeContents(input);
-    range.collapse(true);
+    const lastChild = input.lastChild;
+    if (focusParagraphAtEnd.current && lastChild?.nodeType === Node.TEXT_NODE) {
+      range.setStart(lastChild, lastChild.textContent!.length);
+    } else {
+      range.selectNodeContents(input);
+    }
+    range.collapse(!focusParagraphAtEnd.current);
+    focusParagraphAtEnd.current = false;
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
@@ -759,7 +771,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const switchScript = (nextProjectId: string) => {
     if (nextProjectId === projectId) return;
     setPreviewCommitId(null);
-    setFocusParagraphId(null);
+    focusParagraph(null);
     setProject(null);
     setProjectId(nextProjectId);
   };
@@ -775,7 +787,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
       setProjectId(nextProjectId);
     });
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
-    setFocusParagraphId(null);
+    focusParagraph(null);
   };
 
   const createScript = () => {
@@ -786,7 +798,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const insertElement = async (afterId: string, type: ParagraphType) => {
     if (!project) return;
     const paragraphId = await project.insertParagraph(afterId, type);
-    setFocusParagraphId(paragraphId);
+    focusParagraph(paragraphId);
   };
 
   const previewHistoryEntry = async (commitId: string) => {
@@ -877,7 +889,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
       const nextId = snapshot.paragraphs[index + 1]?.id;
       if (!nextId) return;
       await project.deleteParagraph(paragraph.id);
-      setFocusParagraphId(nextId);
+      focusParagraph(nextId);
       return;
     }
     if (event.key === "Delete") {
@@ -916,13 +928,13 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
       project.updateParagraph(paragraph.id, target.textContent || "");
       await project.commitParagraph(paragraph.id);
       await project.changeParagraphType(paragraph.id, cycleParagraphType(paragraph.type));
-      setFocusParagraphId(paragraph.id);
+      focusParagraph(paragraph.id);
       return;
     }
     if (event.key === "Backspace" && target.textContent === "") {
       event.preventDefault();
       const previousId = await project.deleteParagraph(paragraph.id);
-      if (previousId) setFocusParagraphId(previousId);
+      if (previousId) focusParagraph(previousId, true);
     }
   };
 
