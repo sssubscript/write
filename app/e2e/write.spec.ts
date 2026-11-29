@@ -1,0 +1,79 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openFreshDraft, renderedParagraphs } from "./helpers";
+
+const editors = (page: Page) => page.locator(".paragraph-editor[data-paragraph-id]");
+
+/** Types two paragraphs and highlights `Mara` in the second through Annotate mode. */
+async function draftWithHighlight(page: Page) {
+  await editors(page).first().click();
+  await page.keyboard.type("INT. ROOM - DAY");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Mara waits.");
+  await expect(editors(page)).toHaveCount(2);
+
+  await page.getByRole("tab", { name: "Annotate" }).click();
+  await page.getByRole("button", { name: "Highlight" }).click();
+  const textarea = page.locator("textarea[data-paragraph-id]").nth(1);
+  await textarea.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(0, 4));
+  await textarea.dispatchEvent("mouseup");
+  await page.getByRole("button", { name: "Sign and add" }).click();
+
+  await page.getByRole("tab", { name: "Write" }).click();
+  await expect(page.locator(".annotation-backdrop")).toHaveCount(1);
+}
+
+test.beforeEach(async ({ page }) => {
+  await openFreshDraft(page);
+});
+
+test("Backspace at the start of an annotated paragraph keeps its editor and saves typing", async ({
+  page,
+}) => {
+  await draftWithHighlight(page);
+
+  await editors(page).nth(1).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("X");
+
+  await expect(editors(page)).toHaveCount(2);
+  await expect(page.locator(".annotation-backdrop").first()).toHaveText("XMara waits.");
+  await expect.poll(() => renderedParagraphs(page)).toContainEqual({
+    type: "action",
+    text: "XMara waits.",
+  });
+
+  // Wait past the edit commit debounce, then confirm the typing survives a reload.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect.poll(() => renderedParagraphs(page)).toContainEqual({
+    type: "action",
+    text: "XMara waits.",
+  });
+});
+
+test("Backspace twice from an empty paragraph after an annotated one keeps every editor", async ({
+  page,
+}) => {
+  await draftWithHighlight(page);
+
+  await editors(page).nth(1).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(editors(page)).toHaveCount(3);
+  await page.keyboard.press("Backspace");
+  await expect(editors(page)).toHaveCount(2);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("X");
+
+  await expect(editors(page)).toHaveCount(2);
+  const typed = async () =>
+    (await renderedParagraphs(page)).map((paragraph) => paragraph.text).join("\n");
+  await expect.poll(typed).toContain("X");
+
+  // Wait past the edit commit debounce, then confirm the typing survives a reload.
+  await page.waitForTimeout(600);
+  const beforeReload = await typed();
+  await page.reload();
+  await expect.poll(typed).toBe(beforeReload);
+});

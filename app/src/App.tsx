@@ -919,6 +919,12 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
       setFocusParagraphId(paragraph.id);
       return;
     }
+    if (event.key === "Backspace" && start === 0 && end === 0 && text !== "") {
+      // Left to the browser, Backspace at the start of a paragraph merges it into the previous
+      // editable sibling: the annotation backdrop, which never reaches the document.
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Backspace" && target.textContent === "") {
       event.preventDefault();
       const previousId = await project.deleteParagraph(paragraph.id);
@@ -1531,7 +1537,11 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
                           ))}
                         </select>
                         {visibleMarks.length > 0 && (
-                          <div className="annotation-backdrop" aria-hidden="true">
+                          <div
+                            className="annotation-backdrop"
+                            contentEditable={false}
+                            aria-hidden="true"
+                          >
                             {annotationSegments(
                               paragraph.text,
                               visibleMarks.map((entry) => entry.payload),
