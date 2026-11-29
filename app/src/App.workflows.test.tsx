@@ -163,6 +163,12 @@ const menuItem = (label: string) =>
     (element) => element.textContent?.trim() === label,
   )!;
 
+const selectInTextarea = (index: number, start: number, end: number) => {
+  const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[index];
+  textarea.setSelectionRange(start, end);
+  textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+};
+
 /** Writes a two-scene screenplay through the keyboard. */
 const writeTwoScenes = async () => {
   await type(0, "INT. KITCHEN - NIGHT");
@@ -438,14 +444,6 @@ describe("writing with the keyboard", () => {
 });
 
 describe("annotating", () => {
-  const selectInTextarea = (index: number, start: number, end: number) => {
-    const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[
-      index
-    ];
-    textarea.setSelectionRange(start, end);
-    textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-  };
-
   it("adds signed comment and replacement notes from a text selection", async () => {
     await setup();
     await type(0, "INT. KITCHEN - NIGHT");
@@ -604,6 +602,74 @@ describe("versions", () => {
     // v0 is current again, and v1 is listed as the version that followed it.
     await waitFor(() => cards()[0].textContent?.startsWith("v0"));
     expect(cards()[1].textContent).toContain("After v0");
+  });
+
+  it("lists the previewed version's scenes and notes while previewing it", async () => {
+    await setup();
+    await type(0, "INT. HOUSE - DAY");
+    // Let the typed edit commit before annotating it.
+    await sleep(450);
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
+    selectInTextarea(0, 5, 10);
+    const noteDialog = await dialog();
+    await change(noteDialog.querySelector("textarea")!, "Whose house?");
+    await press(noteDialog.querySelector("textarea")!, "Enter");
+    await noDialog();
+    await waitFor(() => host.querySelectorAll(".note-card").length === 1);
+    await press(document.body, "s", { ctrlKey: true });
+    await click(button(/^History/, host));
+    await waitFor(() => host.querySelectorAll("button.history-card").length === 1);
+    await click(button(/^Notes/, host));
+
+    // v1 renames the scene and adds a second note.
+    await click(button("Write", host));
+    await type(0, "INT. HOUSE - DAY LATER");
+    await sleep(450);
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
+    selectInTextarea(0, 17, 22);
+    const laterDialog = await dialog();
+    await change(laterDialog.querySelector("textarea")!, "How much later?");
+    await press(laterDialog.querySelector("textarea")!, "Enter");
+    await noDialog();
+    await waitFor(() => host.querySelectorAll(".note-card").length === 2);
+    await click(button(/^History/, host));
+    await waitFor(() =>
+      host.querySelector(".history-card--working")?.textContent?.includes("Based on v0"),
+    );
+    await press(document.body, "s", { ctrlKey: true });
+    await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
+
+    const sceneLabels = () =>
+      [...host.querySelectorAll(".scene-panel .scene-list-item button")].map((scene) =>
+        scene.textContent?.slice(2),
+      );
+    const notesTab = () => button(/^Notes/, host);
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY LATER"]);
+
+    await click(
+      [...host.querySelectorAll<HTMLButtonElement>("button.history-card")].find(
+        (card) => !card.classList.contains("is-current"),
+      )!,
+    );
+    await waitFor(() => host.querySelector(".history-preview-bar"));
+    expect(host.querySelector(".history-preview-bar")?.textContent).toContain("Viewing v0");
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY"]);
+    expect(notesTab().textContent).toContain("1");
+    await click(notesTab());
+    expect(
+      [...host.querySelectorAll(".note-card blockquote")].map((quote) => quote.textContent),
+    ).toEqual(["HOUSE"]);
+    // A previewed note is read-only, like the previewed pages.
+    expect(host.querySelector(".note-card .note-remove")).toBeNull();
+
+    await click(button("Return to current version", host));
+    await waitFor(() => !host.querySelector(".history-preview-bar"));
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY LATER"]);
+    await waitFor(() => host.querySelectorAll(".note-card").length === 2);
+    expect(notesTab().textContent).toContain("2");
+    expect(host.querySelector(".note-card .note-remove")).not.toBeNull();
   });
 
   it("shows an empty history and saves versions from the document menu", async () => {

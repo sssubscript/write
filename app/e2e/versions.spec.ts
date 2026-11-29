@@ -215,8 +215,7 @@ test.describe("previewing versions", () => {
     expect(await previewedTexts(page)).toEqual([texts.v1]);
   });
 
-  // #67: the sidebars keep showing the live script while previewing.
-  test.fixme("the Scenes and Notes sidebars reflect the previewed version", async ({ page }) => {
+  test("the Scenes and Notes sidebars reflect the previewed version", async ({ page }) => {
     await typeInParagraph(page, 0, "INT. HOUSE - DAY");
     await saveWithShortcut(page, "v0");
     await typeInParagraph(page, 0, " LATER");
