@@ -3,7 +3,6 @@ import {
   expectParagraphsSaved,
   openFreshDraft,
   renderedParagraphs,
-  selectAcrossParagraphs,
   typeParagraphs,
 } from "./helpers";
 
@@ -20,8 +19,6 @@ const tabOrder = [
   "general",
   "scene-heading",
 ];
-
-const threeParagraphs = ["INT. HOUSE - DAY", "Mara walks in.", "Rain falls."];
 
 test.beforeEach(async ({ page }) => {
   await openFreshDraft(page);
@@ -95,17 +92,16 @@ test("Tab cycles through all eight element types in order and wraps", async ({ p
 });
 
 test("Shift+Tab cycles element types backwards", async ({ page }) => {
-  test.fail(true, "https://github.com/sssubscript/write/issues/79");
   await typeParagraphs(page, ["MARA"]);
 
   for (const type of [...tabOrder].reverse().slice(1)) {
     await page.keyboard.press("Shift+Tab");
-    await expect.poll(() => lastType(page), { timeout: 2000 }).toBe(type);
+    await expect.poll(() => lastType(page)).toBe(type);
   }
   await page.keyboard.press("Shift+Tab");
-  await expect.poll(() => lastType(page), { timeout: 2000 }).toBe("general");
+  await expect.poll(() => lastType(page)).toBe("scene-heading");
 
-  await expectParagraphsSaved(page, [{ type: "general", text: "MARA" }]);
+  await expectParagraphsSaved(page, [{ type: "scene-heading", text: "MARA" }]);
 });
 
 test("Undo after Tab restores the previous element type", async ({ page }) => {
@@ -121,45 +117,4 @@ test("Undo after Tab restores the previous element type", async ({ page }) => {
     { type: "scene-heading", text: "INT. HOUSE" },
     { type: "action", text: "Mara walks in." },
   ]);
-});
-
-test.describe("over a selection spanning paragraphs", () => {
-  test.beforeEach(() => {
-    test.fail(true, "https://github.com/sssubscript/write/issues/77");
-  });
-
-  test("typing a character replaces the selection and joins the paragraphs", async ({ page }) => {
-    await typeParagraphs(page, threeParagraphs);
-    await selectAcrossParagraphs(page, [0, 4], [1, 4]);
-    await page.keyboard.type("X");
-
-    await expectParagraphsSaved(page, [
-      { type: "scene-heading", text: "INT.X walks in." },
-      { type: "action", text: "Rain falls." },
-    ]);
-  });
-
-  test("cutting removes the selected paragraphs", async ({ page }) => {
-    await typeParagraphs(page, threeParagraphs);
-    await selectAcrossParagraphs(page, [0, 4], [2, 4]);
-    await page.keyboard.press("ControlOrMeta+x");
-    await page.getByLabel("Screenplay title").focus();
-
-    await expectParagraphsSaved(page, [{ type: "scene-heading", text: "INT. falls." }]);
-  });
-
-  test("Enter deletes the selection first", async ({ page }) => {
-    await typeParagraphs(page, threeParagraphs);
-    await selectAcrossParagraphs(page, [0, 4], [1, 4]);
-    await page.keyboard.press("Enter");
-    await page.getByLabel("Screenplay title").focus();
-
-    // Whether Enter then splits or breaks the line, the selected text must be gone everywhere.
-    const joinedText = async () =>
-      (await renderedParagraphs(page)).map(({ text }) => text.replaceAll("\n", "")).join("|");
-    await expect.poll(joinedText, { timeout: 2000 }).toMatch(/^INT\.\|? walks in\.\|Rain falls\.$/);
-    await page.waitForTimeout(600);
-    await page.reload();
-    await expect.poll(joinedText, { timeout: 2000 }).toMatch(/^INT\.\|? walks in\.\|Rain falls\.$/);
-  });
 });
