@@ -1,6 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type WriteConfig } from "./embed";
+import { formatScreenplayClipboardHtml } from "./lib/screenplay_clipboard";
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -115,6 +116,14 @@ const placeCaret = (element: HTMLElement, start: number, end = start) => {
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, end);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+};
+
+const selectAcross = (start: HTMLElement, startOffset: number, end: HTMLElement, endOffset: number) => {
+  const range = document.createRange();
+  range.setStart(start.firstChild!, startOffset);
+  range.setEnd(end.firstChild!, endOffset);
   window.getSelection()!.removeAllRanges();
   window.getSelection()!.addRange(range);
 };
@@ -320,19 +329,6 @@ describe("writing with the keyboard", () => {
     await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
   });
 
-  const selectAcross = (
-    start: HTMLElement,
-    startOffset: number,
-    end: HTMLElement,
-    endOffset: number,
-  ) => {
-    const range = document.createRange();
-    range.setStart(start.firstChild!, startOffset);
-    range.setEnd(end.firstChild!, endOffset);
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
-  };
-
   it("replaces a selection that spans several elements with a typed character", async () => {
     await setup();
     await writeTwoScenes();
@@ -475,6 +471,189 @@ describe("writing with the keyboard", () => {
     await press(host.querySelector(".document-title__input")!, "z", { ctrlKey: true });
     await sleep(50);
     expect(texts()[0]).toBe("INT. LAB - NIGHT");
+  });
+});
+
+describe("pasting and edit guards", () => {
+  const paste = (target: Element, data: { html?: string; text?: string }) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: {
+        getData: (format: string) =>
+          format === "text/html" ? (data.html ?? "") : format === "text/plain" ? (data.text ?? "") : "",
+      },
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const caretParagraph = () => {
+    const node = window.getSelection()?.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    return element?.closest<HTMLElement>(".paragraph-editor")?.dataset.paragraphId;
+  };
+  // The paragraph the caret is in and its text offset there, once it has settled at `offset`.
+  const caretAt = (paragraph: () => HTMLElement, offset: number) =>
+    waitFor(() => {
+      const selection = window.getSelection()!;
+      if (!selection.rangeCount || caretParagraph() !== paragraph().dataset.paragraphId)
+        return false;
+      const range = document.createRange();
+      range.setStart(paragraph(), 0);
+      range.setEnd(selection.anchorNode!, selection.anchorOffset);
+      return range.toString().length === offset;
+    });
+  const copyEvent = (target: Element) => {
+    const data: Record<string, string> = {};
+    const event = new Event("copy", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { setData: (format: string, value: string) => (data[format] = value) },
+    });
+    target.dispatchEvent(event);
+    return { event, data };
+  };
+
+  it("pastes plain text into one element at the caret", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    const first = paragraphs()[0];
+    placeCaret(first, 4, 12);
+    const event = paste(first, { text: " GARDEN" });
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => texts()[0] === "INT. GARDEN");
+    expect(paragraphs()).toHaveLength(1);
+    await caretAt(() => paragraphs()[0], "INT. GARDEN".length);
+  });
+
+  it("pastes Write's copied elements into one element and focuses the last new element", async () => {
+    await setup();
+    await type(0, "Hello world");
+    const first = paragraphs()[0];
+    placeCaret(first, 5);
+    const html = formatScreenplayClipboardHtml([
+      { type: "scene-heading", text: "INT. HALL" },
+      { type: "character", text: "ANN" },
+    ]);
+    paste(first, { html, text: "INT. HALL\nANN" });
+    await waitFor(() => texts().join("|") === "HelloINT. HALL|ANN world");
+    expect(types()).toEqual(["scene-heading", "character"]);
+    await caretAt(() => paragraphs()[1], "ANN".length);
+  });
+
+  it("pastes over a selection that spans elements, joining them around the pasted text", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, , third] = paragraphs();
+    selectAcross(first, 4, third, 4);
+    const event = paste(first, { text: "X" });
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => paragraphs().length === 1);
+    await waitFor(() => texts()[0] === "INT.X GARDEN - DAY");
+    await caretAt(() => paragraphs()[0], "INT.X".length);
+  });
+
+  it("pastes several lines over a selection that spans elements into new elements", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const html = formatScreenplayClipboardHtml([
+      { type: "scene-heading", text: " PORCH" },
+      { type: "action", text: "Bo waits." },
+    ]);
+    paste(first, { html, text: " PORCH\nBo waits." });
+    await waitFor(() => texts().join("|") === "INT. PORCH|Bo waits. cooks.|EXT. GARDEN - DAY");
+    await caretAt(() => paragraphs()[1], "Bo waits.".length);
+  });
+
+  it("swallows a paste outside any element without changing the document", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    window.getSelection()!.removeAllRanges();
+    const event = paste(editable(), { text: "IGNORED" });
+    expect(event.defaultPrevented).toBe(true);
+    await settle();
+    expect(texts()).toEqual(["INT. KITCHEN"]);
+  });
+
+  it("leaves pasting, typing, and input to the browser outside Write mode", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
+    const event = paste(editable(), { text: "IGNORED" });
+    expect(event.defaultPrevented).toBe(false);
+    const key = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    editable().dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+    editable().dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(button("Write", host));
+    await waitFor(() => paragraphs()[0]);
+    expect(texts()).toEqual(["INT. KITCHEN"]);
+  });
+
+  it("does nothing on Enter while an IME is composing", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    placeCaret(paragraphs()[0], 4);
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    paragraphs()[0].dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(texts()).toEqual(["INT. KITCHEN"]);
+  });
+
+  it("leaves typing over a selection that spans elements to the IME while composing", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", {
+      key: "X",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    first.dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("ignores keys and input that resolve to no element", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    window.getSelection()!.removeAllRanges();
+    const key = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    editable().dispatchEvent(key);
+    editable().dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(key.defaultPrevented).toBe(false);
+    expect(texts()).toEqual(["INT. KITCHEN"]);
+  });
+
+  it("syncs input from an element when the selection lies elsewhere", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    const first = paragraphs()[0];
+    first.textContent = "INT. HALL";
+    window.getSelection()!.removeAllRanges();
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => texts()[0] === "INT. HALL");
+  });
+
+  it("leaves copying an empty selection to the browser", async () => {
+    await setup();
+    await type(0, "INT. KITCHEN");
+    window.getSelection()!.removeAllRanges();
+    const { event, data } = copyEvent(editable());
+    expect(event.defaultPrevented).toBe(false);
+    expect(data).toEqual({});
   });
 });
 

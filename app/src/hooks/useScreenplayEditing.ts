@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { focusParagraphEditor, placeCaret } from "../lib/caret";
 import {
   crossParagraphSelection,
   editedParagraphElement,
@@ -96,6 +97,10 @@ const pasteClipboard = async (
     target.end,
     pasted,
   );
+  // The pasted paragraphs have already rendered by now, so no later document change would
+  // restore a pending caret; place it directly unless its paragraph is not on screen yet.
+  if (focusParagraphEditor(caret.paragraphId, true) && placeCaret(caret.paragraphId, caret.offset))
+    return;
   editing.pendingCaret.current = caret;
   if (caret.paragraphId !== target.paragraph.id) focusParagraph(caret.paragraphId, true);
 };
