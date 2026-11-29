@@ -9,6 +9,7 @@
     "build:embed": "tsc -b && vite build --config vite.embed.config.ts",
     "lint": "tsc -b && biome check src vite.config.ts vite.embed.config.ts",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "cf:dev": "pnpm run build && wrangler dev",
     "deploy:dry-run": "pnpm run build && wrangler deploy --dry-run",
     "deploy": "pnpm run build && wrangler deploy"
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260730.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.12.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
