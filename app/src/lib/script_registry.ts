@@ -20,3 +20,27 @@ export const saveScript = (record: ScriptRecord) => {
   localStorage.setItem(storageKey, JSON.stringify(next));
   return next;
 };
+
+const lastOpenedKey = "subscript.editor.lastScript.v1";
+
+/** Remembers the script that was last opened on this device, so a reload reopens it. */
+export const saveLastOpenedScript = (id: string) => {
+  try {
+    localStorage.setItem(lastOpenedKey, id);
+  } catch {
+    // Storage may be unavailable (private mode, quota); reopening the default draft is fine.
+  }
+};
+
+/**
+ * The script to open first: the last-opened script while it is still in this device's script
+ * list, otherwise the default local draft.
+ */
+export const initialScriptId = (fallback = "local-draft") => {
+  try {
+    const id = localStorage.getItem(lastOpenedKey);
+    return id && listScripts().some((script) => script.id === id) ? id : fallback;
+  } catch {
+    return fallback;
+  }
+};

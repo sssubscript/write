@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { listScripts, saveScript } from "./script_registry";
+import { initialScriptId, listScripts, saveLastOpenedScript, saveScript } from "./script_registry";
 
 const storage = new Map<string, string>();
 
@@ -20,5 +20,15 @@ describe("script registry", () => {
     saveScript({ id: "second", title: "Second draft", updatedAt: "2026-08-02T00:00:00.000Z" });
 
     expect(listScripts().map((script) => script.id)).toEqual(["second", "first"]);
+  });
+
+  it("reopens the last-opened script while it is still listed", () => {
+    expect(initialScriptId()).toBe("local-draft");
+    saveScript({ id: "beta", title: "Beta", updatedAt: "2026-08-01T00:00:00.000Z" });
+    saveLastOpenedScript("beta");
+    expect(initialScriptId()).toBe("beta");
+
+    saveLastOpenedScript("gone");
+    expect(initialScriptId()).toBe("local-draft");
   });
 });
