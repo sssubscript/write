@@ -1,0 +1,664 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { defaultConfig, type WriteConfig } from "./config";
+import type { ScreenplayParagraph } from "./fdx";
+import { type DeviceIdentity, digest, loadIdentity, verify } from "./identity";
+import { ResilientIndexeddbPersistence } from "./persistence";
+import { type Annotation, checkpointVersion, LocalProject, nextVersionLabel } from "./project";
+
+type Listener = (...args: unknown[]) => void;
+
+class FakeAwareness {
+  states = new Map<number, Record<string, unknown>>();
+  private listeners = new Map<string, Set<Listener>>();
+  constructor(readonly clientID: number) {
+    this.states.set(clientID, {});
+  }
+  getStates() {
+    return this.states;
+  }
+  setLocalStateField(field: string, value: unknown) {
+    this.states.set(this.clientID, { ...this.states.get(this.clientID), [field]: value });
+    this.fire("change");
+  }
+  localState() {
+    return this.states.get(this.clientID) ?? {};
+  }
+  on(event: string, listener: Listener) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event)?.add(listener);
+  }
+  fire(event: string) {
+    for (const listener of this.listeners.get(event) ?? []) listener();
+  }
+}
+
+const providers = vi.hoisted(() => [] as FakeProvider[]);
+
+type FakeProvider = {
+  room: string;
+  doc: Y.Doc;
+  options: { signaling: string[]; peerOpts: { config: { iceServers: RTCIceServer[] } } };
+  awareness: FakeAwareness;
+  connected: boolean;
+  destroyed: boolean;
+  fire: (event: string) => void;
+  destroy: () => void;
+};
+
+vi.mock("y-webrtc", () => ({
+  WebrtcProvider: class {
+    awareness: FakeAwareness;
+    connected = false;
+    destroyed = false;
+    private listeners = new Map<string, Set<Listener>>();
+    constructor(
+      readonly room: string,
+      readonly doc: Y.Doc,
+      readonly options: FakeProvider["options"],
+    ) {
+      this.awareness = new FakeAwareness(doc.clientID);
+      providers.push(this as unknown as FakeProvider);
+    }
+    on(event: string, listener: Listener) {
+      if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+      this.listeners.get(event)?.add(listener);
+    }
+    fire(event: string) {
+      for (const listener of this.listeners.get(event) ?? []) listener();
+    }
+    destroy() {
+      this.destroyed = true;
+      this.connected = false;
+    }
+  },
+}));
+
+let identity: DeviceIdentity;
+const opened: LocalProject[] = [];
+
+beforeAll(async () => {
+  identity = await loadIdentity(defaultConfig);
+});
+
+afterEach(() => {
+  for (const project of opened.splice(0)) project.destroy();
+  providers.splice(0);
+  vi.useRealTimers();
+});
+
+const script: ScreenplayParagraph[] = [
+  { id: "scene-1", type: "scene-heading", text: "INT. KITCHEN - NIGHT" },
+  { id: "action-1", type: "action", text: "A kettle whistles." },
+  { id: "scene-2", type: "scene-heading", text: "EXT. GARDEN - DAY" },
+  { id: "action-2", type: "action", text: "Birds." },
+  { id: "scene-3", type: "scene-heading", text: "INT. HALL - DUSK" },
+];
+
+const openProject = async (
+  paragraphs: ScreenplayParagraph[] | undefined = script,
+  config = defaultConfig,
+) => {
+  const project = await LocalProject.open(
+    identity,
+    config,
+    `methods-${crypto.randomUUID()}`,
+    "Pilot",
+    paragraphs,
+  );
+  opened.push(project);
+  return project;
+};
+
+const lastOperation = (project: LocalProject) => project.snapshot().operations.at(-1)!;
+const texts = (project: LocalProject) => project.snapshot().paragraphs.map(({ text }) => text);
+const ids = (project: LocalProject) => project.snapshot().paragraphs.map(({ id }) => id);
+
+describe("LocalProject metadata", () => {
+  it("updates the title, falling back to the default when blank", async () => {
+    const project = await openProject();
+    const listener = vi.fn();
+    project.subscribe(listener);
+
+    project.updateTitle("  The Long Night  ");
+    expect(project.snapshot().title).toBe("The Long Night");
+    expect(project.snapshot().hasUnsavedChanges).toBe(true);
+    expect(listener).toHaveBeenCalled();
+
+    project.updateTitle("   ");
+    expect(project.snapshot().title).toBe("Untitled screenplay");
+  });
+
+  it("stores trimmed logline and genres", async () => {
+    const project = await openProject();
+    project.updateDetails("  A cook hides a secret.  ", ["Drama", "Thriller"]);
+    const snapshot = project.snapshot();
+    expect(snapshot.logline).toBe("A cook hides a secret.");
+    expect(snapshot.genres).toEqual(["Drama", "Thriller"]);
+    expect(project.archive()).toMatchObject({
+      schema: "org.subscript.signed-draft/v1",
+      owner: identity.id,
+      title: "Pilot",
+      logline: "A cook hides a secret.",
+      genres: ["Drama", "Thriller"],
+      paragraphs: script,
+    });
+  });
+
+  it("unsubscribes listeners", async () => {
+    const project = await openProject();
+    const listener = vi.fn();
+    const unsubscribe = project.subscribe(listener);
+    unsubscribe();
+    project.updateTitle("Quiet");
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("LocalProject text edits and history", () => {
+  it("commits pending text as one signed edit when flushed", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-1", "A kettle screams.");
+    project.updateParagraph("action-1", "A kettle screams loudly.");
+    project.updateParagraph("missing", "ignored");
+    project.updateParagraph("action-2", "Birds.");
+
+    expect(texts(project)[1]).toBe("A kettle screams loudly.");
+    expect(project.snapshot().operations).toHaveLength(1);
+
+    await project.flushPendingEdits();
+
+    const operation = lastOperation(project);
+    expect(operation.payload).toMatchObject({
+      kind: "edit",
+      paragraphId: "action-1",
+      before: await digest("A kettle whistles."),
+      after: await digest("A kettle screams loudly."),
+    });
+    expect(operation.payload.changes).toHaveLength(2);
+    expect(operation.author.id).toBe(identity.id);
+    expect(await verify(operation)).toBe(true);
+    expect(project.snapshot().operations).toHaveLength(2);
+  });
+
+  it("skips signing when an edit returns to the original text", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-2", "Bees.");
+    project.updateParagraph("action-2", "Birds.");
+    await project.flushPendingEdits();
+    expect(project.snapshot().operations.map(({ payload }) => payload.kind)).toEqual(["import"]);
+  });
+
+  it("commits automatically after the edit debounce", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const project = await openProject();
+    project.updateParagraph("action-2", "Crows.");
+    await vi.advanceTimersByTimeAsync(400);
+    await project.flushPendingEdits();
+    expect(lastOperation(project).payload).toMatchObject({ kind: "edit", paragraphId: "action-2" });
+  });
+
+  it("undoes and redoes several edits, discarding pending text commits", async () => {
+    const project = await openProject();
+    expect(project.undo()).toBe(false);
+    expect(project.redo()).toBe(false);
+
+    project.updateParagraph("action-1", "First.");
+    await project.flushPendingEdits();
+    await project.changeParagraphType("action-1", "dialogue");
+    await project.insertParagraph("action-1", "parenthetical");
+    expect(project.snapshot().canUndo).toBe(true);
+
+    expect(project.undo()).toBe(true);
+    expect(project.snapshot().paragraphs).toHaveLength(5);
+    // The text edit and the type change land within the capture window, so they undo together.
+    expect(project.undo()).toBe(true);
+    expect(project.snapshot().paragraphs[1]).toMatchObject({
+      type: "action",
+      text: "A kettle whistles.",
+    });
+    expect(project.snapshot().canUndo).toBe(false);
+    expect(project.undo()).toBe(false);
+    expect(project.snapshot().canRedo).toBe(true);
+
+    expect(project.redo()).toBe(true);
+    expect(project.snapshot().paragraphs[1]).toMatchObject({ type: "dialogue", text: "First." });
+
+    expect(project.redo()).toBe(true);
+    expect(project.snapshot().paragraphs).toHaveLength(6);
+
+    project.updateParagraph("action-2", "Pending.");
+    const operationCount = project.snapshot().operations.length;
+    expect(project.undo()).toBe(true);
+    expect(texts(project)).toContain("Birds.");
+    await project.flushPendingEdits();
+    expect(project.snapshot().operations).toHaveLength(operationCount);
+  });
+
+  it("moves annotations with edits and re-signs the changed ones", async () => {
+    const project = await openProject();
+    await project.addAnnotation({
+      paragraphId: "action-1",
+      kind: "comment",
+      start: 2,
+      end: 8,
+      quote: "kettle",
+      body: "Which kettle?",
+    });
+    await project.addAnnotation({
+      paragraphId: "action-2",
+      kind: "highlight",
+      start: 0,
+      end: 5,
+      quote: "Birds",
+      body: "",
+    });
+    const [original, untouched] = project.snapshot().annotations;
+
+    project.updateParagraph("action-1", "Then a kettle whistles.");
+    await project.flushPendingEdits();
+
+    const [kept, moved] = project.snapshot().annotations;
+    expect(kept).toEqual(untouched);
+    expect(moved.payload).toMatchObject({
+      id: original.payload.id,
+      start: 7,
+      end: 13,
+      quote: "kettle",
+    });
+    expect(moved.signature).not.toBe(original.signature);
+    expect(await verify(moved)).toBe(true);
+  });
+});
+
+describe("LocalProject structure changes", () => {
+  it("inserts paragraphs after a given paragraph or at the end", async () => {
+    const project = await openProject();
+    const inserted = await project.insertParagraph("scene-1", "action");
+    expect(ids(project)[1]).toBe(inserted);
+    expect(lastOperation(project).payload).toMatchObject({ kind: "insert", paragraphId: inserted });
+    expect(await verify(lastOperation(project))).toBe(true);
+
+    const appended = await project.insertParagraph("missing", "transition");
+    expect(project.snapshot().paragraphs.at(-1)).toEqual({
+      id: appended,
+      type: "transition",
+      text: "",
+    });
+  });
+
+  it("moves a scene with its paragraphs and signs the reorder", async () => {
+    const project = await openProject();
+    const before = ids(project);
+    expect(await project.moveScene("scene-2", "scene-1")).toBe(true);
+    const after = ids(project);
+    expect(after).toEqual(["scene-2", "action-2", "scene-1", "action-1", "scene-3"]);
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "move",
+      paragraphId: "scene-2",
+      before: await digest(before),
+      after: await digest(after),
+    });
+    expect(texts(project)[0]).toBe("EXT. GARDEN - DAY");
+
+    const count = project.snapshot().operations.length;
+    expect(await project.moveScene("scene-2", "scene-2")).toBe(false);
+    expect(await project.moveScene("action-1", null)).toBe(false);
+    expect(project.snapshot().operations).toHaveLength(count);
+  });
+
+  it("deletes paragraphs and returns the previous paragraph id", async () => {
+    const project = await openProject();
+    const removed = project.snapshot().paragraphs[1];
+    expect(await project.deleteParagraph("action-1")).toBe("scene-1");
+    expect(ids(project)).not.toContain("action-1");
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "delete",
+      paragraphId: "action-1",
+      before: await digest(removed),
+      after: await digest(null),
+    });
+    expect(await project.deleteParagraph("scene-1")).toBe("scene-1");
+    expect(await project.deleteParagraph("missing")).toBeNull();
+  });
+
+  it("refuses to delete the last paragraph", async () => {
+    const project = await openProject([{ id: "only", type: "action", text: "Alone." }]);
+    expect(await project.deleteParagraph("only")).toBeNull();
+    expect(ids(project)).toEqual(["only"]);
+  });
+
+  it("changes paragraph types only when they differ", async () => {
+    const project = await openProject();
+    await project.changeParagraphType("action-2", "character");
+    expect(project.snapshot().paragraphs[3].type).toBe("character");
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "type",
+      paragraphId: "action-2",
+      before: await digest("action"),
+      after: await digest("character"),
+    });
+    const count = project.snapshot().operations.length;
+    await project.changeParagraphType("action-2", "character");
+    await project.changeParagraphType("missing", "action");
+    expect(project.snapshot().operations).toHaveLength(count);
+  });
+});
+
+describe("LocalProject annotations", () => {
+  const note: Omit<Annotation, "id" | "createdAt"> = {
+    paragraphId: "action-1",
+    kind: "replace",
+    start: 2,
+    end: 8,
+    quote: "kettle",
+    body: "",
+    replacement: "teapot",
+  };
+
+  it("adds signed annotations with an annotate operation", async () => {
+    const project = await openProject();
+    await project.addAnnotation(note);
+    const [annotation] = project.snapshot().annotations;
+    expect(annotation.payload).toMatchObject(note);
+    expect(annotation.author.id).toBe(identity.id);
+    expect(await verify(annotation)).toBe(true);
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "annotate",
+      paragraphId: "action-1",
+      after: await digest(annotation.payload),
+      createdAt: annotation.payload.createdAt,
+    });
+  });
+
+  it("deletes only the author's own annotations", async () => {
+    const project = await openProject();
+    await project.addAnnotation(note);
+    const [annotation] = project.snapshot().annotations;
+    const foreign = { ...annotation, author: { ...annotation.author, id: "someone-else" } };
+    foreign.payload = { ...annotation.payload, id: "foreign" };
+    project.doc.getArray("annotations").push([foreign]);
+
+    expect(await project.deleteAnnotation("foreign")).toBe(false);
+    expect(await project.deleteAnnotation("missing")).toBe(false);
+    expect(await project.deleteAnnotation(annotation.payload.id)).toBe(true);
+    expect(project.snapshot().annotations.map(({ payload }) => payload.id)).toEqual(["foreign"]);
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "resolve",
+      paragraphId: "action-1",
+      before: await digest(annotation.payload),
+      after: await digest(null),
+    });
+  });
+});
+
+describe("LocalProject versions", () => {
+  it("saves manual checkpoints with pending edits and labels them in order", async () => {
+    const project = await openProject();
+    expect(project.snapshot().hasUnsavedChanges).toBe(true);
+    project.updateParagraph("action-2", "Owls.");
+    const first = await project.checkpoint("  Draft one  ");
+
+    let snapshot = project.snapshot();
+    expect(snapshot.currentVersionId).toBe(first);
+    expect(snapshot.hasUnsavedChanges).toBe(false);
+    const [checkpoint] = snapshot.checkpoints;
+    expect(checkpoint.payload).toMatchObject({
+      id: first,
+      parent: null,
+      version: "v0",
+      kind: "manual",
+      message: "Draft one",
+      operationCount: 2,
+    });
+    expect(checkpoint.payload.state?.paragraphs[3].text).toBe("Owls.");
+    expect(checkpoint.payload.stateHash).toBe(await digest(checkpoint.payload.state));
+    expect(await verify(checkpoint)).toBe(true);
+
+    const second = await project.checkpoint("");
+    snapshot = project.snapshot();
+    expect(snapshot.checkpoints[1].payload).toMatchObject({
+      parent: first,
+      version: "v1",
+      message: "Saved version",
+    });
+    expect(snapshot.currentVersionId).toBe(second);
+    expect(await project.audit()).toEqual({ valid: 4, total: 4 });
+  });
+
+  it("only saves automatic versions when the state changed", async () => {
+    const project = await openProject();
+    const first = await project.saveWorkingCopy();
+    expect(project.snapshot().checkpoints[0].payload).toMatchObject({
+      kind: "auto",
+      message: "Saved automatically",
+    });
+    expect(await project.saveWorkingCopy()).toBe(first);
+    expect(await project.commit("", "auto")).toBe(first);
+    expect(project.snapshot().checkpoints).toHaveLength(1);
+
+    project.updateTitle("Renamed");
+    expect(await project.saveWorkingCopy()).toBe(first);
+    project.updateParagraph("action-2", "Gulls.");
+    const second = await project.saveWorkingCopy("Autosave");
+    expect(second).not.toBe(first);
+    expect(project.snapshot().checkpoints[1].payload).toMatchObject({
+      id: second,
+      message: "Autosave",
+    });
+  });
+
+  it("saves automatically after ten idle seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const project = await openProject();
+    project.updateTitle("Idle");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(project.snapshot().checkpoints).toHaveLength(1));
+    expect(project.snapshot().checkpoints[0].payload.kind).toBe("auto");
+  });
+
+  it("restores an earlier version and branches the next save from it", async () => {
+    const project = await openProject();
+    const first = (await project.checkpoint("One")) as string;
+    project.updateParagraph("action-1", "Changed.");
+    await project.addAnnotation({
+      paragraphId: "action-1",
+      kind: "highlight",
+      start: 0,
+      end: 7,
+      quote: "Changed",
+      body: "",
+    });
+    await project.checkpoint("Two");
+    project.updateParagraph("action-2", "Unsaved.");
+
+    expect(await project.checkout(first)).toBe(true);
+    const snapshot = project.snapshot();
+    expect(texts(project)).toEqual(script.map(({ text }) => text));
+    expect(snapshot.annotations).toEqual([]);
+    expect(snapshot.currentVersionId).toBe(first);
+    expect(snapshot.hasUnsavedChanges).toBe(false);
+    expect(snapshot.canUndo).toBe(false);
+
+    project.updateParagraph("action-1", "Branch.");
+    await project.checkpoint("Branch");
+    expect(project.snapshot().checkpoints.at(-1)?.payload).toMatchObject({
+      parent: first,
+      version: "v0.0",
+    });
+  });
+
+  it("refuses to restore unknown or stateless versions", async () => {
+    const project = await openProject();
+    expect(await project.checkout("missing")).toBe(false);
+    const id = (await project.checkpoint("Saved")) as string;
+    const store = project.doc.getArray<{ payload: { id: string; state?: unknown } }>("checkpoints");
+    const [entry] = store.toArray();
+    project.doc.transact(() => {
+      store.delete(0, 1);
+      store.push([{ ...entry, payload: { ...entry.payload, state: undefined } }]);
+    });
+    expect(await project.checkout(id)).toBe(false);
+  });
+});
+
+describe("version label edge cases", () => {
+  it("falls back to v0 for unparseable versions", () => {
+    expect(nextVersionLabel("draft", ["v0", "v1"])).toBe("v0");
+  });
+
+  it("branches from an older primary version", () => {
+    expect(nextVersionLabel("v1", ["v0", "v1", "v2", "v1.0", "v1.3", "v2.5"])).toBe("v1.4");
+    expect(nextVersionLabel("v0", ["v0", "v1"])).toBe("v0.0");
+  });
+
+  it("derives labels for checkpoints that lack one", async () => {
+    const project = await openProject();
+    await project.checkpoint("A");
+    await project.checkpoint("B");
+    const checkpoints = project.snapshot().checkpoints.map((entry) => ({
+      ...entry,
+      payload: { ...entry.payload, version: undefined },
+    }));
+    expect(checkpointVersion(checkpoints[1], checkpoints)).toBe("v1");
+    expect(checkpointVersion(checkpoints[0], [])).toBe("v0");
+  });
+});
+
+describe("LocalProject opening", () => {
+  it("migrates plain-string paragraph text into shared text", async () => {
+    const projectId = `migrate-${crypto.randomUUID()}`;
+    const seed = new Y.Doc();
+    const persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, seed);
+    await persistence.whenSynced;
+    const paragraph = (id: string, text?: string) => {
+      const map = new Y.Map<unknown>();
+      map.set("id", id);
+      map.set("type", "action");
+      if (text !== undefined) map.set("text", text);
+      return map;
+    };
+    seed.getArray("paragraphs").push([paragraph("legacy", "Old text."), paragraph("empty")]);
+    await vi.waitFor(async () => {
+      const probe = new Y.Doc();
+      const reader = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, probe);
+      await reader.whenSynced;
+      const length = probe.getArray("paragraphs").length;
+      await reader.destroy();
+      expect(length).toBe(2);
+    });
+    await persistence.destroy();
+
+    const project = await LocalProject.open(identity, defaultConfig, projectId);
+    opened.push(project);
+    const shared = project.doc.getArray<Y.Map<unknown>>("paragraphs").toArray();
+    expect(shared.every((entry) => entry.get("text") instanceof Y.Text)).toBe(true);
+    expect(texts(project)).toEqual(["Old text.", ""]);
+  });
+
+  it("creates a blank document with a signed create operation", async () => {
+    const project = await openProject([]);
+    expect(project.snapshot().paragraphs).toHaveLength(1);
+    await vi.waitFor(() => expect(project.snapshot().operations).toHaveLength(1));
+    expect(lastOperation(project).payload.kind).toBe("create");
+  });
+});
+
+describe("LocalProject collaboration", () => {
+  const turnConfig: WriteConfig = {
+    ...defaultConfig,
+    signalingUrl: "wss://one.example, wss://two.example",
+    turnUrl: "turn:turn.example",
+    turnUsername: "user",
+    turnCredential: "secret",
+  };
+
+  it("connects through the configured signaling and ICE servers", async () => {
+    const project = await openProject(script, turnConfig);
+    project.connect("room-1");
+    const [provider] = providers;
+    expect(provider.room).toBe("room-1");
+    expect(provider.doc).toBe(project.doc);
+    expect(provider.options.signaling).toEqual(["wss://one.example", "wss://two.example"]);
+    expect(provider.options.peerOpts.config.iceServers).toEqual([
+      { urls: defaultConfig.stunUrl },
+      { urls: "turn:turn.example", username: "user", credential: "secret" },
+    ]);
+    expect(provider.awareness.localState().author).toEqual({
+      id: identity.id,
+      name: identity.name,
+      color: expect.stringMatching(/^hsl\(\d+ 68% 58%\)$/),
+    });
+    expect(project.snapshot()).toMatchObject({ peers: 0, connected: false, presences: [] });
+  });
+
+  it("omits TURN when it is not configured and replaces an earlier provider", async () => {
+    const project = await openProject();
+    project.connect("room-a");
+    project.connect("room-b");
+    expect(providers[0].destroyed).toBe(true);
+    expect(providers[1].options.peerOpts.config.iceServers).toEqual([
+      { urls: defaultConfig.stunUrl },
+    ]);
+  });
+
+  it("tracks peers and remote presences", async () => {
+    const project = await openProject();
+    project.connect("room");
+    const [provider] = providers;
+    const author = { id: "peer", name: "Peer", color: "red" };
+    provider.awareness.states.set(901, {
+      author,
+      cursor: { paragraphId: "scene-1", anchor: 1, head: 3 },
+    });
+    provider.awareness.states.set(902, {});
+    provider.connected = true;
+    provider.fire("status");
+
+    const snapshot = project.snapshot();
+    expect(snapshot.connected).toBe(true);
+    expect(snapshot.peers).toBe(2);
+    expect(snapshot.presences).toEqual([
+      { clientId: 901, author, cursor: { paragraphId: "scene-1", anchor: 1, head: 3 } },
+    ]);
+
+    provider.awareness.states.delete(902);
+    provider.fire("peers");
+    expect(project.snapshot().peers).toBe(1);
+  });
+
+  it("publishes and clears the local cursor and pointer", async () => {
+    const project = await openProject();
+    project.setCursor("scene-1", 0, 0);
+    project.clearPointer();
+
+    project.connect("room");
+    const { awareness } = providers[0];
+    project.setCursor("action-1", 2, 5);
+    project.setPointer(10, 20);
+    expect(awareness.localState()).toMatchObject({
+      cursor: { paragraphId: "action-1", anchor: 2, head: 5 },
+      pointer: { x: 10, y: 20 },
+    });
+    project.clearCursor();
+    project.clearPointer();
+    expect(awareness.localState()).toMatchObject({ cursor: null, pointer: null });
+  });
+
+  it("disconnects and resets presence state", async () => {
+    const project = await openProject();
+    project.connect("room");
+    const [provider] = providers;
+    provider.awareness.states.set(5, { author: { id: "x", name: "X", color: "blue" } });
+    provider.fire("peers");
+    expect(project.snapshot().peers).toBe(1);
+
+    const listener = vi.fn();
+    project.subscribe(listener);
+    project.disconnect();
+    expect(provider.destroyed).toBe(true);
+    expect(listener).toHaveBeenCalled();
+    expect(project.snapshot()).toMatchObject({ peers: 0, connected: false, presences: [] });
+    project.disconnect();
+  });
+});

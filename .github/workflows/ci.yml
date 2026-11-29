@@ -37,6 +37,9 @@ jobs:
       - name: Test
         run: pnpm --dir app exec vitest run --coverage
 
+      - name: Test signaling
+        run: pnpm --dir signaling exec vitest run --coverage
+
       - name: Upload coverage to Qlty
         if: ${{ !github.event.pull_request.head.repo.fork }}
         uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
@@ -44,6 +47,18 @@ jobs:
           oidc: true
           files: app/coverage/lcov.info
           add-prefix: app/
+          name: app
+          total-parts-count: 2
+
+      - name: Upload signaling coverage to Qlty
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
+        with:
+          oidc: true
+          files: signaling/coverage/lcov.info
+          add-prefix: signaling/
+          name: signaling
+          total-parts-count: 2
 
   e2e:
     runs-on: ubuntu-latest
