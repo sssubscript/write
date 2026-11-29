@@ -464,6 +464,10 @@ describe("versions", () => {
     expect(host.querySelector("button.history-card")?.textContent).toContain(
       "Current Saved Version",
     );
+    // The "What changed?" message labels the version it was saved with.
+    expect(host.querySelector("button.history-card .history-card__message")?.textContent).toBe(
+      "First pass",
+    );
 
     await type(0, "INT. OFFICE - NIGHT");
     await waitFor(() =>
@@ -474,6 +478,9 @@ describe("versions", () => {
     await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
     const cards = () => [...host.querySelectorAll<HTMLButtonElement>("button.history-card")];
     expect(cards()[1].textContent).toContain("Initial Version");
+    expect(cards()[0].querySelector(".history-card__message")?.textContent).toBe(
+      "Saved with keyboard shortcut",
+    );
 
     const older = [...host.querySelectorAll<HTMLButtonElement>("button.history-card")].find(
       (card) => !card.classList.contains("is-current"),

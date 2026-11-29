@@ -287,6 +287,7 @@
 .history-card strong, .history-card time, .history-card p, .history-card small, .history-card code { display: block; }
 .history-card strong { color: #d7e5e3; font-size: 14px; }
 .history-card time, .history-card p { margin-top: 6px; color: #82909f; font: 11px ui-monospace, monospace; }
+.history-card__message { display: block; margin-top: 6px; color: #d7e5e3; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .history-card small { margin-top: 5px; color: #5fbead; font: 8px ui-monospace, monospace; }
 .history-card code { margin-top: 8px; color: #59687a; font-size: 9px; }
 .checkpoint-button { height: 50px; margin: 12px; border: 1px dashed #415064; border-radius: 7px; background: transparent; color: #94a0af; font-size: 12px; cursor: pointer; }
