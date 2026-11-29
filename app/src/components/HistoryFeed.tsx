@@ -4,7 +4,7 @@ import {
   checkpointVersion,
   type ProjectSnapshot,
 } from "../lib/project";
-import { findCheckpoint } from "../lib/project_versions";
+import { checkpointMessage, findCheckpoint } from "../lib/project_versions";
 import { shortId } from "./avatar";
 
 type Checkpoint = ProjectSnapshot["checkpoints"][number];
@@ -26,10 +26,11 @@ export const historyCardCaption = (
 const historyCardKindLabel = (entry: Checkpoint) =>
   entry.payload.kind === "auto" ? "Saved automatically" : "Saved manually";
 
-/** The "What changed?" message saved with a version, unless it only repeats the kind. */
+/** The "What changed?" message saved with a version, unless it is only a default. */
 export const historyCardMessage = (entry: Checkpoint) => {
   const message = entry.payload.message?.trim();
-  return message && message !== historyCardKindLabel(entry) ? message : null;
+  const defaults = [historyCardKindLabel(entry), checkpointMessage("", entry.payload.kind)];
+  return message && !defaults.includes(message) ? message : null;
 };
 
 const historyCardClassName = (

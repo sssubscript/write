@@ -19,6 +19,7 @@ describe("historyCardMessage", () => {
 
   it("hides a message that only repeats how the version was saved", () => {
     expect(historyCardMessage(checkpoint("auto", "Saved automatically"))).toBeNull();
+    expect(historyCardMessage(checkpoint("manual", "Saved version"))).toBeNull();
     expect(historyCardMessage(checkpoint("manual", "   "))).toBeNull();
     // Legacy checkpoints may predate the message field.
     expect(historyCardMessage(checkpoint("manual", undefined as unknown as string))).toBeNull();
