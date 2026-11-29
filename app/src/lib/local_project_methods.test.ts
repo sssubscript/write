@@ -287,6 +287,18 @@ describe("LocalProject structure changes", () => {
     });
   });
 
+  it("inserts paragraphs before a given paragraph or at the end", async () => {
+    const project = await openProject();
+    const first = ids(project)[0];
+    const inserted = await project.insertParagraphBefore(first, "scene-heading");
+    expect(ids(project).slice(0, 2)).toEqual([inserted, first]);
+    expect(lastOperation(project).payload).toMatchObject({ kind: "insert", paragraphId: inserted });
+    expect(await verify(lastOperation(project))).toBe(true);
+
+    const appended = await project.insertParagraphBefore("missing", "transition");
+    expect(ids(project).at(-1)).toBe(appended);
+  });
+
   it("moves a scene with its paragraphs and signs the reorder", async () => {
     const project = await openProject();
     const before = ids(project);
