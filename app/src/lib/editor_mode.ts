@@ -6,7 +6,7 @@ export const editorModes: Record<
 > = {
   write: {
     label: "Write",
-    description: "Edit screenplay text and elements",
+    description: "Enter starts the next element · Tab changes its type",
     toolbarLabel: "Writing tools",
   },
   annotate: {
