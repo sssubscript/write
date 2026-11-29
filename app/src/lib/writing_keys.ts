@@ -28,7 +28,7 @@ export type WritingKeyContext = {
   end: number;
   project: WritingProject;
   setCaret: (offset: number) => void;
-  focusParagraph: (paragraphId: string) => void;
+  focusParagraph: (paragraphId: string, atEnd?: boolean) => void;
   insertElement: (afterId: string, type: ParagraphType) => Promise<void>;
 };
 
@@ -95,8 +95,11 @@ const deleteEmptyParagraphBackward = async ({
   focusParagraph,
 }: WritingKeyContext) => {
   const previousId = await project.deleteParagraph(paragraph.id);
-  if (previousId) focusParagraph(previousId);
+  if (previousId) focusParagraph(previousId, true);
 };
+
+const isAtNonEmptyStart = ({ start, end, text }: WritingKeyContext) =>
+  start === 0 && end === 0 && text !== "";
 
 const isDeletion = (key: string) => key === "Delete" || key === "Backspace";
 
@@ -112,6 +115,9 @@ const writingKeyActions: WritingKeyAction[] = [
   },
   { matches: (c) => c.key === "Enter" && !c.shiftKey, run: startNextElement },
   { matches: (c) => c.key === "Tab", run: cycleElementType },
+  // Left to the browser, Backspace at the start of a paragraph merges it into the previous
+  // editable sibling: the annotation backdrop, which never reaches the document.
+  { matches: (c) => c.key === "Backspace" && isAtNonEmptyStart(c), run: () => undefined },
   { matches: (c) => c.key === "Backspace" && c.text === "", run: deleteEmptyParagraphBackward },
 ];
 

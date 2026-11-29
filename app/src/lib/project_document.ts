@@ -44,9 +44,6 @@ export const parseStoredGenres = (value?: string) => {
   }
 };
 
-export const canDeleteAnnotation = (annotation: Signed<Annotation>, identityId?: string) =>
-  annotation.author.id === identityId;
-
 export const paragraphText = (paragraph: Y.Map<unknown>) => {
   const value = paragraph.get("text");
   return value instanceof Y.Text ? value.toString() : typeof value === "string" ? value : "";
@@ -106,22 +103,3 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
   type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
   text: paragraphText(paragraph),
 });
-
-const annotationMoved = (annotation: Annotation, next: Annotation | undefined) =>
-  !next ||
-  next.start !== annotation.start ||
-  next.end !== annotation.end ||
-  next.quote !== annotation.quote;
-
-/** Ids of the annotations an edit moved, re-quoted or removed, so they can be re-signed. */
-export const annotationsChangedByEdit = (current: Signed<Annotation>[], next: Annotation[]) =>
-  new Set(
-    current
-      .filter((annotation) =>
-        annotationMoved(
-          annotation.payload,
-          next.find((candidate) => candidate.id === annotation.payload.id),
-        ),
-      )
-      .map((annotation) => annotation.payload.id),
-  );

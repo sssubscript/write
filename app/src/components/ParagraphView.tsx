@@ -174,7 +174,7 @@ export function ParagraphView({
       </span>
       <ElementTypeSelect paragraph={paragraph} context={context} />
       {hasMarks && (
-        <div className="annotation-backdrop" aria-hidden="true">
+        <div className="annotation-backdrop" contentEditable={false} aria-hidden="true">
           <AnnotationSegments text={paragraph.text} marks={marks} />
         </div>
       )}

@@ -11,15 +11,27 @@ const selectOnly = (range: Range) => {
   selection?.addRange(range);
 };
 
-/** Focuses the editor and puts the caret at the start of a paragraph; false if not rendered. */
-export const focusParagraphStart = (paragraphId: string) => {
+const paragraphBoundary = (input: HTMLElement, atEnd: boolean) => {
+  const range = document.createRange();
+  const lastChild = input.lastChild;
+  if (atEnd && lastChild?.nodeType === Node.TEXT_NODE) {
+    range.setStart(lastChild, lastChild.textContent!.length);
+  } else {
+    range.selectNodeContents(input);
+  }
+  range.collapse(!atEnd);
+  return range;
+};
+
+/**
+ * Focuses the editor and puts the caret at the start (or, with `atEnd`, the end) of a paragraph;
+ * false if the paragraph is not rendered yet.
+ */
+export const focusParagraphEditor = (paragraphId: string, atEnd: boolean) => {
   const input = paragraphEditor(paragraphId);
   if (!input) return false;
   input.closest<HTMLElement>(".screenplay-editable")?.focus();
-  const range = document.createRange();
-  range.selectNodeContents(input);
-  range.collapse(true);
-  selectOnly(range);
+  selectOnly(paragraphBoundary(input, atEnd));
   return true;
 };
 

@@ -10,6 +10,9 @@ import { ResilientIndexeddbPersistence } from "./persistence";
 import {
   annotationsChangedByEdit,
   canDeleteAnnotation,
+  removeParagraphAnnotations,
+} from "./project_annotations";
+import {
   committableEdit,
   mapParagraph,
   migrateParagraphTextToYText,
@@ -37,8 +40,8 @@ import {
   shouldCreateVersion,
 } from "./project_versions";
 
+export { canDeleteAnnotation } from "./project_annotations";
 export {
-  canDeleteAnnotation,
   parseStoredGenres,
   reorderSceneParagraphs,
   updateYText,
@@ -427,6 +430,9 @@ export class LocalProject {
     } satisfies EditOperation);
     this.doc.transact(() => {
       this.paragraphStore.delete(index, 1);
+      // Notes anchored to the deleted paragraph have nothing left to point at,
+      // matching how deleting annotated text inside a paragraph drops its notes.
+      removeParagraphAnnotations(this.annotationStore, id);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();

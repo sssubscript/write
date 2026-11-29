@@ -15,7 +15,7 @@ import {
   formatScreenplayClipboardText,
 } from "../lib/screenplay_clipboard";
 import { type WritingKeyContext, writingKeyAction } from "../lib/writing_keys";
-import type { PendingCaret } from "./useEditorCaret";
+import type { FocusParagraph, PendingCaret } from "./useEditorCaret";
 
 const isDeletionKey = (key: string) => key === "Backspace" || key === "Delete";
 
@@ -93,14 +93,14 @@ export function useScreenplayEditing(options: {
   mode: EditorMode;
   paragraphs: ScreenplayParagraph[];
   pendingCaret: RefObject<PendingCaret | null>;
-  setFocusParagraphId: (paragraphId: string | null) => void;
+  focusParagraph: FocusParagraph;
 }) {
-  const { project, paragraphs, pendingCaret, setFocusParagraphId } = options;
+  const { project, paragraphs, pendingCaret, focusParagraph } = options;
   const writing = options.mode === "write";
 
   const insertElement = async (afterId: string, type: ParagraphType) => {
     if (!project) return;
-    setFocusParagraphId(await project.insertParagraph(afterId, type));
+    focusParagraph(await project.insertParagraph(afterId, type));
   };
 
   const deleteSelectionAcrossElements = (event: React.KeyboardEvent<HTMLDivElement>) =>
@@ -123,7 +123,7 @@ export function useScreenplayEditing(options: {
       setCaret: (offset) => {
         pendingCaret.current = { paragraphId: paragraph.id, offset };
       },
-      focusParagraph: setFocusParagraphId,
+      focusParagraph,
       insertElement,
     });
   };

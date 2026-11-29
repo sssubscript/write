@@ -6,6 +6,7 @@ import type { ScreenplayParagraph } from "../lib/fdx";
 import { type DeviceIdentity, loadIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import { listScripts, type ScriptRecord, saveScript } from "../lib/script_registry";
+import type { FocusParagraph } from "./useEditorCaret";
 
 type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[] };
 
@@ -60,7 +61,10 @@ const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Openi
 export function useProjectSession(
   config: WriteConfig,
   analytics: Analytics,
-  setFocusParagraphId: (paragraphId: string | null) => void,
+  focus: {
+    setFocusParagraphId: (paragraphId: string | null) => void;
+    focusParagraph: FocusParagraph;
+  },
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
@@ -79,7 +83,7 @@ export function useProjectSession(
     void openSession(guard, options, (loadedIdentity, loadedProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
-      setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
+      focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
       joinSharedRoom(loadedProject, analytics);
     });
     return () => {
@@ -99,7 +103,7 @@ export function useProjectSession(
       setProjectId(nextProjectId);
     });
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
-    setFocusParagraphId(null);
+    focus.focusParagraph(null);
   };
 
   const openImportedScript = (title: string, paragraphs: ScreenplayParagraph[]) => {
@@ -116,7 +120,7 @@ export function useProjectSession(
   const switchScript = (nextProjectId: string, onLeave: () => void) => {
     if (nextProjectId === projectId) return;
     onLeave();
-    setFocusParagraphId(null);
+    focus.focusParagraph(null);
     setProject(null);
     setProjectId(nextProjectId);
   };

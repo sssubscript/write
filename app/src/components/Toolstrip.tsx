@@ -1,6 +1,7 @@
 import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from "@heroicons/react/24/outline";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { annotationTools } from "../lib/annotation_tools";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import { type ParagraphType, paragraphTypes } from "../lib/fdx";
 import {
@@ -11,13 +12,6 @@ import {
 } from "../lib/project";
 
 type Checkpoint = ProjectSnapshot["checkpoints"][number];
-
-const tools: { kind: AnnotationKind; label: string; key: string }[] = [
-  { kind: "highlight", label: "Highlight", key: "H" },
-  { kind: "strikethrough", label: "Strike", key: "S" },
-  { kind: "replace", label: "Replace", key: "R" },
-  { kind: "comment", label: "Comment", key: "C" },
-];
 
 function ModeSwitch({ mode, setMode }: { mode: EditorMode; setMode: (mode: EditorMode) => void }) {
   return (
@@ -153,7 +147,7 @@ function AnnotateTools({
   tool: AnnotationKind;
   setTool: (tool: AnnotationKind) => void;
 }) {
-  return tools.map((item) => (
+  return annotationTools.map((item) => (
     <Tooltip.Root key={item.kind}>
       <Tooltip.Trigger asChild>
         <button

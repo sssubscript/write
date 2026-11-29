@@ -19,7 +19,7 @@ import {
 } from "./components/TopbarActions";
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
 import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
-import { useEditorCaret } from "./hooks/useEditorCaret";
+import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { usePages } from "./hooks/usePages";
@@ -27,6 +27,7 @@ import { usePanelCollapse } from "./hooks/usePanelCollapse";
 import { useProjectSession, useSavedScriptTitle } from "./hooks/useProjectSession";
 import { useProjectSnapshot } from "./hooks/useProjectSnapshot";
 import { useScreenplayEditing } from "./hooks/useScreenplayEditing";
+import { useToolShortcuts } from "./hooks/useToolShortcuts";
 import { createAnalytics, persistFirstTouch } from "./lib/analytics";
 import { mergeConfig, type WriteConfig } from "./lib/config";
 import type { EditorMode } from "./lib/editor_mode";
@@ -45,7 +46,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [singlePageMode, setSinglePageMode] = useState(false);
   const [checkpointOpen, setCheckpointOpen] = useState(false);
-  const [focusParagraphId, setFocusParagraphId] = useState<string | null>(null);
+  const focusRequest = useFocusRequest();
   const [previewCommitId, setPreviewCommitId] = useState<string | null>(null);
   const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
   const panels = usePanelCollapse();
@@ -55,19 +56,20 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     analytics.recordFirstTouch();
   }, [analytics]);
 
-  const session = useProjectSession(config, analytics, setFocusParagraphId);
+  const session = useProjectSession(config, analytics, focusRequest);
   const { project, identity } = session;
   const snapshot = useProjectSnapshot(project);
   useSavedScriptTitle(session, snapshot);
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
-  const caret = useEditorCaret(snapshot.paragraphs, focusParagraphId, setFocusParagraphId);
+  const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
   useKeyboardShortcuts(project, mode, history.isHistoryPreview);
+  useToolShortcuts(mode, setTool);
   const editing = useScreenplayEditing({
     project,
     mode,
     paragraphs: snapshot.paragraphs,
     pendingCaret: caret.pendingCaret,
-    setFocusParagraphId,
+    focusParagraph: focusRequest.focusParagraph,
   });
   const annotationDraft = useAnnotationDraft(project, mode, snapshot.paragraphs, tool);
   const transfer = useDocumentTransfer({
