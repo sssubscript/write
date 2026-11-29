@@ -84,8 +84,8 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const sharing = useShareDraft(project);
   const { pages, pageWrap } = usePages(history.viewedParagraphs, singlePageMode);
   const scenes = useMemo(
-    () => snapshot.paragraphs.filter((paragraph) => paragraph.type === "scene-heading"),
-    [snapshot.paragraphs],
+    () => history.viewedParagraphs.filter((paragraph) => paragraph.type === "scene-heading"),
+    [history.viewedParagraphs],
   );
   const exitPreview = () => setPreviewCommitId(null);
 
@@ -201,6 +201,8 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
         <ProvenancePanel
           project={project}
           snapshot={snapshot}
+          annotations={history.viewedAnnotations}
+          isHistoryPreview={history.isHistoryPreview}
           identity={identity}
           onSaveVersion={() => setCheckpointOpen(true)}
           history={{

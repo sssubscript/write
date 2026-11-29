@@ -1,4 +1,4 @@
-import type { ParagraphType } from "./fdx";
+import { type ParagraphType, paragraphTypes } from "./fdx";
 
 export type ClipboardParagraph = { type: ParagraphType; text: string };
 
@@ -28,6 +28,32 @@ export const formatScreenplayClipboardHtml = (paragraphs: ClipboardParagraph[]) 
   paragraphs
     .map(
       (paragraph) =>
-        `<div style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${escapeHtml(paragraph.text)}</div>`,
+        `<div data-screenplay-type="${paragraph.type}" style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${escapeHtml(paragraph.text)}</div>`,
     )
     .join("");
+
+/** A pasted paragraph; `type` is only known when the clipboard came from Write itself. */
+export type PastedParagraph = { type?: ParagraphType; text: string };
+
+const isParagraphType = (value: string | null): value is ParagraphType =>
+  paragraphTypes.some((type) => type.value === value);
+
+/** The typed paragraphs in HTML copied from Write, or an empty list for any other HTML. */
+export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[] =>
+  [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("[data-screenplay-type]")]
+    .map((element) => ({
+      type: element.getAttribute("data-screenplay-type"),
+      text: element.textContent || "",
+    }))
+    .filter((paragraph): paragraph is ClipboardParagraph => isParagraphType(paragraph.type));
+
+/**
+ * What a paste should insert: Write's own paragraphs with their types when the HTML carries
+ * them, otherwise the plain text as a single run that keeps its line breaks.
+ */
+export const pastedParagraphs = (clipboard: { html: string; text: string }): PastedParagraph[] => {
+  const typed = clipboard.html ? parseScreenplayClipboardHtml(clipboard.html) : [];
+  if (typed.length) return typed;
+  const text = clipboard.text.replace(/\r\n?/g, "\n");
+  return text ? [{ text }] : [];
+};

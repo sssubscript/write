@@ -35,6 +35,8 @@ type EditingHandlers = {
   handleScreenplayKey: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   handleScreenplayInput: (event: React.FormEvent<HTMLDivElement>) => void;
   copyFormattedSelection: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  pastePlainOrScreenplayText: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  cutFormattedSelection: (event: React.ClipboardEvent<HTMLDivElement>) => void;
   insertElement: (afterId: string, type: "action") => Promise<void>;
 };
 
@@ -92,6 +94,8 @@ export function ScreenplayPages({
               onKeyDown={editing.handleScreenplayKey}
               onInput={editing.handleScreenplayInput}
               onCopy={editing.copyFormattedSelection}
+              onPaste={editing.pastePlainOrScreenplayText}
+              onCut={editing.cutFormattedSelection}
             >
               {page.map((paragraph) => (
                 <ParagraphView

@@ -163,6 +163,12 @@ const menuItem = (label: string) =>
     (element) => element.textContent?.trim() === label,
   )!;
 
+const selectInTextarea = (index: number, start: number, end: number) => {
+  const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[index];
+  textarea.setSelectionRange(start, end);
+  textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+};
+
 /** Writes a two-scene screenplay through the keyboard. */
 const writeTwoScenes = async () => {
   await type(0, "INT. KITCHEN - NIGHT");
@@ -196,7 +202,7 @@ afterEach(async () => {
 });
 
 describe("writing with the keyboard", () => {
-  it("adds the next element on Enter and cycles element types with Tab", async () => {
+  it("adds the next element on Enter and cycles element types with Tab and Shift+Tab", async () => {
     await setup();
     await type(0, "INT. KITCHEN - NIGHT");
     await press(paragraphs()[0], "Enter");
@@ -206,6 +212,11 @@ describe("writing with the keyboard", () => {
     await press(paragraphs()[1], "Tab");
     await waitFor(() => types()[1] === "character");
     expect(host.querySelector(".scene-list")?.textContent).toContain("INT. KITCHEN - NIGHT");
+
+    await press(paragraphs()[1], "Tab", { shiftKey: true });
+    await waitFor(() => types()[1] === "action");
+    await press(paragraphs()[1], "Tab", { shiftKey: true });
+    await waitFor(() => types()[1] === "scene-heading");
   });
 
   it("splits a line inside an element and deletes selections and characters", async () => {
@@ -279,6 +290,97 @@ describe("writing with the keyboard", () => {
     await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
   });
 
+  const selectAcross = (
+    start: HTMLElement,
+    startOffset: number,
+    end: HTMLElement,
+    endOffset: number,
+  ) => {
+    const range = document.createRange();
+    range.setStart(start.firstChild!, startOffset);
+    range.setEnd(end.firstChild!, endOffset);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  };
+
+  it("replaces a selection that spans several elements with a typed character", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", { key: "X", bubbles: true, cancelable: true });
+    first.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => paragraphs().length === 2);
+    await waitFor(() => texts()[0] === "INT.X cooks.");
+    expect(texts()[1]).toBe("EXT. GARDEN - DAY");
+  });
+
+  it("leaves shortcuts over a selection that spans elements to the browser", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", {
+      key: "a",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    first.dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("cuts a selection that spans several elements out of the document", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, , third] = paragraphs();
+    selectAcross(first, 4, third, 4);
+    const data: Record<string, string> = {};
+    const event = new Event("cut", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { setData: (format: string, value: string) => (data[format] = value) },
+    });
+    first.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(data["text/plain"]).toContain("Ann cooks.");
+    await waitFor(() => paragraphs().length === 1);
+    await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
+  });
+
+  it("leaves a cut within one element to the browser", async () => {
+    await setup();
+    await writeTwoScenes();
+    placeCaret(paragraphs()[0], 0, 4);
+    const event = new Event("cut", { bubbles: true, cancelable: true });
+    paragraphs()[0].dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("deletes a selection that spans elements before Enter breaks the line", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    await press(first, "Enter");
+    await waitFor(() => paragraphs().length === 2);
+    await waitFor(() => texts()[0] === "INT.\n cooks.");
+  });
+
+  it("deletes a selection that spans to an element's end before Enter starts a new element", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, "Ann cooks.".length);
+    await press(first, "Enter");
+    await waitFor(() => texts().join("|") === "INT.||EXT. GARDEN - DAY");
+    expect(types()).toEqual(["scene-heading", "action", "scene-heading"]);
+  });
+
   it("copies a multi-element selection as screenplay-formatted text and HTML", async () => {
     await setup();
     await writeTwoScenes();
@@ -347,14 +449,6 @@ describe("writing with the keyboard", () => {
 });
 
 describe("annotating", () => {
-  const selectInTextarea = (index: number, start: number, end: number) => {
-    const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[
-      index
-    ];
-    textarea.setSelectionRange(start, end);
-    textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-  };
-
   it("adds signed comment and replacement notes from a text selection", async () => {
     await setup();
     await type(0, "INT. KITCHEN - NIGHT");
@@ -513,6 +607,74 @@ describe("versions", () => {
     // v0 is current again, and v1 is listed as the version that followed it.
     await waitFor(() => cards()[0].textContent?.startsWith("v0"));
     expect(cards()[1].textContent).toContain("After v0");
+  });
+
+  it("lists the previewed version's scenes and notes while previewing it", async () => {
+    await setup();
+    await type(0, "INT. HOUSE - DAY");
+    // Let the typed edit commit before annotating it.
+    await sleep(450);
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
+    selectInTextarea(0, 5, 10);
+    const noteDialog = await dialog();
+    await change(noteDialog.querySelector("textarea")!, "Whose house?");
+    await press(noteDialog.querySelector("textarea")!, "Enter");
+    await noDialog();
+    await waitFor(() => host.querySelectorAll(".note-card").length === 1);
+    await press(document.body, "s", { ctrlKey: true });
+    await click(button(/^History/, host));
+    await waitFor(() => host.querySelectorAll("button.history-card").length === 1);
+    await click(button(/^Notes/, host));
+
+    // v1 renames the scene and adds a second note.
+    await click(button("Write", host));
+    await type(0, "INT. HOUSE - DAY LATER");
+    await sleep(450);
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
+    selectInTextarea(0, 17, 22);
+    const laterDialog = await dialog();
+    await change(laterDialog.querySelector("textarea")!, "How much later?");
+    await press(laterDialog.querySelector("textarea")!, "Enter");
+    await noDialog();
+    await waitFor(() => host.querySelectorAll(".note-card").length === 2);
+    await click(button(/^History/, host));
+    await waitFor(() =>
+      host.querySelector(".history-card--working")?.textContent?.includes("Based on v0"),
+    );
+    await press(document.body, "s", { ctrlKey: true });
+    await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
+
+    const sceneLabels = () =>
+      [...host.querySelectorAll(".scene-panel .scene-list-item button")].map((scene) =>
+        scene.textContent?.slice(2),
+      );
+    const notesTab = () => button(/^Notes/, host);
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY LATER"]);
+
+    await click(
+      [...host.querySelectorAll<HTMLButtonElement>("button.history-card")].find(
+        (card) => !card.classList.contains("is-current"),
+      )!,
+    );
+    await waitFor(() => host.querySelector(".history-preview-bar"));
+    expect(host.querySelector(".history-preview-bar")?.textContent).toContain("Viewing v0");
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY"]);
+    expect(notesTab().textContent).toContain("1");
+    await click(notesTab());
+    expect(
+      [...host.querySelectorAll(".note-card blockquote")].map((quote) => quote.textContent),
+    ).toEqual(["HOUSE"]);
+    // A previewed note is read-only, like the previewed pages.
+    expect(host.querySelector(".note-card .note-remove")).toBeNull();
+
+    await click(button("Return to current version", host));
+    await waitFor(() => !host.querySelector(".history-preview-bar"));
+    expect(sceneLabels()).toEqual(["INT. HOUSE - DAY LATER"]);
+    await waitFor(() => host.querySelectorAll(".note-card").length === 2);
+    expect(notesTab().textContent).toContain("2");
+    expect(host.querySelector(".note-card .note-remove")).not.toBeNull();
   });
 
   it("shows an empty history and saves versions from the document menu", async () => {
