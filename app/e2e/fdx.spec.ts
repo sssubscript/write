@@ -198,13 +198,8 @@ test("editing a paragraph with a duplicated UUID changes only that paragraph (#1
   ];
   await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
 
+  // A reload reopens the imported script, the last one opened.
   await page.reload();
-  // A reload reopens the default local draft; switch back to the imported script.
-  await page.getByRole("tab", { name: /Scripts/ }).click();
-  await page
-    .getByRole("navigation", { name: "Scripts" })
-    .getByRole("button", { name: "Dupes" })
-    .click();
   await expect(page.getByLabel("Screenplay title")).toHaveValue("Dupes");
   await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
 });
