@@ -38,18 +38,22 @@ test("Backspace at the start of an annotated paragraph keeps its editor and save
 
   await expect(editors(page)).toHaveCount(2);
   await expect(page.locator(".annotation-backdrop").first()).toHaveText("XMara waits.");
-  await expect.poll(() => renderedParagraphs(page)).toContainEqual({
-    type: "action",
-    text: "XMara waits.",
-  });
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toContainEqual({
+      type: "action",
+      text: "XMara waits.",
+    });
 
   // Wait past the edit commit debounce, then confirm the typing survives a reload.
   await page.waitForTimeout(600);
   await page.reload();
-  await expect.poll(() => renderedParagraphs(page)).toContainEqual({
-    type: "action",
-    text: "XMara waits.",
-  });
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toContainEqual({
+      type: "action",
+      text: "XMara waits.",
+    });
 });
 
 test("Backspace twice from an empty paragraph after an annotated one keeps every editor", async ({
