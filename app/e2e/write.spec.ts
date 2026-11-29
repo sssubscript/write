@@ -92,7 +92,7 @@ test("a reload reopens the last-open script, not the original draft (#69)", asyn
 
   await page.getByRole("tab", { name: /Scripts/ }).click();
   await scriptList.getByRole("button", { name: /New script/ }).click();
-  await page.getByLabel("Title").fill("Beta");
+  await page.getByLabel("Title", { exact: true }).fill("Beta");
   await page.getByRole("button", { name: "Create blank script" }).click();
   await expect(title).toHaveValue("Beta");
 
