@@ -106,3 +106,19 @@ test("a reload reopens the last-open script, not the original draft (#69)", asyn
   await expect(editors(page).first()).toBeVisible();
   await expect(title).toHaveValue("Beta");
 });
+
+test("Shift+Tab cycles the element type backward", async ({ page }) => {
+  await editors(page).first().click();
+  await page.keyboard.type("INT. ROOM - DAY");
+  await page.keyboard.press("Enter");
+  await expect(editors(page)).toHaveCount(2);
+
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await renderedParagraphs(page))[1]?.type).toBe("character");
+
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(async () => (await renderedParagraphs(page))[1]?.type).toBe("action");
+
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(async () => (await renderedParagraphs(page))[1]?.type).toBe("scene-heading");
+});
