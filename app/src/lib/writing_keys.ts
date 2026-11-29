@@ -1,0 +1,115 @@
+import {
+  deleteAtSelection,
+  insertLineBreak,
+  insertsLineBreak,
+  mergeWithNextElement,
+} from "./editor_key_behavior";
+import {
+  cycleParagraphType,
+  nextParagraphType,
+  type ParagraphType,
+  type ScreenplayParagraph,
+} from "./fdx";
+import type { LocalProject } from "./project";
+
+export type WritingProject = Pick<
+  LocalProject,
+  "updateParagraph" | "deleteParagraph" | "commitParagraph" | "changeParagraphType"
+>;
+
+/** Everything a key press in a paragraph editor needs to act on the shared document. */
+export type WritingKeyContext = {
+  key: string;
+  shiftKey: boolean;
+  paragraph: ScreenplayParagraph;
+  paragraphs: ScreenplayParagraph[];
+  text: string;
+  start: number;
+  end: number;
+  project: WritingProject;
+  setCaret: (offset: number) => void;
+  focusParagraph: (paragraphId: string) => void;
+  insertElement: (afterId: string, type: ParagraphType) => Promise<void>;
+};
+
+type WritingKeyAction = {
+  matches: (context: WritingKeyContext) => boolean;
+  run: (context: WritingKeyContext) => void | Promise<void>;
+};
+
+const replaceText = (context: WritingKeyContext, result: { text: string; caret: number }) => {
+  context.setCaret(result.caret);
+  context.project.updateParagraph(context.paragraph.id, result.text);
+};
+
+const followingParagraph = ({ paragraph, paragraphs }: WritingKeyContext) =>
+  paragraphs[paragraphs.findIndex((item) => item.id === paragraph.id) + 1];
+
+const deleteSelectedText = (context: WritingKeyContext) => {
+  const result = deleteAtSelection(context.text, context.start, context.end);
+  if (result) replaceText(context, result);
+};
+
+const deleteEmptyParagraphForward = async (context: WritingKeyContext) => {
+  const nextId = followingParagraph(context)?.id;
+  if (!nextId) return;
+  await context.project.deleteParagraph(context.paragraph.id);
+  context.focusParagraph(nextId);
+};
+
+const mergeFollowingParagraph = async (context: WritingKeyContext) => {
+  const nextParagraph = followingParagraph(context);
+  if (!nextParagraph) return;
+  const merged = mergeWithNextElement(context.text, nextParagraph.text);
+  await context.project.deleteParagraph(nextParagraph.id);
+  replaceText(context, merged);
+};
+
+const deleteForward = async (context: WritingKeyContext) => {
+  const result = deleteAtSelection(context.text, context.start, context.end);
+  if (result) replaceText(context, result);
+  else await mergeFollowingParagraph(context);
+};
+
+const startNextElement = async ({ paragraph, project, text, insertElement }: WritingKeyContext) => {
+  project.updateParagraph(paragraph.id, text);
+  await project.commitParagraph(paragraph.id);
+  await insertElement(paragraph.id, nextParagraphType(paragraph.type));
+};
+
+const cycleElementType = async ({ paragraph, project, text, focusParagraph }: WritingKeyContext) => {
+  project.updateParagraph(paragraph.id, text);
+  await project.commitParagraph(paragraph.id);
+  await project.changeParagraphType(paragraph.id, cycleParagraphType(paragraph.type));
+  focusParagraph(paragraph.id);
+};
+
+const deleteEmptyParagraphBackward = async ({
+  paragraph,
+  project,
+  focusParagraph,
+}: WritingKeyContext) => {
+  const previousId = await project.deleteParagraph(paragraph.id);
+  if (previousId) focusParagraph(previousId);
+};
+
+const isDeletion = (key: string) => key === "Delete" || key === "Backspace";
+
+// Checked in order; the first matching action handles the key and suppresses the browser default.
+const writingKeyActions: WritingKeyAction[] = [
+  { matches: (c) => isDeletion(c.key) && c.start !== c.end, run: deleteSelectedText },
+  { matches: (c) => c.key === "Delete" && c.text === "", run: deleteEmptyParagraphForward },
+  { matches: (c) => c.key === "Delete", run: deleteForward },
+  {
+    matches: (c) =>
+      c.key === "Enter" && insertsLineBreak(c.start, c.end, c.text.length, c.shiftKey),
+    run: (c) => replaceText(c, insertLineBreak(c.text, c.start, c.end)),
+  },
+  { matches: (c) => c.key === "Enter" && !c.shiftKey, run: startNextElement },
+  { matches: (c) => c.key === "Tab", run: cycleElementType },
+  { matches: (c) => c.key === "Backspace" && c.text === "", run: deleteEmptyParagraphBackward },
+];
+
+/** The editor action for a key press in a paragraph, or undefined to let the browser handle it. */
+export const writingKeyAction = (context: WritingKeyContext) =>
+  writingKeyActions.find((action) => action.matches(context));
