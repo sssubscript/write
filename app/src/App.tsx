@@ -423,6 +423,22 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   }, [isHistoryPreview, mode, project]);
 
   useEffect(() => {
+    if (mode !== "annotate") return;
+    const handleToolShortcut = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.isContentEditable || target?.closest("[role=dialog], input, textarea, select"))
+        return;
+      const match = tools.find((item) => item.key.toLowerCase() === event.key.toLowerCase());
+      if (!match) return;
+      event.preventDefault();
+      setTool(match.kind);
+    };
+    window.addEventListener("keydown", handleToolShortcut);
+    return () => window.removeEventListener("keydown", handleToolShortcut);
+  }, [mode]);
+
+  useEffect(() => {
     let saving = false;
     const handleSave = (event: KeyboardEvent) => {
       if (

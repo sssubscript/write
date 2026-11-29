@@ -173,3 +173,57 @@ describe("Final Draft import", () => {
     handle.unmount();
   });
 });
+
+describe("annotate tool shortcuts", () => {
+  const pressed = (host: HTMLElement) =>
+    host.querySelector(".toolstrip button[aria-pressed=true] .tool-icon")?.parentElement
+      ?.textContent;
+  const press = (target: EventTarget, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+
+  it("selects the tool named in each tooltip with H, S, R, and C", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const handle = mount(host);
+    await waitFor(() => firstParagraph(host));
+    const tab = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("[role=tab]")].find(
+        (button) => button.textContent === label,
+      )!;
+
+    // The shortcuts do nothing outside Annotate mode.
+    press(document.body, "h");
+    tab("Annotate").click();
+    await waitFor(() => pressed(host));
+    expect(pressed(host)).toBe("Comment");
+
+    for (const [key, label] of [
+      ["h", "Highlight"],
+      ["S", "Strike"],
+      ["r", "Replace"],
+      ["c", "Comment"],
+    ]) {
+      press(document.body, key);
+      await waitFor(() => pressed(host) === label);
+    }
+
+    // Modified keys and typing into a field leave the tool alone.
+    press(document.body, "h", { metaKey: true });
+    const input = document.createElement("input");
+    host.append(input);
+    press(input, "h");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pressed(host)).toBe("Comment");
+
+    // Switching back to Write removes the handler.
+    tab("Write").click();
+    await waitFor(() => !pressed(host));
+    press(document.body, "h");
+    tab("Annotate").click();
+    await waitFor(() => pressed(host));
+    expect(pressed(host)).toBe("Comment");
+
+    handle.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }, 15000);
+});
