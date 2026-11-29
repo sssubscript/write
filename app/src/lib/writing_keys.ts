@@ -78,6 +78,7 @@ const startNextElement = async ({ paragraph, project, text, insertElement }: Wri
 };
 
 const cycleElementType = async ({
+  shiftKey,
   paragraph,
   project,
   text,
@@ -85,7 +86,8 @@ const cycleElementType = async ({
 }: WritingKeyContext) => {
   project.updateParagraph(paragraph.id, text);
   await project.commitParagraph(paragraph.id);
-  await project.changeParagraphType(paragraph.id, cycleParagraphType(paragraph.type));
+  const type = cycleParagraphType(paragraph.type, shiftKey ? -1 : 1);
+  await project.changeParagraphType(paragraph.id, type);
   focusParagraph(paragraph.id);
 };
 

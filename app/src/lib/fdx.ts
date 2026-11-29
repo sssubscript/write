@@ -43,9 +43,10 @@ export const nextParagraphType = (type: ParagraphType): ParagraphType => {
   }
 };
 
-export const cycleParagraphType = (type: ParagraphType): ParagraphType => {
+/** The element type after `type` (Tab), or before it when `step` is -1 (Shift+Tab). */
+export const cycleParagraphType = (type: ParagraphType, step: 1 | -1 = 1): ParagraphType => {
   const index = typeOrder.indexOf(type);
-  return typeOrder[(index + 1) % typeOrder.length];
+  return typeOrder[(index + step + typeOrder.length) % typeOrder.length];
 };
 
 const typeMap: Record<string, ParagraphType> = {

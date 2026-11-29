@@ -100,6 +100,8 @@ describe("FDX document model", () => {
     expect(nextParagraphType("dialogue")).toBe("action");
     expect(cycleParagraphType("action")).toBe("character");
     expect(cycleParagraphType("general")).toBe("scene-heading");
+    expect(cycleParagraphType("character", -1)).toBe("action");
+    expect(cycleParagraphType("scene-heading", -1)).toBe("general");
   });
 
   it("creates an empty screenplay element without an imported document", () => {

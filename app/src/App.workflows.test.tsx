@@ -196,7 +196,7 @@ afterEach(async () => {
 });
 
 describe("writing with the keyboard", () => {
-  it("adds the next element on Enter and cycles element types with Tab", async () => {
+  it("adds the next element on Enter and cycles element types with Tab and Shift+Tab", async () => {
     await setup();
     await type(0, "INT. KITCHEN - NIGHT");
     await press(paragraphs()[0], "Enter");
@@ -206,6 +206,11 @@ describe("writing with the keyboard", () => {
     await press(paragraphs()[1], "Tab");
     await waitFor(() => types()[1] === "character");
     expect(host.querySelector(".scene-list")?.textContent).toContain("INT. KITCHEN - NIGHT");
+
+    await press(paragraphs()[1], "Tab", { shiftKey: true });
+    await waitFor(() => types()[1] === "action");
+    await press(paragraphs()[1], "Tab", { shiftKey: true });
+    await waitFor(() => types()[1] === "scene-heading");
   });
 
   it("splits a line inside an element and deletes selections and characters", async () => {
