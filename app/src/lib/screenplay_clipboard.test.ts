@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatScreenplayClipboardText } from "./screenplay_clipboard";
+import {
+  formatScreenplayClipboardHtml,
+  formatScreenplayClipboardText,
+  pastedParagraphs,
+} from "./screenplay_clipboard";
 
 describe("formatScreenplayClipboardText", () => {
   it("preserves screenplay spacing when copying multiple elements", () => {
@@ -10,5 +14,41 @@ describe("formatScreenplayClipboardText", () => {
         { type: "dialogue", text: "Hello." },
       ]),
     ).toBe("She enters.\n\n                    MARA\n\n          Hello.");
+  });
+});
+
+describe("pastedParagraphs", () => {
+  const copied = [
+    { type: "scene-heading" as const, text: "INT. HOUSE - DAY" },
+    { type: "action" as const, text: "Mara walks in." },
+    { type: "character" as const, text: "MARA" },
+  ];
+
+  it("reads Write's own copied paragraphs back with their types", () => {
+    const html = `<meta charset="utf-8"><!--StartFragment-->${formatScreenplayClipboardHtml(copied)}<!--EndFragment-->`;
+    expect(pastedParagraphs({ html, text: formatScreenplayClipboardText(copied) })).toEqual(copied);
+  });
+
+  it("keeps escaped markup in copied text as text", () => {
+    const html = formatScreenplayClipboardHtml([{ type: "action", text: "<b>A & B</b>" }]);
+    expect(pastedParagraphs({ html, text: "" })).toEqual([
+      { type: "action", text: "<b>A & B</b>" },
+    ]);
+  });
+
+  it("falls back to plain text for HTML from other apps", () => {
+    expect(
+      pastedParagraphs({ html: "<div><b>BOLD</b></div><div>NEXT</div>", text: "BOLD\r\nNEXT" }),
+    ).toEqual([{ text: "BOLD\nNEXT" }]);
+  });
+
+  it("ignores unknown screenplay types", () => {
+    expect(
+      pastedParagraphs({ html: '<div data-screenplay-type="bogus">X</div>', text: "X" }),
+    ).toEqual([{ text: "X" }]);
+  });
+
+  it("pastes nothing for an empty clipboard", () => {
+    expect(pastedParagraphs({ html: "", text: "" })).toEqual([]);
   });
 });

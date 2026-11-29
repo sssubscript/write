@@ -13,7 +13,9 @@ import type { LocalProject } from "../lib/project";
 import {
   formatScreenplayClipboardHtml,
   formatScreenplayClipboardText,
+  pastedParagraphs,
 } from "../lib/screenplay_clipboard";
+import { pasteIntoParagraph } from "../lib/screenplay_paste";
 import { type WritingKeyContext, writingKeyAction } from "../lib/writing_keys";
 import type { FocusParagraph, PendingCaret } from "./useEditorCaret";
 
@@ -51,6 +53,51 @@ const replaceAcrossParagraphs = (
     }
     return { paragraph: { ...startParagraph, text }, text, caret };
   })();
+};
+
+// The paragraph a paste lands in and the selected range it replaces, after joining a
+// selection that spans paragraphs.
+const pasteTarget = async (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  editing: ParagraphEditing,
+) => {
+  const joining = replaceAcrossParagraphs(editing, "");
+  if (joining) {
+    const { paragraph, caret } = await joining;
+    return { paragraph, start: caret, end: caret };
+  }
+  const element = editedParagraphElement(event.target);
+  const paragraph = editing.paragraphs.find((item) => item.id === element?.dataset.paragraphId);
+  if (!element || !paragraph) return null;
+  return {
+    paragraph: { ...paragraph, text: element.textContent || "" },
+    ...selectionOffsetsWithin(element),
+  };
+};
+
+// The browser's own paste inserts HTML blocks the document never sees, so apply the
+// clipboard through the project API instead.
+const pasteClipboard = async (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  editing: ParagraphEditing,
+  focusParagraph: FocusParagraph,
+) => {
+  event.preventDefault();
+  const pasted = pastedParagraphs({
+    html: event.clipboardData.getData("text/html"),
+    text: event.clipboardData.getData("text/plain"),
+  });
+  const target = await pasteTarget(event, editing);
+  if (!target) return;
+  const caret = await pasteIntoParagraph(
+    editing.project,
+    target.paragraph,
+    target.start,
+    target.end,
+    pasted,
+  );
+  editing.pendingCaret.current = caret;
+  if (caret.paragraphId !== target.paragraph.id) focusParagraph(caret.paragraphId, true);
 };
 
 // Input events fire on the contentEditable host rather than the paragraph being typed in,
@@ -183,6 +230,11 @@ export function useScreenplayEditing(options: {
   const copyFormattedSelection = (event: React.ClipboardEvent<HTMLDivElement>) =>
     copyScreenplaySelection(event, paragraphs);
 
+  const pastePlainOrScreenplayText = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!writing || !project) return;
+    void pasteClipboard(event, { project, paragraphs, pendingCaret }, focusParagraph);
+  };
+
   // Cutting a selection that spans paragraphs copies it like Copy, then removes it from the
   // document. A cut within one paragraph is left to the browser and synced as input.
   const cutFormattedSelection = (event: React.ClipboardEvent<HTMLDivElement>) => {
@@ -197,6 +249,7 @@ export function useScreenplayEditing(options: {
     handleScreenplayKey,
     handleScreenplayInput,
     copyFormattedSelection,
+    pastePlainOrScreenplayText,
     cutFormattedSelection,
   };
 }
