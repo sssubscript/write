@@ -1,0 +1,298 @@
+import { expect, type Page, test } from "@playwright/test";
+import { fdxDocument, importFdx, openFreshDraft, paragraphs } from "./helpers";
+
+// Auto-save fires after 10 seconds without edits (`LocalProject.markActivity`).
+const AUTO_SAVE_MS = 10_000;
+
+const historyTab = (page: Page) => page.getByRole("tab", { name: /History/ });
+const savedCards = (page: Page) =>
+  page.locator(".provenance-feed .history-card:not(.history-card--working)");
+const workingCard = (page: Page) => page.locator(".provenance-feed .history-card--working");
+const savedCard = (page: Page, version: string) =>
+  savedCards(page).filter({ has: page.locator("strong").getByText(version, { exact: true }) });
+const previewBar = (page: Page) => page.locator(".history-preview-bar");
+const editors = (page: Page) => page.locator(".paragraph-editor[data-paragraph-id]");
+const titleInput = (page: Page) => page.getByLabel("Screenplay title");
+const scriptList = (page: Page) => page.getByRole("navigation", { name: "Scripts" });
+
+/** The previewed text of each paragraph: the historic side of the diff against the live text. */
+const previewedTexts = (page: Page) =>
+  page.locator(".version-diff").evaluateAll((diffs) =>
+    diffs.map((diff) =>
+      Array.from(diff.querySelectorAll("span:not(.version-diff__removed)"))
+        .map((span) => span.textContent || "")
+        .join(""),
+    ),
+  );
+
+/**
+ * Opens a fresh draft under a fake clock, so auto-save only runs when a test advances time,
+ * and shows the History tab.
+ */
+async function openDraftWithHistory(page: Page) {
+  await page.clock.install();
+  await openFreshDraft(page);
+  await historyTab(page).click();
+}
+
+/** Appends text to a paragraph in Write mode. */
+async function typeInParagraph(page: Page, index: number, text: string) {
+  await editors(page).nth(index).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(text);
+}
+
+/** Saves a manual version with Ctrl/Cmd+S and waits for its card. */
+async function saveWithShortcut(page: Page, version: string) {
+  await editors(page).first().focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(savedCard(page, version)).toBeVisible();
+}
+
+/** Saves a manual version through the Save signed version dialog. */
+async function saveWithMessage(page: Page, message: string) {
+  await page.getByRole("button", { name: "Save signed version" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("What changed?").fill(message);
+  await dialog.getByRole("button", { name: "Save version" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Saves v0 with one line, then v1 with that line extended, and returns both texts. */
+async function saveTwoVersions(page: Page) {
+  await typeInParagraph(page, 0, "First draft line");
+  await saveWithShortcut(page, "v0");
+  await typeInParagraph(page, 0, " revised");
+  await saveWithShortcut(page, "v1");
+  return { v0: "First draft line", v1: "First draft line revised" };
+}
+
+/** Adds a highlight note on the first characters of the first paragraph in Annotate mode. */
+async function addNote(page: Page, body: string) {
+  const modes = page.getByRole("tablist", { name: "Mode" });
+  await modes.getByRole("tab", { name: "Annotate" }).click();
+  await page
+    .locator(".annotation-selectable")
+    .first()
+    .evaluate((root) => {
+      const range = document.createRange();
+      range.setStart(root.firstChild as Node, 0);
+      range.setEnd(root.firstChild as Node, 3);
+      const selection = window.getSelection() as Selection;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Add context for collaborators…").fill(body);
+  await dialog.getByRole("button", { name: "Sign and add" }).click();
+  await expect(dialog).toBeHidden();
+  await modes.getByRole("tab", { name: "Write" }).click();
+}
+
+async function previewVersion(page: Page, version: string) {
+  await savedCard(page, version).click();
+  await expect(previewBar(page)).toContainText(`Viewing ${version}`);
+}
+
+async function editFromPreview(page: Page, version: string) {
+  await previewVersion(page, version);
+  await previewBar(page).getByRole("button", { name: "Edit from here" }).click();
+  await expect(previewBar(page)).toBeHidden();
+  await expect(savedCard(page, version)).toContainText("Current Saved Version");
+}
+
+test.describe("saving versions", () => {
+  test.beforeEach(async ({ page }) => {
+    await openDraftWithHistory(page);
+  });
+
+  test("Save signed version creates v0 as the current saved version", async ({ page }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await expect(workingCard(page)).toContainText("Unsaved Changes");
+
+    await saveWithMessage(page, "Opening scene");
+
+    await expect(savedCards(page)).toHaveCount(1);
+    await expect(savedCard(page, "v0")).toContainText("Saved manually");
+    await expect(savedCard(page, "v0")).toContainText("Current Saved Version");
+    await expect(workingCard(page)).toBeHidden();
+    await expect(historyTab(page)).toContainText("1");
+  });
+
+  // #65: the "What changed?" message is stored but never shown.
+  test.fixme("Save signed version shows its message on the version card", async ({ page }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await saveWithMessage(page, "Opening scene");
+    await expect(savedCard(page, "v0")).toContainText("Opening scene");
+  });
+
+  test("Ctrl/Cmd+S saves a manual version, even with no changes since the last one", async ({
+    page,
+  }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await saveWithShortcut(page, "v0");
+    await expect(savedCard(page, "v0")).toContainText("Saved manually");
+    await expect(workingCard(page)).toBeHidden();
+
+    await saveWithShortcut(page, "v1");
+    await expect(savedCards(page)).toHaveCount(2);
+    await expect(savedCard(page, "v1")).toContainText("Saved manually");
+    await expect(savedCard(page, "v1")).toContainText("Current Saved Version");
+    await expect(savedCard(page, "v0")).not.toContainText("Current Saved Version");
+  });
+
+  test("pausing for more than 10 seconds saves a version automatically", async ({ page }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await expect(workingCard(page)).toContainText("Current Working Version");
+
+    await page.clock.runFor(AUTO_SAVE_MS - 1_000);
+    await expect(workingCard(page)).toBeVisible();
+    await expect(savedCards(page)).toHaveCount(0);
+
+    await page.clock.runFor(2_000);
+    await expect(savedCards(page)).toHaveCount(1);
+    await expect(savedCard(page, "v0")).toContainText("Saved automatically");
+    await expect(savedCard(page, "v0")).toContainText("Current Saved Version");
+    await expect(workingCard(page)).toBeHidden();
+  });
+
+  // #66: a title-only change leaves "Unsaved Changes" that auto-save never clears.
+  test.fixme("renaming the script does not leave a stuck working version", async ({ page }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await saveWithShortcut(page, "v0");
+
+    await titleInput(page).fill("Renamed script");
+    await titleInput(page).blur();
+    await page.clock.runFor(AUTO_SAVE_MS + 1_000);
+
+    await expect(workingCard(page)).toBeHidden();
+  });
+});
+
+test.describe("previewing versions", () => {
+  test.beforeEach(async ({ page }) => {
+    await openDraftWithHistory(page);
+  });
+
+  test("previewing an older version is read-only until returning to the current version", async ({
+    page,
+  }) => {
+    const texts = await saveTwoVersions(page);
+
+    await previewVersion(page, "v0");
+    await expect(page.locator(".screenplay-page--history-preview").first()).toBeVisible();
+    await expect(editors(page)).toHaveCount(0);
+    expect(await previewedTexts(page)).toEqual([texts.v0]);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Redo" })).toBeDisabled();
+
+    await previewBar(page).getByRole("button", { name: "Return to current version" }).click();
+    await expect(previewBar(page)).toBeHidden();
+    await expect(editors(page)).toHaveText([texts.v1]);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await expect(savedCard(page, "v1")).toContainText("Current Saved Version");
+  });
+
+  test("Edit from here on an older version branches as v0.0, then v0.1", async ({ page }) => {
+    const texts = await saveTwoVersions(page);
+
+    await editFromPreview(page, "v0");
+    await expect(editors(page)).toHaveText([texts.v0]);
+    await typeInParagraph(page, 0, " branch A");
+    await saveWithShortcut(page, "v0.0");
+    await expect(savedCard(page, "v0.0")).toContainText("Current Saved Version");
+
+    await editFromPreview(page, "v0");
+    await typeInParagraph(page, 0, " branch B");
+    await saveWithShortcut(page, "v0.1");
+    await expect(savedCard(page, "v0.1")).toContainText("Current Saved Version");
+    await expect(savedCard(page, "v0.0")).toContainText("Branched from v0");
+    await expect(savedCard(page, "v1")).toContainText("After v0");
+    await expect(savedCards(page)).toHaveCount(4);
+
+    await previewVersion(page, "v1");
+    expect(await previewedTexts(page)).toEqual([texts.v1]);
+  });
+
+  // #67: the sidebars keep showing the live script while previewing.
+  test.fixme("the Scenes and Notes sidebars reflect the previewed version", async ({ page }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await saveWithShortcut(page, "v0");
+    await typeInParagraph(page, 0, " LATER");
+    await addNote(page, "Too dark?");
+    await saveWithShortcut(page, "v1");
+    const scenes = page.locator(".scene-panel .scene-list");
+    const notesTab = page.getByRole("tab", { name: /^Notes/ });
+    await expect(scenes).toContainText("INT. HOUSE - DAY LATER");
+    await expect(notesTab).toContainText("1");
+
+    await previewVersion(page, "v0");
+    await expect(scenes).toContainText("INT. HOUSE - DAY");
+    await expect(scenes).not.toContainText("LATER");
+    await expect(notesTab).toContainText("0");
+  });
+});
+
+test.describe("versions across reloads and scripts", () => {
+  test.beforeEach(async ({ page }) => {
+    await openDraftWithHistory(page);
+  });
+
+  test("versions and the current version survive a reload", async ({ page }) => {
+    const texts = await saveTwoVersions(page);
+    await editFromPreview(page, "v0");
+
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await historyTab(page).click();
+
+    await expect(savedCards(page)).toHaveCount(2);
+    await expect(savedCard(page, "v0")).toContainText("Current Saved Version");
+    await expect(savedCard(page, "v1")).toContainText("After v0");
+    await expect(editors(page)).toHaveText([texts.v0]);
+  });
+
+  // #69: a reload always reopens the original local draft.
+  test.fixme("reload reopens the last-open script", async ({ page }) => {
+    await importFdx(
+      page,
+      "Kitchen.fdx",
+      fdxDocument([{ type: "Scene Heading", text: "INT. KITCHEN - NIGHT" }]),
+    );
+    await expect(titleInput(page)).toHaveValue("Kitchen");
+
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await expect(titleInput(page)).toHaveValue("Kitchen");
+  });
+
+  test("switching scripts while previewing leaves preview and shows the other script's History", async ({
+    page,
+  }) => {
+    await saveTwoVersions(page);
+    const firstTitle = await titleInput(page).inputValue();
+
+    await importFdx(
+      page,
+      "Kitchen.fdx",
+      fdxDocument([{ type: "Scene Heading", text: "INT. KITCHEN - NIGHT" }]),
+    );
+    await expect(titleInput(page)).toHaveValue("Kitchen");
+    await saveWithShortcut(page, "v0");
+    await expect(savedCards(page)).toHaveCount(1);
+
+    await scriptList(page).getByRole("button", { name: firstTitle }).click();
+    await expect(titleInput(page)).toHaveValue(firstTitle);
+    await expect(savedCards(page)).toHaveCount(2);
+    await previewVersion(page, "v0");
+
+    await scriptList(page)
+      .getByRole("button", { name: /Kitchen/ })
+      .click();
+    await expect(titleInput(page)).toHaveValue("Kitchen");
+    await expect(previewBar(page)).toBeHidden();
+    await expect(savedCards(page)).toHaveCount(1);
+    await expect(editors(page)).toHaveText(["INT. KITCHEN - NIGHT"]);
+  });
+});
