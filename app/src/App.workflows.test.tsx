@@ -245,9 +245,8 @@ describe("writing with the keyboard", () => {
     await type(1, "Mara walks in.");
     const caretAtStartOf = (text: string) => {
       const selection = window.getSelection()!;
-      const element = selection.anchorNode?.parentElement?.closest<HTMLElement>(
-        "[data-paragraph-id]",
-      );
+      const element =
+        selection.anchorNode?.parentElement?.closest<HTMLElement>("[data-paragraph-id]");
       return selection.isCollapsed && selection.anchorOffset === 0 && element?.textContent === text;
     };
 
