@@ -7,221 +7,60 @@ import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload, verify } from "./identity";
 import { ResilientIndexeddbPersistence } from "./persistence";
+import {
+  annotationsChangedByEdit,
+  canDeleteAnnotation,
+  committableEdit,
+  mapParagraph,
+  migrateParagraphTextToYText,
+  paragraphText,
+  parseStoredGenres,
+  readParagraph,
+  reorderSceneParagraphs,
+  updateYText,
+} from "./project_document";
+import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
+import type {
+  Annotation,
+  Checkpoint,
+  CollaboratorPresence,
+  EditOperation,
+  ProjectSnapshot,
+  TextDelta,
+} from "./project_types";
+import {
+  checkpointMessage,
+  checkpointVersion,
+  currentVersionIdOf,
+  findCheckpoint,
+  nextVersionLabel,
+  shouldCreateVersion,
+} from "./project_versions";
 
-export type AnnotationKind = "highlight" | "strikethrough" | "replace" | "comment";
-
-export type Annotation = {
-  id: string;
-  paragraphId: string;
-  kind: AnnotationKind;
-  start: number;
-  end: number;
-  quote: string;
-  body: string;
-  replacement?: string;
-  createdAt: string;
-};
-
-export type EditOperation = {
-  id: string;
-  kind:
-    | "create"
-    | "import"
-    | "edit"
-    | "insert"
-    | "delete"
-    | "move"
-    | "type"
-    | "annotate"
-    | "resolve";
-  paragraphId?: string;
-  before?: string;
-  after: string;
-  changes?: TextDelta[];
-  createdAt: string;
-};
-
-export type TextDelta = { index: number; deleteCount: number; insert: string };
-
-export const reorderSceneParagraphs = (
-  paragraphs: ScreenplayParagraph[],
-  sceneId: string,
-  beforeSceneId: string | null,
-) => {
-  const sceneStart = paragraphs.findIndex(
-    (paragraph) => paragraph.id === sceneId && paragraph.type === "scene-heading",
-  );
-  if (sceneStart < 0 || sceneId === beforeSceneId) return paragraphs;
-
-  const sceneEnd = paragraphs.findIndex(
-    (paragraph, index) => index > sceneStart && paragraph.type === "scene-heading",
-  );
-  const moving = paragraphs.slice(sceneStart, sceneEnd < 0 ? undefined : sceneEnd);
-  const remaining = paragraphs.filter((paragraph) => !moving.includes(paragraph));
-  const insertionIndex = beforeSceneId
-    ? remaining.findIndex((paragraph) => paragraph.id === beforeSceneId)
-    : remaining.length;
-  if (insertionIndex < 0) return paragraphs;
-
-  const reordered = [
-    ...remaining.slice(0, insertionIndex),
-    ...moving,
-    ...remaining.slice(insertionIndex),
-  ];
-  return reordered.every((paragraph, index) => paragraph === paragraphs[index])
-    ? paragraphs
-    : reordered;
-};
-
-export const shouldCreateVersion = (
-  kind: Checkpoint["kind"],
-  currentStateHash: string,
-  currentStateHashAtVersion?: string,
-) => kind === "manual" || currentStateHash !== currentStateHashAtVersion;
-
-export type Checkpoint = {
-  id: string;
-  parent: string | null;
-  version?: string;
-  kind: "auto" | "manual";
-  message: string;
-  stateHash: string;
-  operationCount: number;
-  state?: {
-    paragraphs: ScreenplayParagraph[];
-    annotations: Signed<Annotation>[];
-  };
-  createdAt: string;
-};
-
-export type ProjectSnapshot = {
-  title: string;
-  logline: string;
-  genres: string[];
-  paragraphs: ScreenplayParagraph[];
-  annotations: Signed<Annotation>[];
-  operations: Signed<EditOperation>[];
-  checkpoints: Signed<Checkpoint>[];
-  currentVersionId: string | null;
-  hasUnsavedChanges: boolean;
-  peers: number;
-  connected: boolean;
-  presences: CollaboratorPresence[];
-  canUndo: boolean;
-  canRedo: boolean;
-};
-
-export type CollaboratorPresence = {
-  clientId: number;
-  author: { id: string; name: string; color: string };
-  cursor?: { paragraphId: string; anchor: number; head: number };
-  pointer?: { x: number; y: number };
-};
+export {
+  canDeleteAnnotation,
+  parseStoredGenres,
+  reorderSceneParagraphs,
+  updateYText,
+} from "./project_document";
+export type {
+  Annotation,
+  AnnotationKind,
+  Checkpoint,
+  CollaboratorPresence,
+  EditOperation,
+  ProjectSnapshot,
+  TextDelta,
+} from "./project_types";
+export {
+  checkpointBranchDepth,
+  checkpointIsBranched,
+  checkpointVersion,
+  nextVersionLabel,
+  shouldCreateVersion,
+} from "./project_versions";
 
 const localOrigin = Symbol("signed-local-edit");
-
-export const parseStoredGenres = (value?: string) => {
-  try {
-    const parsed = JSON.parse(value || "[]");
-    return Array.isArray(parsed)
-      ? parsed.filter((genre): genre is string => typeof genre === "string")
-      : [];
-  } catch {
-    return [];
-  }
-};
-
-export const canDeleteAnnotation = (annotation: Signed<Annotation>, identityId?: string) =>
-  annotation.author.id === identityId;
-
-const parseVersion = (version: string) => {
-  const match = /^v(\d+)(?:\.(\d+))?$/.exec(version);
-  return match ? { primary: Number(match[1]), branch: match[2] ? Number(match[2]) : null } : null;
-};
-
-export const nextVersionLabel = (currentVersion: string | null, savedVersions: string[]) => {
-  if (!currentVersion) return "v0";
-  const current = parseVersion(currentVersion);
-  if (!current) return "v0";
-  const parsedVersions = savedVersions.map(parseVersion).filter((version) => version !== null);
-
-  if (current.branch !== null) {
-    const nextBranch =
-      Math.max(
-        -1,
-        ...parsedVersions
-          .filter((version) => version.primary === current.primary && version.branch !== null)
-          .map((version) => version.branch as number),
-      ) + 1;
-    return `v${current.primary}.${nextBranch}`;
-  }
-
-  const latestPrimary = Math.max(-1, ...parsedVersions.map((version) => version.primary));
-  if (current.primary === latestPrimary) return `v${latestPrimary + 1}`;
-  const nextBranch =
-    Math.max(
-      -1,
-      ...parsedVersions
-        .filter((version) => version.primary === current.primary && version.branch !== null)
-        .map((version) => version.branch as number),
-    ) + 1;
-  return `v${current.primary}.${nextBranch}`;
-};
-
-export const checkpointVersion = (
-  checkpoint: Signed<Checkpoint>,
-  checkpoints: Signed<Checkpoint>[],
-) =>
-  checkpoint.payload.version ||
-  `v${Math.max(
-    0,
-    checkpoints.findIndex((entry) => entry.payload.id === checkpoint.payload.id),
-  )}`;
-
-export const checkpointBranchDepth = (checkpointId: string, checkpoints: Signed<Checkpoint>[]) => {
-  const checkpoint = checkpoints.find((entry) => entry.payload.id === checkpointId);
-  return checkpoint && checkpointVersion(checkpoint, checkpoints).includes(".") ? 1 : 0;
-};
-
-export const checkpointIsBranched = (
-  checkpoint: Signed<Checkpoint>,
-  checkpoints: Signed<Checkpoint>[],
-) => checkpointVersion(checkpoint, checkpoints).includes(".");
-
-const paragraphText = (paragraph: Y.Map<unknown>) => {
-  const value = paragraph.get("text");
-  return value instanceof Y.Text ? value.toString() : typeof value === "string" ? value : "";
-};
-
-export const updateYText = (text: Y.Text, next: string): TextDelta | null => {
-  const current = text.toString();
-  if (current === next) return null;
-  let start = 0;
-  while (start < current.length && start < next.length && current[start] === next[start]) start++;
-  let currentEnd = current.length;
-  let nextEnd = next.length;
-  while (currentEnd > start && nextEnd > start && current[currentEnd - 1] === next[nextEnd - 1]) {
-    currentEnd--;
-    nextEnd--;
-  }
-  if (currentEnd > start) text.delete(start, currentEnd - start);
-  if (nextEnd > start) text.insert(start, next.slice(start, nextEnd));
-  return {
-    index: start,
-    deleteCount: currentEnd - start,
-    insert: next.slice(start, nextEnd),
-  };
-};
-
-const mapParagraph = (paragraph: ScreenplayParagraph) => {
-  const map = new Y.Map<unknown>();
-  const text = new Y.Text();
-  if (paragraph.text) text.insert(0, paragraph.text);
-  map.set("id", paragraph.id);
-  map.set("type", paragraph.type);
-  map.set("text", text);
-  return map;
-};
 
 const openingProjects = new Map<string, Promise<LocalProject>>();
 
@@ -299,13 +138,7 @@ export class LocalProject {
 
   private migrateParagraphText() {
     this.doc.transact(() => {
-      for (const paragraph of this.paragraphStore) {
-        const value = paragraph.get("text");
-        if (value instanceof Y.Text) continue;
-        const text = new Y.Text();
-        if (typeof value === "string" && value) text.insert(0, value);
-        paragraph.set("text", text);
-      }
+      for (const paragraph of this.paragraphStore) migrateParagraphTextToYText(paragraph);
     }, localOrigin);
   }
 
@@ -320,16 +153,11 @@ export class LocalProject {
         title: this.meta.get("title") || "Untitled screenplay",
         logline: this.meta.get("logline") || "",
         genres: parseStoredGenres(this.meta.get("genres")),
-        paragraphs: this.paragraphStore.map((paragraph) => ({
-          id: String(paragraph.get("id") || crypto.randomUUID()),
-          type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-          text: paragraphText(paragraph),
-        })),
+        paragraphs: this.paragraphStore.map(readParagraph),
         annotations: this.annotationStore.toArray(),
         operations: this.operationStore.toArray(),
         checkpoints: this.checkpointStore.toArray(),
-        currentVersionId:
-          this.meta.get("currentVersionId") || this.meta.get("headCommitId") || null,
+        currentVersionId: currentVersionIdOf(this.meta),
         hasUnsavedChanges: this.hasUnsavedChanges || this.checkpointStore.length === 0,
         peers: this.peerCount,
         connected: Boolean(this.provider?.connected),
@@ -489,16 +317,15 @@ export class LocalProject {
     this.pendingEditBefore.delete(id);
     this.pendingEditAfter.delete(id);
     this.pendingEditChanges.delete(id);
-    if (!paragraph || beforeText === undefined || afterText === undefined || !changes?.length)
-      return;
-    if (beforeText === afterText) return;
+    const edit = committableEdit(beforeText, afterText, changes);
+    if (!paragraph || !edit) return;
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind: "edit",
       paragraphId: id,
-      before: await digest(beforeText),
-      after: await digest(afterText),
-      changes,
+      before: await digest(edit.before),
+      after: await digest(edit.after),
+      changes: edit.changes,
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     const currentAnnotations = this.annotationStore
@@ -506,22 +333,10 @@ export class LocalProject {
       .filter((annotation) => annotation.payload.paragraphId === id);
     const nextAnnotations = transformAnnotations(
       currentAnnotations.map((annotation) => annotation.payload),
-      changes,
-      afterText,
+      edit.changes,
+      edit.after,
     );
-    const changedAnnotationIds = new Set(
-      currentAnnotations
-        .filter((annotation) => {
-          const next = nextAnnotations.find((candidate) => candidate.id === annotation.payload.id);
-          return (
-            !next ||
-            next.start !== annotation.payload.start ||
-            next.end !== annotation.payload.end ||
-            next.quote !== annotation.payload.quote
-          );
-        })
-        .map((annotation) => annotation.payload.id),
-    );
+    const changedAnnotationIds = annotationsChangedByEdit(currentAnnotations, nextAnnotations);
     const resignedAnnotations = await Promise.all(
       nextAnnotations.map(async (annotation) =>
         changedAnnotationIds.has(annotation.id)
@@ -699,11 +514,8 @@ export class LocalProject {
     };
     const stateHash = await digest(state);
     const checkpoints = this.checkpointStore.toArray();
-    const currentVersionId =
-      this.meta.get("currentVersionId") || this.meta.get("headCommitId") || null;
-    const currentVersion = currentVersionId
-      ? checkpoints.find((entry) => entry.payload.id === currentVersionId)
-      : undefined;
+    const currentVersionId = currentVersionIdOf(this.meta);
+    const currentVersion = findCheckpoint(checkpoints, currentVersionId);
     if (!shouldCreateVersion(kind, stateHash, currentVersion?.payload.stateHash))
       return currentVersion?.payload.id || null;
     const version = nextVersionLabel(
@@ -715,7 +527,7 @@ export class LocalProject {
       parent: currentVersionId,
       version,
       kind,
-      message: message.trim() || (kind === "auto" ? "Saved automatically" : "Saved version"),
+      message: checkpointMessage(message, kind),
       stateHash,
       operationCount: this.operationStore.length,
       state,
@@ -804,14 +616,7 @@ export class LocalProject {
   connect(room: string) {
     this.provider?.destroy();
     const signaling = signalingUrls(this.config.signalingUrl);
-    const iceServers: RTCIceServer[] = [{ urls: this.config.stunUrl }];
-    if (this.config.turnUrl) {
-      iceServers.push({
-        urls: this.config.turnUrl,
-        username: this.config.turnUsername,
-        credential: this.config.turnCredential,
-      });
-    }
+    const iceServers = iceServersFor(this.config);
     this.provider = new WebrtcProvider(room, this.doc, {
       signaling,
       peerOpts: { config: { iceServers } },
@@ -819,7 +624,7 @@ export class LocalProject {
     this.provider.awareness.setLocalStateField("author", {
       id: this.identity.id,
       name: this.identity.name,
-      color: this.presenceColor(),
+      color: presenceColor(this.identity.id),
     });
     const refresh = () => {
       this.peerCount = Math.max(0, this.provider!.awareness.getStates().size - 1);
@@ -831,18 +636,9 @@ export class LocalProject {
     refresh();
   }
 
-  private presenceColor() {
-    let hash = 0;
-    for (const character of this.identity.id) hash = (hash * 31 + character.charCodeAt(0)) | 0;
-    return `hsl(${Math.abs(hash) % 360} 68% 58%)`;
-  }
-
   private remotePresences(): CollaboratorPresence[] {
     if (!this.provider) return [];
-    return [...this.provider.awareness.getStates()].flatMap(([clientId, state]) => {
-      if (clientId === this.doc.clientID || !state.author) return [];
-      return [{ clientId, ...state } as CollaboratorPresence];
-    });
+    return remotePresencesFrom(this.provider.awareness.getStates(), this.doc.clientID);
   }
 
   setCursor(paragraphId: string, anchor: number, head: number) {
