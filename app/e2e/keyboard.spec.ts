@@ -66,7 +66,6 @@ test("Enter mid-paragraph inserts a line break instead of a new element", async 
 test("Shift+Enter at the end of a paragraph inserts a line break in the same element", async ({
   page,
 }) => {
-  test.fail(true, "https://github.com/sssubscript/write/issues/88");
   await typeParagraphs(page, ["INT. HOUSE", "Mara walks in."]);
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("She sits.");
