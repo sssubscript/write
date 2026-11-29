@@ -55,7 +55,10 @@ globalThis.CSS ??= { escape: (value: string) => value.replace(/[^\w-]/g, "\\$&")
 Element.prototype.scrollTo ??= () => undefined;
 Element.prototype.scrollIntoView ??= () => undefined;
 
-const waitFor = async <T,>(read: () => T | null | undefined | false, timeout = 5000): Promise<T> => {
+const waitFor = async <T,>(
+  read: () => T | null | undefined | false,
+  timeout = 5000,
+): Promise<T> => {
   const started = Date.now();
   for (;;) {
     const value = read();
@@ -83,8 +86,8 @@ const paragraphs = () => [
 ];
 const texts = () => paragraphs().map((element) => element.textContent);
 const types = () =>
-  [...host.querySelectorAll<HTMLElement>(".paragraph[data-paragraph-id]")].map(
-    (element) => [...element.classList].find((name) => name.startsWith("paragraph-"))!.slice(10),
+  [...host.querySelectorAll<HTMLElement>(".paragraph[data-paragraph-id]")].map((element) =>
+    [...element.classList].find((name) => name.startsWith("paragraph-"))!.slice(10),
   );
 const editable = () => host.querySelector<HTMLElement>(".screenplay-editable")!;
 const button = (label: string | RegExp, root: ParentNode = document) => {
@@ -139,10 +142,15 @@ const click = async (target: HTMLElement) => {
   await settle();
 };
 
-const change = async (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) => {
+const change = async (
+  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: string,
+) => {
   const prototype = Object.getPrototypeOf(element);
   Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
-  element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  element.dispatchEvent(
+    new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }),
+  );
   await settle();
 };
 
@@ -164,7 +172,10 @@ const writeTwoScenes = async () => {
   await press(paragraphs()[1], "Enter");
   await waitFor(() => paragraphs().length === 3);
   await type(2, "EXT. GARDEN - DAY");
-  await change(host.querySelectorAll<HTMLSelectElement>(".element-type-select")[2], "scene-heading");
+  await change(
+    host.querySelectorAll<HTMLSelectElement>(".element-type-select")[2],
+    "scene-heading",
+  );
   await waitFor(() => types()[2] === "scene-heading");
 };
 
@@ -337,7 +348,9 @@ describe("writing with the keyboard", () => {
 
 describe("annotating", () => {
   const selectInTextarea = (index: number, start: number, end: number) => {
-    const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[index];
+    const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[
+      index
+    ];
     textarea.setSelectionRange(start, end);
     textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   };
@@ -347,7 +360,9 @@ describe("annotating", () => {
     await type(0, "INT. KITCHEN - NIGHT");
     await click(button("Annotate", host));
     await waitFor(() => host.querySelector("textarea[data-paragraph-id]"));
-    expect(host.querySelector(".writing-hint")?.textContent).toBe("Select text and add signed notes");
+    expect(host.querySelector(".writing-hint")?.textContent).toBe(
+      "Select text and add signed notes",
+    );
 
     // An empty selection does nothing.
     selectInTextarea(0, 2, 2);
@@ -367,7 +382,7 @@ describe("annotating", () => {
     expect(host.querySelector(".note-card")?.textContent).toContain("Make it a diner");
     expect(host.querySelector(".annotation-comment")?.textContent).toBe("KITCHEN");
 
-    await click((await findButton("Replace")));
+    await click(await findButton("Replace"));
     selectInTextarea(0, 15, 20);
     const replaceDialog = await dialog();
     expect(replaceDialog.textContent).toContain("Suggest replacement");
@@ -378,13 +393,15 @@ describe("annotating", () => {
     expect(host.querySelector(".note-card .replacement")?.textContent).toBe("→ DAY");
     // Every signed change, including both notes, passes the provenance audit.
     await waitFor(() => {
-      const [, valid, total] = /(\d+)\/(\d+)/.exec(host.querySelector(".audit-stamp strong")!.textContent!)!;
+      const [, valid, total] = /(\d+)\/(\d+)/.exec(
+        host.querySelector(".audit-stamp strong")!.textContent!,
+      )!;
       return Number(total) >= 2 && valid === total;
     });
     expect(host.querySelector(".audit-stamp .verified")).not.toBeNull();
 
     // Escape dismisses the dialog without adding a note.
-    await click((await findButton("Highlight")));
+    await click(await findButton("Highlight"));
     selectInTextarea(0, 0, 3);
     const highlightDialog = await dialog();
     await press(highlightDialog.querySelector("textarea")!, "Escape");
@@ -396,8 +413,8 @@ describe("annotating", () => {
     await waitFor(() => host.querySelector(".has-annotation-backdrop"));
     await click(button("Hide notes", host));
     await waitFor(() => !host.querySelector(".has-annotation-backdrop"));
-    await click((await findButton("Show notes")));
-    await click((await findButton("Remove")));
+    await click(await findButton("Show notes"));
+    await click(await findButton("Remove"));
     await waitFor(() => host.querySelectorAll(".note-card").length === 1);
   });
 
@@ -405,7 +422,7 @@ describe("annotating", () => {
     await setup();
     await writeTwoScenes();
     await click(button("Annotate", host));
-    await click((await findButton("Strike")));
+    await click(await findButton("Strike"));
     const roots = await waitFor(() => {
       const found = host.querySelectorAll<HTMLElement>(".annotation-selectable");
       return found.length === 3 && found;
@@ -422,10 +439,9 @@ describe("annotating", () => {
     await press(strikeDialog.querySelector("textarea")!, "Enter");
     await noDialog();
     await waitFor(() => host.querySelectorAll(".note-card").length === 2);
-    expect([...host.querySelectorAll(".note-card blockquote")].map((q) => q.textContent).sort()).toEqual([
-      "Ann",
-      "NIGHT",
-    ]);
+    expect(
+      [...host.querySelectorAll(".note-card blockquote")].map((q) => q.textContent).sort(),
+    ).toEqual(["Ann", "NIGHT"]);
     // The annotated element now shows the marked segment.
     await waitFor(() => host.querySelector(".annotation-selectable .annotation-strikethrough"));
   });
@@ -445,10 +461,14 @@ describe("versions", () => {
     await click(button("Save version", saveDialog));
     await noDialog();
     await waitFor(() => host.querySelectorAll("button.history-card").length === 1);
-    expect(host.querySelector("button.history-card")?.textContent).toContain("Current Saved Version");
+    expect(host.querySelector("button.history-card")?.textContent).toContain(
+      "Current Saved Version",
+    );
 
     await type(0, "INT. OFFICE - NIGHT");
-    await waitFor(() => host.querySelector(".history-card--working")?.textContent?.includes("Based on v0"));
+    await waitFor(() =>
+      host.querySelector(".history-card--working")?.textContent?.includes("Based on v0"),
+    );
     // Ctrl+S saves the next version from anywhere outside a dialog.
     await press(document.body, "s", { ctrlKey: true });
     await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
@@ -511,7 +531,9 @@ describe("document details and scripts", () => {
     await press(title, "Enter");
     title.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     await click(button(/^Scripts/, host));
-    await waitFor(() => host.querySelector(".script-list .is-active")?.textContent?.includes("Night Shift"));
+    await waitFor(() =>
+      host.querySelector(".script-list .is-active")?.textContent?.includes("Night Shift"),
+    );
 
     await change(title, "Typo");
     await press(title, "Escape");
@@ -536,10 +558,9 @@ describe("document details and scripts", () => {
 
     await waitFor(() => host.querySelector(".document-logline"));
     expect(host.querySelector(".document-logline")?.textContent).toBe("A cook hides a secret.");
-    expect([...host.querySelectorAll(".document-genre")].map((genre) => genre.textContent)).toEqual([
-      "Drama",
-      "Western",
-    ]);
+    expect([...host.querySelectorAll(".document-genre")].map((genre) => genre.textContent)).toEqual(
+      ["Drama", "Western"],
+    );
     expect(host.querySelector(".app-shell")?.classList).toContain("has-document-logline");
 
     // Each genre chip and the logline reopen the details with the saved values.
@@ -566,11 +587,17 @@ describe("document details and scripts", () => {
     await change(created.querySelector("input")!, "Second Script");
     await click(button("Create blank script", created));
     await noDialog();
-    await waitFor(() => host.querySelector(".script-list .is-active")?.textContent?.includes("Second Script"));
+    await waitFor(() =>
+      host.querySelector(".script-list .is-active")?.textContent?.includes("Second Script"),
+    );
     await waitFor(() => paragraphs().length === 1 && texts()[0] === "");
 
-    const scripts = () => [...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)")];
-    expect(scripts().find((script) => !script.classList.contains("is-active"))?.textContent).toContain("DRAFT");
+    const scripts = () => [
+      ...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)"),
+    ];
+    expect(
+      scripts().find((script) => !script.classList.contains("is-active"))?.textContent,
+    ).toContain("DRAFT");
     // Clicking the open script keeps it open.
     await click(scripts().find((script) => script.classList.contains("is-active"))!);
     await click(scripts().find((script) => !script.classList.contains("is-active"))!);
@@ -735,7 +762,9 @@ describe("collaboration", () => {
     expect(local().pointer).toBeUndefined();
     move("mouse", 50, 150);
     expect(local().pointer).toEqual({ x: 0.25, y: 1 });
-    page.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    page.dispatchEvent(
+      new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
+    );
     expect(local().pointer).toBeNull();
   });
 });
@@ -763,7 +792,9 @@ describe("identity", () => {
     handle!.unmount();
     // The new name is kept for the next session.
     await setup({ idpConfigUrl: "/write/identity/config" });
-    expect(host.querySelector<HTMLInputElement>(".identity-name-input")!.value).toBe("Night Writer");
+    expect(host.querySelector<HTMLInputElement>(".identity-name-input")!.value).toBe(
+      "Night Writer",
+    );
 
     // jsdom can't follow the sign-in navigation, so check the button the signed-out state offers.
     expect(button("Sign In", host).className).toBe("identity-sign-in-cta");
@@ -772,13 +803,22 @@ describe("identity", () => {
 
   it("shows the verified account from the identity provider", async () => {
     const keys = await crypto.subtle.generateKey(
-      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
       true,
       ["sign", "verify"],
     );
     const jwk = { ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "test-key" };
-    const encode = (value: unknown) =>
-      Buffer.from(JSON.stringify(value)).toString("base64url");
+    const base64url = (bytes: Uint8Array) =>
+      btoa(String.fromCharCode(...bytes))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replace(/=+$/, "");
+    const encode = (value: unknown) => base64url(new TextEncoder().encode(JSON.stringify(value)));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/config"))
@@ -809,7 +849,9 @@ describe("identity", () => {
         keys.privateKey,
         new TextEncoder().encode(signingInput),
       );
-      return Response.json({ token: `${signingInput}.${Buffer.from(signature).toString("base64url")}` });
+      return Response.json({
+        token: `${signingInput}.${base64url(new Uint8Array(signature))}`,
+      });
     });
     host = document.createElement("div");
     document.body.append(host);
@@ -840,7 +882,9 @@ describe("export and feedback", () => {
       return "blob:download";
     };
     URL.revokeObjectURL = () => undefined;
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       downloads.push({ name: this.download, blob: lastBlob! });
     });
     return downloads;
@@ -864,7 +908,9 @@ describe("export and feedback", () => {
     await waitFor(() => downloads.length === 2);
     expect(downloads[1].name).toMatch(/\.subscript$/);
     expect(downloads[1].blob.type).toBe("application/vnd.subscript.signed-draft+json");
-    expect(JSON.parse(await readBlob(downloads[1].blob)).paragraphs[0].text).toBe("INT. ATTIC - NIGHT");
+    expect(JSON.parse(await readBlob(downloads[1].blob)).paragraphs[0].text).toBe(
+      "INT. ATTIC - NIGHT",
+    );
     expect(capture).toHaveBeenCalledWith("document exported", { format: "fdx" });
     expect(capture).toHaveBeenCalledWith("document exported", { format: "subscript" });
   });
@@ -875,7 +921,10 @@ describe("export and feedback", () => {
     const fetch = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)));
-    await setup({ subscriptEnabled: true, analytics: { capture, setPersonPropertiesOnce: vi.fn() } });
+    await setup({
+      subscriptEnabled: true,
+      analytics: { capture, setPersonPropertiesOnce: vi.fn() },
+    });
     await click(button("Edit screenplay details", host));
     const details = await dialog();
     await click(button("Drama", details));
