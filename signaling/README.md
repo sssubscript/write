@@ -20,6 +20,12 @@ npm run dev
 
 Wrangler will print a local WebSocket URL you can use as the signaling endpoint (set it as `VITE_SIGNALING_URL` in `../app/.env.local`).
 
+Run the unit tests (with coverage via `npm test -- --coverage`):
+
+```sh
+npm test
+```
+
 ## Deploy
 
 ```sh
