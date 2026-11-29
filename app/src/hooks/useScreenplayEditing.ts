@@ -13,11 +13,34 @@ import type { LocalProject } from "../lib/project";
 import {
   formatScreenplayClipboardHtml,
   formatScreenplayClipboardText,
+  pastedParagraphs,
 } from "../lib/screenplay_clipboard";
+import { pasteIntoParagraph } from "../lib/screenplay_paste";
 import { type WritingKeyContext, writingKeyAction } from "../lib/writing_keys";
 import type { FocusParagraph, PendingCaret } from "./useEditorCaret";
 
 const isDeletionKey = (key: string) => key === "Backspace" || key === "Delete";
+
+type ParagraphSelection = NonNullable<ReturnType<typeof crossParagraphSelection>>;
+
+// Joins the first and last paragraphs of a selection that spans paragraphs and drops those
+// between, returning the joined paragraph with the caret offset where the selection was.
+const joinSelectedParagraphs = (
+  project: LocalProject,
+  paragraphs: ScreenplayParagraph[],
+  selection: ParagraphSelection,
+) => {
+  const startParagraph = paragraphs[selection.startIndex];
+  const endParagraph = paragraphs[selection.endIndex];
+  const text = `${startParagraph.text.slice(0, selection.startOffset)}${endParagraph.text.slice(selection.endOffset)}`;
+  project.updateParagraph(startParagraph.id, text);
+  const deleted = (async () => {
+    for (let index = selection.endIndex; index > selection.startIndex; index -= 1) {
+      await project.deleteParagraph(paragraphs[index].id);
+    }
+  })();
+  return { paragraph: { ...startParagraph, text }, offset: selection.startOffset, deleted };
+};
 
 // Deleting a selection that spans paragraphs joins the first and last and drops those between.
 const deleteAcrossParagraphs = (
@@ -29,20 +52,62 @@ const deleteAcrossParagraphs = (
   if (!isDeletionKey(event.key)) return false;
   const deletion = crossParagraphSelection(paragraphs);
   if (!deletion) return false;
-  const startParagraph = paragraphs[deletion.startIndex];
-  const endParagraph = paragraphs[deletion.endIndex];
   event.preventDefault();
-  pendingCaret.current = { paragraphId: startParagraph.id, offset: deletion.startOffset };
-  project.updateParagraph(
-    startParagraph.id,
-    `${startParagraph.text.slice(0, deletion.startOffset)}${endParagraph.text.slice(deletion.endOffset)}`,
-  );
-  void (async () => {
-    for (let index = deletion.endIndex; index > deletion.startIndex; index -= 1) {
-      await project.deleteParagraph(paragraphs[index].id);
-    }
-  })();
+  pendingCaret.current = {
+    paragraphId: paragraphs[deletion.startIndex].id,
+    offset: deletion.startOffset,
+  };
+  void joinSelectedParagraphs(project, paragraphs, deletion).deleted;
   return true;
+};
+
+// The paragraph a paste lands in and the selected range it replaces, after joining a
+// selection that spans paragraphs.
+const pasteTarget = async (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  project: LocalProject,
+  paragraphs: ScreenplayParagraph[],
+) => {
+  const selection = crossParagraphSelection(paragraphs);
+  if (selection) {
+    const joined = joinSelectedParagraphs(project, paragraphs, selection);
+    await joined.deleted;
+    return { paragraph: joined.paragraph, start: joined.offset, end: joined.offset };
+  }
+  const element = editedParagraphElement(event.target);
+  const paragraph = paragraphs.find((item) => item.id === element?.dataset.paragraphId);
+  if (!element || !paragraph) return null;
+  return {
+    paragraph: { ...paragraph, text: element.textContent || "" },
+    ...selectionOffsetsWithin(element),
+  };
+};
+
+// The browser's own paste inserts HTML blocks the document never sees, so apply the
+// clipboard through the project API instead.
+const pasteClipboard = async (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  project: LocalProject,
+  paragraphs: ScreenplayParagraph[],
+  pendingCaret: RefObject<PendingCaret | null>,
+  focusParagraph: FocusParagraph,
+) => {
+  event.preventDefault();
+  const pasted = pastedParagraphs({
+    html: event.clipboardData.getData("text/html"),
+    text: event.clipboardData.getData("text/plain"),
+  });
+  const target = await pasteTarget(event, project, paragraphs);
+  if (!target) return;
+  const caret = await pasteIntoParagraph(
+    project,
+    target.paragraph,
+    target.start,
+    target.end,
+    pasted,
+  );
+  pendingCaret.current = caret;
+  if (caret.paragraphId !== target.paragraph.id) focusParagraph(caret.paragraphId, true);
 };
 
 // Input events fire on the contentEditable host rather than the paragraph being typed in,
@@ -142,5 +207,16 @@ export function useScreenplayEditing(options: {
   const copyFormattedSelection = (event: React.ClipboardEvent<HTMLDivElement>) =>
     copyScreenplaySelection(event, paragraphs);
 
-  return { insertElement, handleScreenplayKey, handleScreenplayInput, copyFormattedSelection };
+  const pastePlainOrScreenplayText = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!writing || !project) return;
+    void pasteClipboard(event, project, paragraphs, pendingCaret, focusParagraph);
+  };
+
+  return {
+    insertElement,
+    handleScreenplayKey,
+    handleScreenplayInput,
+    copyFormattedSelection,
+    pastePlainOrScreenplayText,
+  };
 }
