@@ -164,9 +164,7 @@ const menuItem = (label: string) =>
   )!;
 
 const selectInTextarea = (index: number, start: number, end: number) => {
-  const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[
-    index
-  ];
+  const textarea = host.querySelectorAll<HTMLTextAreaElement>("textarea[data-paragraph-id]")[index];
   textarea.setSelectionRange(start, end);
   textarea.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 };
