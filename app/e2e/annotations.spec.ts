@@ -109,15 +109,9 @@ async function placeCaret(page: Page, paragraph: number, start: number, end = st
 /** Commits the edited paragraph by moving focus away, without waiting on the paragraph itself. */
 const commitEdit = (page: Page) => titleInput(page).focus();
 
-/** Reloads the page and reopens the imported script, since a reload opens the local draft. */
+/** Reloads the page, which reopens the imported script as the last one opened. */
 async function reloadScript(page: Page) {
   await page.reload();
-  await expect(paragraphs(page).first()).toBeVisible();
-  await page.getByRole("tab", { name: /Scripts/ }).click();
-  await page
-    .getByRole("navigation", { name: "Scripts" })
-    .getByRole("button", { name: /Kitchen/ })
-    .click();
   await expect(titleInput(page)).toHaveValue("Kitchen");
   await expect.poll(() => renderedParagraphs(page)).toHaveLength(script.length);
 }

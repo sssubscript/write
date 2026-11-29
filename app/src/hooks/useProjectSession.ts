@@ -5,7 +5,13 @@ import type { WriteConfig } from "../lib/config";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { type DeviceIdentity, loadIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
-import { listScripts, type ScriptRecord, saveScript } from "../lib/script_registry";
+import {
+  initialScriptId,
+  listScripts,
+  type ScriptRecord,
+  saveLastOpenedScript,
+  saveScript,
+} from "../lib/script_registry";
 import type { FocusParagraph } from "./useEditorCaret";
 
 type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[] };
@@ -46,13 +52,15 @@ async function openSession(
   onOpened(identity, project);
 }
 
+const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
+
 const joinSharedRoom = (project: LocalProject, analytics: Analytics) => {
-  const room = new URLSearchParams(location.hash.slice(1)).get("room");
+  const room = sharedRoom();
   if (room) project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
 };
 
-const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Opening local draftâ€¦";
+const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Opening local draft…";
 
 /**
  * The open script: the device identity, the local project for the selected script, the list of
@@ -68,7 +76,10 @@ export function useProjectSession(
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
-  const [projectId, setProjectId] = useState("local-draft");
+  // A share link joins its room from the default draft; otherwise reopen the last-open script.
+  const [projectId, setProjectId] = useState(() =>
+    sharedRoom() ? "local-draft" : initialScriptId(),
+  );
   const [scripts, setScripts] = useState<ScriptRecord[]>(() => listScripts());
   const [scenePanelTab, setScenePanelTab] = useState<"scenes" | "scripts">("scenes");
   const [newScriptOpen, setNewScriptOpen] = useState(false);
@@ -102,6 +113,7 @@ export function useProjectSession(
       setProject(null);
       setProjectId(nextProjectId);
     });
+    saveLastOpenedScript(nextProjectId);
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
     focus.focusParagraph(null);
   };
@@ -123,6 +135,7 @@ export function useProjectSession(
     focus.focusParagraph(null);
     setProject(null);
     setProjectId(nextProjectId);
+    saveLastOpenedScript(nextProjectId);
   };
 
   return {

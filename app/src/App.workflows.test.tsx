@@ -279,6 +279,97 @@ describe("writing with the keyboard", () => {
     await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
   });
 
+  const selectAcross = (
+    start: HTMLElement,
+    startOffset: number,
+    end: HTMLElement,
+    endOffset: number,
+  ) => {
+    const range = document.createRange();
+    range.setStart(start.firstChild!, startOffset);
+    range.setEnd(end.firstChild!, endOffset);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  };
+
+  it("replaces a selection that spans several elements with a typed character", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", { key: "X", bubbles: true, cancelable: true });
+    first.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => paragraphs().length === 2);
+    await waitFor(() => texts()[0] === "INT.X cooks.");
+    expect(texts()[1]).toBe("EXT. GARDEN - DAY");
+  });
+
+  it("leaves shortcuts over a selection that spans elements to the browser", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", {
+      key: "a",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    first.dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("cuts a selection that spans several elements out of the document", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, , third] = paragraphs();
+    selectAcross(first, 4, third, 4);
+    const data: Record<string, string> = {};
+    const event = new Event("cut", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { setData: (format: string, value: string) => (data[format] = value) },
+    });
+    first.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(data["text/plain"]).toContain("Ann cooks.");
+    await waitFor(() => paragraphs().length === 1);
+    await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
+  });
+
+  it("leaves a cut within one element to the browser", async () => {
+    await setup();
+    await writeTwoScenes();
+    placeCaret(paragraphs()[0], 0, 4);
+    const event = new Event("cut", { bubbles: true, cancelable: true });
+    paragraphs()[0].dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("deletes a selection that spans elements before Enter breaks the line", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    await press(first, "Enter");
+    await waitFor(() => paragraphs().length === 2);
+    await waitFor(() => texts()[0] === "INT.\n cooks.");
+  });
+
+  it("deletes a selection that spans to an element's end before Enter starts a new element", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, "Ann cooks.".length);
+    await press(first, "Enter");
+    await waitFor(() => texts().join("|") === "INT.||EXT. GARDEN - DAY");
+    expect(types()).toEqual(["scene-heading", "action", "scene-heading"]);
+  });
+
   it("copies a multi-element selection as screenplay-formatted text and HTML", async () => {
     await setup();
     await writeTwoScenes();
@@ -464,6 +555,10 @@ describe("versions", () => {
     expect(host.querySelector("button.history-card")?.textContent).toContain(
       "Current Saved Version",
     );
+    // The "What changed?" message labels the version it was saved with.
+    expect(host.querySelector("button.history-card .history-card__message")?.textContent).toBe(
+      "First pass",
+    );
 
     await type(0, "INT. OFFICE - NIGHT");
     await waitFor(() =>
@@ -474,6 +569,9 @@ describe("versions", () => {
     await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
     const cards = () => [...host.querySelectorAll<HTMLButtonElement>("button.history-card")];
     expect(cards()[1].textContent).toContain("Initial Version");
+    expect(cards()[0].querySelector(".history-card__message")?.textContent).toBe(
+      "Saved with keyboard shortcut",
+    );
 
     const older = [...host.querySelectorAll<HTMLButtonElement>("button.history-card")].find(
       (card) => !card.classList.contains("is-current"),
@@ -602,6 +700,29 @@ describe("document details and scripts", () => {
     await click(scripts().find((script) => script.classList.contains("is-active"))!);
     await click(scripts().find((script) => !script.classList.contains("is-active"))!);
     await waitFor(() => texts()[0] === "INT. FIRST - DAY");
+  });
+
+  it("reopens the last-open script after a reload, unless a share link names a room", async () => {
+    const title = () => host.querySelector<HTMLInputElement>(".document-title__input")?.value;
+    const reload = async (hash = "") => {
+      handle?.unmount();
+      host.remove();
+      location.hash = hash;
+      await setup();
+    };
+    await setup();
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Beta");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => title() === "Beta");
+
+    await reload();
+    await waitFor(() => title() === "Beta");
+
+    await reload("room=shared-room");
+    await waitFor(() => title() && title() !== "Beta");
   });
 });
 
