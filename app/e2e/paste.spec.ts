@@ -1,0 +1,72 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openFreshDraft, paragraphs, renderedParagraphs } from "./helpers";
+
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+test.beforeEach(async ({ page }) => {
+  await openFreshDraft(page);
+});
+
+const editors = (page: Page) => page.locator(".paragraph-editor");
+
+/** Waits for the paragraphs to settle, then reloads and returns what the local draft kept. */
+async function reloadedParagraphs(page: Page, expected: { type: string; text: string }[]) {
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+  // Edits are signed and committed shortly after typing stops.
+  await page.waitForTimeout(800);
+  await page.reload();
+  await expect(paragraphs(page).first()).toBeVisible();
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+}
+
+/** Selects from the start of the first editor to the end of the `last`th, as a drag would. */
+const selectEditors = (page: Page, last: number) =>
+  page.evaluate((lastIndex) => {
+    const elements = document.querySelectorAll(".paragraph-editor");
+    const range = document.createRange();
+    range.setStart(elements[0], 0);
+    range.setEnd(elements[lastIndex], elements[lastIndex].childNodes.length);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  }, last);
+
+test("pasting Write's own copied elements saves them as typed elements", async ({ page }) => {
+  await editors(page).first().click();
+  await page.keyboard.type("INT. HOUSE - DAY");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Mara walks in.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Rain falls.");
+  await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(3);
+
+  await selectEditors(page, 1);
+  await page.keyboard.press("ControlOrMeta+c");
+  await editors(page).nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ControlOrMeta+v");
+
+  await reloadedParagraphs(page, [
+    { type: "scene-heading", text: "INT. HOUSE - DAY" },
+    { type: "action", text: "Mara walks in." },
+    { type: "action", text: "Rain falls." },
+    { type: "scene-heading", text: "INT. HOUSE - DAY" },
+    { type: "action", text: "Mara walks in." },
+  ]);
+});
+
+test("pasting rich text from another app saves its plain text", async ({ page }) => {
+  await editors(page).first().click();
+  await page.keyboard.type("Rain falls.");
+  await page.evaluate(async () => {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/html": new Blob(["<div><b>BOLD</b></div><div>NEXT</div>"], { type: "text/html" }),
+        "text/plain": new Blob([" BOLD NEXT"], { type: "text/plain" }),
+      }),
+    ]);
+  });
+  await page.keyboard.press("ControlOrMeta+v");
+
+  await expect(page.locator(".paragraph-editor b")).toHaveCount(0);
+  await reloadedParagraphs(page, [{ type: "scene-heading", text: "Rain falls. BOLD NEXT" }]);
+});

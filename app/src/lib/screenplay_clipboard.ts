@@ -51,10 +51,7 @@ export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[]
  * What a paste should insert: Write's own paragraphs with their types when the HTML carries
  * them, otherwise the plain text as a single run that keeps its line breaks.
  */
-export const pastedParagraphs = (clipboard: {
-  html: string;
-  text: string;
-}): PastedParagraph[] => {
+export const pastedParagraphs = (clipboard: { html: string; text: string }): PastedParagraph[] => {
   const typed = clipboard.html ? parseScreenplayClipboardHtml(clipboard.html) : [];
   if (typed.length) return typed;
   const text = clipboard.text.replace(/\r\n?/g, "\n");
