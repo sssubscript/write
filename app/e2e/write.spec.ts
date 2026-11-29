@@ -81,3 +81,28 @@ test("Backspace twice from an empty paragraph after an annotated one keeps every
   await page.reload();
   await expect.poll(typed).toBe(beforeReload);
 });
+
+test("a reload reopens the last-open script, not the original draft (#69)", async ({ page }) => {
+  const title = page.getByLabel("Screenplay title");
+  const scriptList = page.getByRole("navigation", { name: "Scripts" });
+  await title.fill("Alpha");
+  await title.press("Enter");
+  await editors(page).first().click();
+  await page.keyboard.type("INT. ALPHA - DAY");
+
+  await page.getByRole("tab", { name: /Scripts/ }).click();
+  await scriptList.getByRole("button", { name: /New script/ }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Beta");
+  await page.getByRole("button", { name: "Create blank script" }).click();
+  await expect(title).toHaveValue("Beta");
+
+  // Switch to Alpha and back so Beta is open but not the newest script created.
+  await scriptList.getByRole("button", { name: /Alpha/ }).click();
+  await expect(title).toHaveValue("Alpha");
+  await scriptList.getByRole("button", { name: /Beta/ }).click();
+  await expect(title).toHaveValue("Beta");
+
+  await page.reload();
+  await expect(editors(page).first()).toBeVisible();
+  await expect(title).toHaveValue("Beta");
+});

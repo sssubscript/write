@@ -462,6 +462,10 @@ describe("versions", () => {
     expect(host.querySelector("button.history-card")?.textContent).toContain(
       "Current Saved Version",
     );
+    // The "What changed?" message labels the version it was saved with.
+    expect(host.querySelector("button.history-card .history-card__message")?.textContent).toBe(
+      "First pass",
+    );
 
     await type(0, "INT. OFFICE - NIGHT");
     await waitFor(() =>
@@ -472,6 +476,9 @@ describe("versions", () => {
     await waitFor(() => host.querySelectorAll("button.history-card").length === 2);
     const cards = () => [...host.querySelectorAll<HTMLButtonElement>("button.history-card")];
     expect(cards()[1].textContent).toContain("Initial Version");
+    expect(cards()[0].querySelector(".history-card__message")?.textContent).toBe(
+      "Saved with keyboard shortcut",
+    );
 
     const older = [...host.querySelectorAll<HTMLButtonElement>("button.history-card")].find(
       (card) => !card.classList.contains("is-current"),
@@ -668,6 +675,29 @@ describe("document details and scripts", () => {
     await click(scripts().find((script) => script.classList.contains("is-active"))!);
     await click(scripts().find((script) => !script.classList.contains("is-active"))!);
     await waitFor(() => texts()[0] === "INT. FIRST - DAY");
+  });
+
+  it("reopens the last-open script after a reload, unless a share link names a room", async () => {
+    const title = () => host.querySelector<HTMLInputElement>(".document-title__input")?.value;
+    const reload = async (hash = "") => {
+      handle?.unmount();
+      host.remove();
+      location.hash = hash;
+      await setup();
+    };
+    await setup();
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Beta");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => title() === "Beta");
+
+    await reload();
+    await waitFor(() => title() === "Beta");
+
+    await reload("room=shared-room");
+    await waitFor(() => title() && title() !== "Beta");
   });
 });
 

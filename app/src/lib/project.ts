@@ -231,7 +231,7 @@ export class LocalProject {
     this.doc.transact(() => {
       this.meta.set("title", title.trim() || "Untitled screenplay");
     }, localOrigin);
-    this.markActivity();
+    this.markActivity({ contentChanged: false });
   }
 
   updateDetails(logline: string, genres: string[]) {
@@ -239,7 +239,7 @@ export class LocalProject {
       this.meta.set("logline", logline.trim());
       this.meta.set("genres", JSON.stringify(genres));
     }, localOrigin);
-    this.markActivity();
+    this.markActivity({ contentChanged: false });
   }
 
   private async signCreatedDocument(documentId: string, paragraphs: ScreenplayParagraph[]) {
@@ -522,8 +522,14 @@ export class LocalProject {
     const checkpoints = this.checkpointStore.toArray();
     const currentVersionId = currentVersionIdOf(this.meta);
     const currentVersion = findCheckpoint(checkpoints, currentVersionId);
-    if (!shouldCreateVersion(kind, stateHash, currentVersion?.payload.stateHash))
+    if (!shouldCreateVersion(kind, stateHash, currentVersion?.payload.stateHash)) {
+      // The script matches the current version, so nothing is left unsaved.
+      if (currentVersion && this.hasUnsavedChanges) {
+        this.hasUnsavedChanges = false;
+        this.emit();
+      }
       return currentVersion?.payload.id || null;
+    }
     const version = nextVersionLabel(
       currentVersion ? checkpointVersion(currentVersion, checkpoints) : null,
       checkpoints.map((entry) => checkpointVersion(entry, checkpoints)),
@@ -577,8 +583,10 @@ export class LocalProject {
     this.pendingEditChanges.clear();
   }
 
-  private markActivity() {
-    this.hasUnsavedChanges = true;
+  // Versions record paragraphs and annotations only, so title and details
+  // edits restart the idle timer without marking the script unsaved.
+  private markActivity({ contentChanged = true } = {}) {
+    if (contentChanged) this.hasUnsavedChanges = true;
     this.emit();
     this.clearIdleCommitTimer();
     this.idleCommitTimer = setTimeout(() => {

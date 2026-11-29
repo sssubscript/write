@@ -4,7 +4,7 @@ import {
   checkpointVersion,
   type ProjectSnapshot,
 } from "../lib/project";
-import { findCheckpoint } from "../lib/project_versions";
+import { checkpointMessage, findCheckpoint } from "../lib/project_versions";
 import { shortId } from "./avatar";
 
 type Checkpoint = ProjectSnapshot["checkpoints"][number];
@@ -21,6 +21,16 @@ export const historyCardCaption = (
   const relation = checkpointIsBranched(entry, checkpoints) ? "Branched from" : "After";
   const parent = findCheckpoint(checkpoints, entry.payload.parent) || entry;
   return `${relation} ${checkpointVersion(parent, checkpoints)}`;
+};
+
+const historyCardKindLabel = (entry: Checkpoint) =>
+  entry.payload.kind === "auto" ? "Saved automatically" : "Saved manually";
+
+/** The "What changed?" message saved with a version, unless it is only a default. */
+export const historyCardMessage = (entry: Checkpoint) => {
+  const message = entry.payload.message?.trim();
+  const defaults = [historyCardKindLabel(entry), checkpointMessage("", entry.payload.kind)];
+  return message && !defaults.includes(message) ? message : null;
 };
 
 const historyCardClassName = (
@@ -44,6 +54,7 @@ function HistoryCard({
   onPreview: (commitId: string) => void;
 }) {
   const branchDepth = Math.min(3, checkpointBranchDepth(entry.payload.id, checkpoints));
+  const message = historyCardMessage(entry);
   return (
     <button
       className={historyCardClassName(entry, currentVersionId, previewCommitId)}
@@ -59,9 +70,9 @@ function HistoryCard({
           timeStyle: "short",
         })}
       </time>
+      {message && <span className="history-card__message">{message}</span>}
       <p>
-        {entry.payload.kind === "auto" ? "Saved automatically" : "Saved manually"} ·{" "}
-        {entry.payload.operationCount} signed changes
+        {historyCardKindLabel(entry)} · {entry.payload.operationCount} signed changes
       </p>
       <small>{historyCardCaption(entry, checkpoints, currentVersionId)}</small>
       <code>{shortId(entry.payload.stateHash)}</code>
