@@ -120,7 +120,12 @@ const placeCaret = (element: HTMLElement, start: number, end = start) => {
   window.getSelection()!.addRange(range);
 };
 
-const selectAcross = (start: HTMLElement, startOffset: number, end: HTMLElement, endOffset: number) => {
+const selectAcross = (
+  start: HTMLElement,
+  startOffset: number,
+  end: HTMLElement,
+  endOffset: number,
+) => {
   const range = document.createRange();
   range.setStart(start.firstChild!, startOffset);
   range.setEnd(end.firstChild!, endOffset);
@@ -480,7 +485,11 @@ describe("pasting and edit guards", () => {
     Object.defineProperty(event, "clipboardData", {
       value: {
         getData: (format: string) =>
-          format === "text/html" ? (data.html ?? "") : format === "text/plain" ? (data.text ?? "") : "",
+          format === "text/html"
+            ? (data.html ?? "")
+            : format === "text/plain"
+              ? (data.text ?? "")
+              : "",
       },
     });
     target.dispatchEvent(event);

@@ -78,9 +78,9 @@ test("typing after a paste continues where the pasted text ends", async ({ page 
   for (const _ of "INT.") await page.keyboard.press("ArrowRight");
   await page.evaluate(() => navigator.clipboard.writeText("ABC"));
   await page.keyboard.press("ControlOrMeta+v");
-  await expect.poll(() => renderedParagraphs(page)).toEqual([
-    { type: "scene-heading", text: "INT.ABC KITCHEN" },
-  ]);
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "scene-heading", text: "INT.ABC KITCHEN" }]);
   await page.keyboard.type("Z");
 
   await reloadedParagraphs(page, [{ type: "scene-heading", text: "INT.ABCZ KITCHEN" }]);
