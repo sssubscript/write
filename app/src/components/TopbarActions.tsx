@@ -1,0 +1,165 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useRef } from "react";
+import type { ProjectSnapshot } from "../lib/project";
+
+function PanelCollapseIcon({ side, collapsed }: { side: "left" | "right"; collapsed: boolean }) {
+  const pointsLeft = side === "left" ? !collapsed : collapsed;
+
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="2.5" y="3" width="15" height="14" rx="2" />
+      <path d={side === "left" ? "M7.5 3v14" : "M12.5 3v14"} />
+      <path d={pointsLeft ? "m12 7-3 3 3 3" : "m8 7 3 3-3 3"} />
+    </svg>
+  );
+}
+
+export function PanelToggleButton({
+  side,
+  collapsed,
+  onToggle,
+}: {
+  side: "left" | "right";
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  const label = `${collapsed ? "Show" : "Hide"} ${side} panel`;
+  const sideClass = side === "right" ? " panel-visibility-button-right" : "";
+  return (
+    <button
+      className={`quiet-button panel-visibility-button${sideClass}${collapsed ? " is-active" : ""}`}
+      type="button"
+      onClick={onToggle}
+      aria-pressed={collapsed}
+      aria-label={label}
+      title={label}
+    >
+      <PanelCollapseIcon side={side} collapsed={collapsed} />
+    </button>
+  );
+}
+
+export function PresenceSummary({
+  snapshot,
+}: {
+  snapshot: Pick<ProjectSnapshot, "peers" | "presences" | "connected">;
+}) {
+  return (
+    <>
+      <span className="presence-stack" aria-label={`${snapshot.peers} collaborators present`}>
+        {snapshot.presences.slice(0, 3).map((presence) => (
+          <i
+            key={presence.clientId}
+            style={{ background: presence.author.color }}
+            title={presence.author.name}
+          >
+            {presence.author.name.slice(0, 1).toUpperCase()}
+          </i>
+        ))}
+      </span>
+      <span className={`connection ${snapshot.connected ? "is-connected" : ""}`}>
+        <i /> {snapshot.connected ? `${snapshot.peers + 1} in room` : "Local only"}
+      </span>
+    </>
+  );
+}
+
+export function ImportButton({ onImport }: { onImport: (file: File) => void }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    if (file) onImport(file);
+    event.currentTarget.value = "";
+  };
+  return (
+    <>
+      <button
+        className="quiet-button import-button"
+        type="button"
+        onClick={() => fileInput.current?.click()}
+      >
+        Import FDX
+      </button>
+      <input
+        ref={fileInput}
+        hidden
+        type="file"
+        accept=".fdx,application/xml,text/xml"
+        onChange={handleChange}
+      />
+    </>
+  );
+}
+
+export function DocumentMenu({
+  portalRoot,
+  onExportFile,
+  onExportArchive,
+  onSaveVersion,
+}: {
+  portalRoot: HTMLElement | null;
+  onExportFile: () => void;
+  onExportArchive: () => void;
+  onSaveVersion: () => void;
+}) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button className="quiet-button icon-button" type="button" aria-label="Document menu">
+          •••
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal container={portalRoot}>
+        <DropdownMenu.Content className="menu" align="end">
+          <DropdownMenu.Item className="menu-item" onSelect={onExportFile}>
+            Export Final Draft
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className="menu-item" onSelect={onExportArchive}>
+            Export signed archive
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className="menu-item" onSelect={onSaveVersion}>
+            Save version
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+export function TransferStatus({
+  subscriptEnabled,
+  feedbackStatus,
+  importError,
+  onGetFeedback,
+}: {
+  subscriptEnabled: boolean;
+  feedbackStatus: "idle" | "uploading" | "error";
+  importError: string | null;
+  onGetFeedback: () => void;
+}) {
+  const uploading = feedbackStatus === "uploading";
+  return (
+    <>
+      {subscriptEnabled && (
+        <button
+          className="feedback-button"
+          type="button"
+          onClick={onGetFeedback}
+          disabled={uploading}
+        >
+          <span className="feedback-button-label">{uploading ? "Uploading…" : "Get Feedback"}</span>
+        </button>
+      )}
+      {feedbackStatus === "error" && (
+        <span className="feedback-error" role="status">
+          Upload failed. Try again.
+        </span>
+      )}
+      {importError && (
+        <span className="feedback-error import-error" role="alert">
+          {importError}
+        </span>
+      )}
+    </>
+  );
+}

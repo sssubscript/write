@@ -92,6 +92,16 @@ export class SignalBroker implements DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  private readonly messageHandlers: Record<
+    string,
+    (ws: WebSocket, message: SignalMessage) => void
+  > = {
+    subscribe: (ws, message) => this.updateTopics(ws, message.topics, "subscribe"),
+    unsubscribe: (ws, message) => this.updateTopics(ws, message.topics, "unsubscribe"),
+    publish: (_ws, message) => this.publish(message),
+    ping: (ws) => ws.send(JSON.stringify({ type: "pong" })),
+  };
+
   webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer | ArrayBufferView) {
     const message = tryParseMessage(rawMessage);
     if (!message) {
@@ -100,58 +110,8 @@ export class SignalBroker implements DurableObject {
       return;
     }
 
-    switch (message.type) {
-      case "subscribe": {
-        if (!isTopicList(message.topics)) {
-          return;
-        }
-
-        const session = this.ensureSession(ws);
-        for (const topic of message.topics) {
-          session.topics.add(topic);
-          this.subscribeSocket(ws, topic);
-        }
-        ws.serializeAttachment(toAttachment(session));
-        return;
-      }
-      case "unsubscribe": {
-        if (!isTopicList(message.topics)) {
-          return;
-        }
-
-        const session = this.ensureSession(ws);
-        for (const topic of message.topics) {
-          session.topics.delete(topic);
-          this.unsubscribeSocket(ws, topic);
-        }
-        ws.serializeAttachment(toAttachment(session));
-        return;
-      }
-      case "publish": {
-        if (typeof message.topic !== "string") {
-          return;
-        }
-
-        const receivers = this.topics.get(message.topic);
-        if (!receivers || receivers.size === 0) {
-          return;
-        }
-
-        const outbound = JSON.stringify({
-          ...message,
-          clients: receivers.size,
-        });
-        for (const receiver of receivers) {
-          receiver.send(outbound);
-        }
-        return;
-      }
-      case "ping": {
-        ws.send(JSON.stringify({ type: "pong" }));
-        return;
-      }
-      default:
-        return;
+    if (Object.hasOwn(this.messageHandlers, message.type)) {
+      this.messageHandlers[message.type](ws, message);
     }
   }
 
@@ -161,6 +121,43 @@ export class SignalBroker implements DurableObject {
 
   webSocketError(ws: WebSocket) {
     this.disconnect(ws);
+  }
+
+  private updateTopics(ws: WebSocket, topics: unknown, action: "subscribe" | "unsubscribe") {
+    if (!isTopicList(topics)) {
+      return;
+    }
+
+    const session = this.ensureSession(ws);
+    for (const topic of topics) {
+      if (action === "subscribe") {
+        session.topics.add(topic);
+        this.subscribeSocket(ws, topic);
+      } else {
+        session.topics.delete(topic);
+        this.unsubscribeSocket(ws, topic);
+      }
+    }
+    ws.serializeAttachment(toAttachment(session));
+  }
+
+  private publish(message: SignalMessage) {
+    if (typeof message.topic !== "string") {
+      return;
+    }
+
+    const receivers = this.topics.get(message.topic);
+    if (!receivers || receivers.size === 0) {
+      return;
+    }
+
+    const outbound = JSON.stringify({
+      ...message,
+      clients: receivers.size,
+    });
+    for (const receiver of receivers) {
+      receiver.send(outbound);
+    }
   }
 
   private ensureSession(ws: WebSocket): SessionState {

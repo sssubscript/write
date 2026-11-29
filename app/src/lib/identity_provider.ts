@@ -1,0 +1,112 @@
+import type { WriteConfig } from "./config";
+import type { StoredDevice } from "./identity_device";
+import { randomNonce, samePublicJwk } from "./identity_encoding";
+import { type IdpConfiguration, trustedIdpUrl, verifyJwt } from "./identity_jwt";
+import type { IdentityProfile } from "./identity_types";
+
+export type AuthoritativeIdentityResult = {
+  identity: IdentityProfile | null;
+  signInUrl?: string;
+  csrfToken?: string;
+};
+
+export type IdentityTokenClaims = Record<string, unknown> & {
+  sub: string;
+  name: string;
+  exp: number;
+};
+
+const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> => {
+  const response = await fetch(trustedIdpUrl(idpUrl), {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error("Identity provider configuration is unavailable.");
+  const configuration = (await response.json()) as IdpConfiguration;
+  configuration.issuer = trustedIdpUrl(configuration.issuer).replace(/\/$/, "");
+  configuration.token_endpoint = trustedIdpUrl(configuration.token_endpoint);
+  configuration.jwks_uri = trustedIdpUrl(configuration.jwks_uri);
+  return configuration;
+};
+
+const signInUrlFor = (configuration: IdpConfiguration) => {
+  if (!configuration.sign_in_endpoint) return undefined;
+  const url = new URL(trustedIdpUrl(configuration.sign_in_endpoint));
+  url.searchParams.set("return_to", "/write");
+  return url.toString();
+};
+
+const requestIdentityToken = async (
+  configuration: IdpConfiguration,
+  device: StoredDevice,
+  nonce: string,
+) => {
+  const response = await fetch(configuration.token_endpoint, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": configuration.csrf_token || "" },
+    body: JSON.stringify({ device_jwk: device.publicKey, nonce }),
+  });
+  if (!response.ok) throw new Error("Identity provider rejected this device key.");
+  const { token } = (await response.json()) as { token?: string };
+  if (!token) throw new Error("Identity provider did not return an assertion.");
+  return token;
+};
+
+const isBoundToDevice = (
+  claims: Record<string, unknown>,
+  device: Pick<StoredDevice, "publicKey">,
+) => {
+  const binding = claims.cnf as { jwk?: JsonWebKey } | undefined;
+  return Boolean(binding?.jwk && samePublicJwk(binding.jwk, device.publicKey));
+};
+
+const hasProfileClaims = (claims: Record<string, unknown>) =>
+  typeof claims.sub === "string" && typeof claims.name === "string";
+
+/**
+ * Accepts a verified identity token only when it is bound to this device's public key and
+ * carries the subject, name and expiry claims the editor relies on.
+ */
+export const isValidIdentityToken = (
+  claims: Record<string, unknown>,
+  device: Pick<StoredDevice, "publicKey">,
+): claims is IdentityTokenClaims =>
+  isBoundToDevice(claims, device) && hasProfileClaims(claims) && typeof claims.exp === "number";
+
+const optionalString = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+const identityFromClaims = (
+  claims: IdentityTokenClaims,
+  configuration: IdpConfiguration,
+  token: string,
+): IdentityProfile => ({
+  subject: claims.sub,
+  fullName: claims.name,
+  username: optionalString(claims.preferred_username),
+  avatarUrl: optionalString(claims.picture),
+  profileUrl: optionalString(claims.profile),
+  issuer: configuration.issuer,
+  jwksUri: configuration.jwks_uri,
+  assurance: "authoritative",
+  assertion: token,
+  expiresAt: claims.exp * 1000,
+});
+
+export const requestAuthoritativeIdentity = async (
+  device: StoredDevice,
+  config: Pick<WriteConfig, "idpConfigUrl">,
+): Promise<AuthoritativeIdentityResult> => {
+  if (!config.idpConfigUrl) return { identity: null };
+  const configuration = await fetchIdpConfiguration(config.idpConfigUrl);
+  const signInUrl = signInUrlFor(configuration);
+  const csrfToken = configuration.csrf_token;
+  if (configuration.authenticated === false) return { identity: null, signInUrl, csrfToken };
+  const nonce = randomNonce();
+  const token = await requestIdentityToken(configuration, device, nonce);
+  const claims = await verifyJwt(token, configuration, nonce);
+  if (!isValidIdentityToken(claims, device))
+    throw new Error("Identity assertion is not bound to this device key.");
+  return { signInUrl, csrfToken, identity: identityFromClaims(claims, configuration, token) };
+};

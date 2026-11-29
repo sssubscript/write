@@ -1,0 +1,204 @@
+import { annotationSegments } from "../lib/annotation_ranges";
+import type { EditorMode } from "../lib/editor_mode";
+import { type ParagraphType, paragraphTypes, type ScreenplayParagraph } from "../lib/fdx";
+import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
+import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
+import { diffSegments } from "../lib/version_diff";
+import { RemoteCaret } from "./RemotePresence";
+
+type SignedAnnotation = ProjectSnapshot["annotations"][number];
+
+export type ParagraphViewContext = {
+  project: LocalProject | null;
+  mode: EditorMode;
+  isHistoryPreview: boolean;
+  showAnnotations: boolean;
+  annotations: SignedAnnotation[];
+  liveParagraphs: ScreenplayParagraph[];
+  presences: CollaboratorPresence[];
+  activeParagraphId: string | null;
+  hoveredParagraphId: string | null;
+  setActiveParagraphId: (paragraphId: string | null) => void;
+  selectText: (paragraph: ScreenplayParagraph, target: HTMLTextAreaElement) => void;
+};
+
+function AnnotationSegments({ text, marks }: { text: string; marks: SignedAnnotation[] }) {
+  return annotationSegments(
+    text,
+    marks.map((entry) => entry.payload),
+  ).map((segment, index) => (
+    <span
+      className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
+      key={`${index}-${segment.text}`}
+    >
+      {segment.text}
+    </span>
+  ));
+}
+
+function VersionDiff({ live, historic }: { live: string; historic: string }) {
+  return (
+    <div className="version-diff" aria-label="Difference from current version">
+      {diffSegments(live, historic).map((segment, index) => (
+        <span className={`version-diff__${segment.type}`} key={`${index}-${segment.text}`}>
+          {segment.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ElementTypeSelect({
+  paragraph,
+  context,
+}: {
+  paragraph: ScreenplayParagraph;
+  context: ParagraphViewContext;
+}) {
+  return (
+    <select
+      className="element-type-select"
+      contentEditable={false}
+      aria-label={`Element type for ${paragraph.type} paragraph`}
+      value={paragraph.type}
+      disabled={context.mode === "annotate" || context.isHistoryPreview}
+      onChange={(event) => {
+        void context.project?.changeParagraphType(
+          paragraph.id,
+          event.currentTarget.value as ParagraphType,
+        );
+      }}
+    >
+      {paragraphTypes.map((item) => (
+        <option value={item.value} key={item.value}>
+          {item.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ParagraphEditor({
+  paragraph,
+  context,
+  hasMarks,
+}: {
+  paragraph: ScreenplayParagraph;
+  context: ParagraphViewContext;
+  hasMarks: boolean;
+}) {
+  return (
+    <div
+      className={hasMarks ? "paragraph-editor has-annotation-backdrop" : "paragraph-editor"}
+      data-paragraph-id={paragraph.id}
+      tabIndex={0}
+      aria-label={`${paragraph.type} paragraph`}
+      data-placeholder={paragraphPlaceholder(
+        paragraph.type,
+        paragraph.id === context.activeParagraphId,
+      )}
+      onFocus={() => context.setActiveParagraphId(paragraph.id)}
+      onBlur={() => {
+        context.setActiveParagraphId(null);
+        void context.project?.commitParagraph(paragraph.id);
+      }}
+    >
+      {paragraph.text}
+    </div>
+  );
+}
+
+function ParagraphBody({
+  paragraph,
+  context,
+  hasMarks,
+}: {
+  paragraph: ScreenplayParagraph;
+  context: ParagraphViewContext;
+  hasMarks: boolean;
+}) {
+  if (context.isHistoryPreview) {
+    const live = context.liveParagraphs.find((item) => item.id === paragraph.id)?.text || "";
+    return <VersionDiff live={live} historic={paragraph.text} />;
+  }
+  if (context.mode === "write")
+    return <ParagraphEditor paragraph={paragraph} context={context} hasMarks={hasMarks} />;
+  return (
+    <textarea
+      aria-label={`${paragraph.type} paragraph`}
+      data-paragraph-id={paragraph.id}
+      value={paragraph.text}
+      readOnly
+      rows={Math.max(1, paragraph.text.split("\n").length)}
+      onMouseUp={(event) => context.selectText(paragraph, event.currentTarget)}
+    />
+  );
+}
+
+const visibleMarksFor = (paragraph: ScreenplayParagraph, context: ParagraphViewContext) => {
+  if (context.mode === "write" && !context.showAnnotations) return [];
+  return context.annotations.filter((entry) => entry.payload.paragraphId === paragraph.id);
+};
+
+const paragraphClassName = (paragraph: ScreenplayParagraph, context: ParagraphViewContext) =>
+  `paragraph paragraph-${paragraph.type}${
+    paragraph.id === context.activeParagraphId ? " is-active" : ""
+  }${paragraph.id === context.hoveredParagraphId ? " is-hovered" : ""}`;
+
+function SignedMark({ count }: { count: number }) {
+  return (
+    <span className="signed-mark" title={`${count} signed annotation${count === 1 ? "" : "s"}`}>
+      ✦
+    </span>
+  );
+}
+
+export function ParagraphView({
+  paragraph,
+  context,
+}: {
+  paragraph: ScreenplayParagraph;
+  context: ParagraphViewContext;
+}) {
+  const marks = visibleMarksFor(paragraph, context);
+  const hasMarks = marks.length > 0;
+  const selectable = context.mode === "annotate" && !context.isHistoryPreview;
+  return (
+    <div
+      className={paragraphClassName(paragraph, context)}
+      data-paragraph-id={paragraph.id}
+      id={`paragraph-${paragraph.id}`}
+    >
+      <span className="element-type-placeholder" contentEditable={false} aria-hidden="true">
+        {paragraphTypes.find((item) => item.value === paragraph.type)?.label}
+      </span>
+      <ElementTypeSelect paragraph={paragraph} context={context} />
+      {hasMarks && (
+        <div className="annotation-backdrop" contentEditable={false} aria-hidden="true">
+          <AnnotationSegments text={paragraph.text} marks={marks} />
+        </div>
+      )}
+      <ParagraphBody paragraph={paragraph} context={context} hasMarks={hasMarks} />
+      {selectable && (
+        <div
+          className="annotation-selectable"
+          data-paragraph-id={paragraph.id}
+          aria-label={`${paragraph.type} paragraph`}
+        >
+          {hasMarks ? <AnnotationSegments text={paragraph.text} marks={marks} /> : paragraph.text}
+        </div>
+      )}
+      {context.presences.map(
+        (presence) =>
+          presence.cursor?.paragraphId === paragraph.id && (
+            <RemoteCaret
+              key={`caret-${presence.clientId}`}
+              presence={presence}
+              text={paragraph.text}
+            />
+          ),
+      )}
+      {hasMarks && <SignedMark count={marks.length} />}
+    </div>
+  );
+}

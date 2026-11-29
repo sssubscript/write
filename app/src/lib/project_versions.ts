@@ -1,0 +1,72 @@
+import type { Signed } from "./identity";
+import type { Checkpoint } from "./project_types";
+
+export const shouldCreateVersion = (
+  kind: Checkpoint["kind"],
+  currentStateHash: string,
+  currentStateHashAtVersion?: string,
+) => kind === "manual" || currentStateHash !== currentStateHashAtVersion;
+
+const parseVersion = (version: string) => {
+  const match = /^v(\d+)(?:\.(\d+))?$/.exec(version);
+  return match ? { primary: Number(match[1]), branch: match[2] ? Number(match[2]) : null } : null;
+};
+
+export const nextVersionLabel = (currentVersion: string | null, savedVersions: string[]) => {
+  if (!currentVersion) return "v0";
+  const current = parseVersion(currentVersion);
+  if (!current) return "v0";
+  const parsedVersions = savedVersions.map(parseVersion).filter((version) => version !== null);
+
+  if (current.branch !== null) {
+    const nextBranch =
+      Math.max(
+        -1,
+        ...parsedVersions
+          .filter((version) => version.primary === current.primary && version.branch !== null)
+          .map((version) => version.branch as number),
+      ) + 1;
+    return `v${current.primary}.${nextBranch}`;
+  }
+
+  const latestPrimary = Math.max(-1, ...parsedVersions.map((version) => version.primary));
+  if (current.primary === latestPrimary) return `v${latestPrimary + 1}`;
+  const nextBranch =
+    Math.max(
+      -1,
+      ...parsedVersions
+        .filter((version) => version.primary === current.primary && version.branch !== null)
+        .map((version) => version.branch as number),
+    ) + 1;
+  return `v${current.primary}.${nextBranch}`;
+};
+
+export const checkpointVersion = (
+  checkpoint: Signed<Checkpoint>,
+  checkpoints: Signed<Checkpoint>[],
+) =>
+  checkpoint.payload.version ||
+  `v${Math.max(
+    0,
+    checkpoints.findIndex((entry) => entry.payload.id === checkpoint.payload.id),
+  )}`;
+
+export const checkpointBranchDepth = (checkpointId: string, checkpoints: Signed<Checkpoint>[]) => {
+  const checkpoint = checkpoints.find((entry) => entry.payload.id === checkpointId);
+  return checkpoint && checkpointVersion(checkpoint, checkpoints).includes(".") ? 1 : 0;
+};
+
+export const checkpointIsBranched = (
+  checkpoint: Signed<Checkpoint>,
+  checkpoints: Signed<Checkpoint>[],
+) => checkpointVersion(checkpoint, checkpoints).includes(".");
+
+export const findCheckpoint = (checkpoints: Signed<Checkpoint>[], checkpointId: string | null) =>
+  checkpointId ? checkpoints.find((entry) => entry.payload.id === checkpointId) : undefined;
+
+export const checkpointMessage = (message: string, kind: Checkpoint["kind"]) =>
+  message.trim() || (kind === "auto" ? "Saved automatically" : "Saved version");
+
+/** The checked-out version id, reading the legacy `headCommitId` key for older documents. */
+export const currentVersionIdOf = (meta: { get(key: string): string | undefined }) =>
+  meta.get("currentVersionId") || meta.get("headCommitId") || null;

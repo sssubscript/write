@@ -1,0 +1,49 @@
+// Byte, base64url and canonical-JSON helpers shared by identity signing and verification.
+
+export const bytesToBase64 = (bytes: ArrayBuffer | Uint8Array) => {
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+};
+
+export const base64ToBytes = (value: string) => {
+  const padded = value
+    .replaceAll("-", "+")
+    .replaceAll("_", "/")
+    .padEnd(Math.ceil(value.length / 4) * 4, "=");
+  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+};
+
+export const asArrayBuffer = (value: Uint8Array) =>
+  value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
+
+export const canonical = (value: unknown): string => {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  return `{${Object.entries(value as Record<string, unknown>)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`)
+    .join(",")}}`;
+};
+
+export const jsonBase64 = (value: unknown) =>
+  bytesToBase64(new TextEncoder().encode(JSON.stringify(value)));
+
+export const parseJsonBase64 = (value: string) =>
+  JSON.parse(new TextDecoder().decode(base64ToBytes(value))) as Record<string, unknown>;
+
+export const samePublicJwk = (left: JsonWebKey, right: JsonWebKey) => {
+  const publicMaterial = (key: JsonWebKey) => ({
+    crv: key.crv,
+    kty: key.kty,
+    x: key.x,
+  });
+  return canonical(publicMaterial(left)) === canonical(publicMaterial(right));
+};
+
+export const randomNonce = () => bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
+
+export async function digest(value: unknown) {
+  const bytes = new TextEncoder().encode(canonical(value));
+  return bytesToBase64(await crypto.subtle.digest("SHA-256", bytes));
+}

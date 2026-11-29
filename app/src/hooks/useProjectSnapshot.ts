@@ -1,0 +1,30 @@
+import { useSyncExternalStore } from "react";
+import type { LocalProject, ProjectSnapshot } from "../lib/project";
+
+export const emptySnapshot: ProjectSnapshot = {
+  title: "Opening local draft…",
+  logline: "",
+  genres: [],
+  paragraphs: [],
+  annotations: [],
+  operations: [],
+  checkpoints: [],
+  currentVersionId: null,
+  hasUnsavedChanges: false,
+  peers: 0,
+  connected: false,
+  presences: [],
+  canUndo: false,
+  canRedo: false,
+};
+
+const noSubscription = () => () => undefined;
+const readEmptySnapshot = () => emptySnapshot;
+
+export function useProjectSnapshot(project: LocalProject | null) {
+  return useSyncExternalStore(
+    project?.subscribe || noSubscription,
+    project?.snapshot || readEmptySnapshot,
+    readEmptySnapshot,
+  );
+}
