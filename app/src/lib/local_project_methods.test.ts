@@ -448,6 +448,50 @@ describe("LocalProject versions", () => {
     });
   });
 
+  it("does not mark the script unsaved for title or details edits", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const project = await openProject();
+    const first = await project.checkpoint("Saved");
+    expect(project.snapshot().hasUnsavedChanges).toBe(false);
+
+    project.updateTitle("Alpha Renamed");
+    project.updateDetails("A cook hides a secret.", ["Drama"]);
+    expect(project.snapshot().hasUnsavedChanges).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    const snapshot = project.snapshot();
+    expect(snapshot.title).toBe("Alpha Renamed");
+    expect(snapshot.checkpoints).toHaveLength(1);
+    expect(snapshot.currentVersionId).toBe(first);
+    expect(snapshot.hasUnsavedChanges).toBe(false);
+  });
+
+  it("keeps text edits unsaved across a later rename until auto-save", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const project = await openProject();
+    await project.checkpoint("Saved");
+    project.updateParagraph("action-1", "Changed.");
+    project.updateTitle("Renamed");
+    expect(project.snapshot().hasUnsavedChanges).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(project.snapshot().checkpoints).toHaveLength(2));
+    expect(project.snapshot().hasUnsavedChanges).toBe(false);
+  });
+
+  it("clears the unsaved state when an automatic save finds no script change", async () => {
+    const project = await openProject();
+    const first = await project.checkpoint("Saved");
+    project.updateParagraph("action-1", "Changed.");
+    project.updateParagraph("action-1", "A kettle whistles.");
+    await project.flushPendingEdits();
+    expect(project.snapshot().hasUnsavedChanges).toBe(true);
+
+    expect(await project.saveWorkingCopy()).toBe(first);
+    expect(project.snapshot().checkpoints).toHaveLength(1);
+    expect(project.snapshot().hasUnsavedChanges).toBe(false);
+  });
+
   it("saves automatically after ten idle seconds", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const project = await openProject();
