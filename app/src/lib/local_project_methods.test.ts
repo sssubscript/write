@@ -383,6 +383,17 @@ describe("LocalProject annotations", () => {
     });
   });
 
+  it("keeps the range of a note added while its paragraph has a pending edit", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-1", "Then a kettle whistles.");
+    await project.addAnnotation({ ...note, start: 7, end: 13 });
+    await project.flushPendingEdits();
+
+    const [annotation] = project.snapshot().annotations;
+    expect(annotation.payload).toMatchObject({ start: 7, end: 13, quote: "kettle" });
+    expect(await verify(annotation)).toBe(true);
+  });
+
   it("deletes only the author's own annotations", async () => {
     const project = await openProject();
     await project.addAnnotation(note);
