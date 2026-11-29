@@ -665,3 +665,231 @@ describe("layout", () => {
     expect(host.querySelector(".scene-drop-indicator")).toBeNull();
   });
 });
+
+describe("collaboration", () => {
+  const collaborator = (clientId: number, state: AwarenessState) =>
+    providers.at(-1)!.awareness.setRemoteState(clientId, {
+      author: { id: `peer-${clientId}`, name: `Peer ${clientId}`, color: "rgb(1, 2, 3)" },
+      ...state,
+    });
+
+  it("shares the draft through a room link and shows collaborators' presence", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await setup();
+    await type(0, "INT. DINER - NIGHT");
+    expect(host.querySelector(".connection")?.textContent).toContain("Local only");
+
+    await click(button("Share draft", host));
+    const shareDialog = await dialog();
+    const room = new URLSearchParams(location.hash.slice(1)).get("room")!;
+    expect(room).toMatch(/^[\w-]{32}$/);
+    expect(providers.at(-1)!.room).toBe(room);
+    expect(shareDialog.querySelector<HTMLInputElement>("input")!.value).toContain(`#room=${room}`);
+    await click(button("Copy invite link", shareDialog));
+    expect(writeText).toHaveBeenCalledWith(location.href);
+    await click(button("Done", shareDialog));
+    await noDialog();
+
+    // Sharing again keeps the same room.
+    await click(button("Share draft", host));
+    expect(providers.at(-1)!.room).toBe(room);
+    await click(button("Done", await dialog()));
+
+    const paragraphId = paragraphs()[0].dataset.paragraphId!;
+    collaborator(7, { pointer: { x: 0.25, y: 0.5 }, cursor: { paragraphId, anchor: 4, head: 4 } });
+    await waitFor(() => host.querySelector(".presence-stack i"));
+    expect(host.querySelector(".presence-stack i")?.textContent).toBe("P");
+    expect(host.querySelector(".connection")?.textContent).toContain("2 in room");
+    const pointer = host.querySelector<HTMLElement>('[aria-label="Peer 7\'s pointer"]')!;
+    expect(pointer.style.left).toBe("25%");
+    expect(pointer.style.top).toBe("50%");
+
+    // Remote carets are drawn over the read-only annotation view of the element.
+    await click(button("Annotate", host));
+    await waitFor(() => host.querySelector('[aria-label="Peer 7\'s cursor"]'));
+    expect(host.querySelector<HTMLElement>(".remote-caret")!.textContent).toBe("Peer 7");
+  });
+
+  it("joins the room in the link and publishes the local pointer", async () => {
+    history.replaceState(null, "", "/#room=writers-room");
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    await setup();
+    await waitFor(() => providers.length > 0);
+    expect(providers.at(-1)!.room).toBe("writers-room");
+    const local = () => providers.at(-1)!.awareness.getLocalState()!;
+    expect(local().author).toMatchObject({ name: expect.any(String) });
+
+    const page = host.querySelector<HTMLElement>(".screenplay-page")!;
+    vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
+    const move = (pointerType: string, clientX: number, clientY: number) => {
+      const event = new MouseEvent("pointermove", { bubbles: true, clientX, clientY });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      page.dispatchEvent(event);
+    };
+    move("touch", 50, 50);
+    expect(local().pointer).toBeUndefined();
+    move("mouse", 50, 150);
+    expect(local().pointer).toEqual({ x: 0.25, y: 1 });
+    page.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    expect(local().pointer).toBeNull();
+  });
+});
+
+describe("identity", () => {
+  it("renames the local device and offers sign-in when signed out", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({
+        issuer: "/write/identity",
+        audience: "subscript-editor",
+        token_endpoint: "/write/identity/token",
+        jwks_uri: "/write/identity/jwks",
+        sign_in_endpoint: "/session/new",
+        authenticated: false,
+      }),
+    );
+    await setup({ idpConfigUrl: "/write/identity/config" });
+    expect(fetch).toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="Local device"]')).not.toBeNull();
+    const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
+    name.value = "Night Writer";
+    name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await waitFor(() => host.querySelector(".identity-avatar")?.getAttribute("alt") === "Local device avatar");
+    handle!.unmount();
+    // The new name is kept for the next session.
+    await setup({ idpConfigUrl: "/write/identity/config" });
+    expect(host.querySelector<HTMLInputElement>(".identity-name-input")!.value).toBe("Night Writer");
+
+    const navigation = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await click(button("Sign In", host));
+    await waitFor(() => navigation.mock.calls.some((call) => String(call[0]).includes("navigation")));
+  });
+
+  it("shows the verified account from the identity provider", async () => {
+    const keys = await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    );
+    const jwk = { ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "test-key" };
+    const encode = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/config"))
+        return Response.json({
+          issuer: `${location.origin}/write/identity`,
+          audience: "subscript-editor",
+          token_endpoint: "/write/identity/token",
+          jwks_uri: "/write/identity/jwks",
+          csrf_token: "csrf",
+        });
+      if (url.endsWith("/jwks")) return Response.json({ keys: [jwk] });
+      const { device_jwk, nonce } = JSON.parse(String(init!.body));
+      const now = Math.floor(Date.now() / 1000);
+      const signingInput = `${encode({ alg: "RS256", kid: "test-key" })}.${encode({
+        iss: `${location.origin}/write/identity`,
+        aud: "subscript-editor",
+        sub: "user-1",
+        name: "Ada Writer",
+        preferred_username: "ada",
+        profile: "https://subscript.to/ada",
+        iat: now,
+        exp: now + 3600,
+        nonce,
+        cnf: { jwk: device_jwk },
+      })}`;
+      const signature = await crypto.subtle.sign(
+        "RSASSA-PKCS1-v1_5",
+        keys.privateKey,
+        new TextEncoder().encode(signingInput),
+      );
+      return Response.json({ token: `${signingInput}.${Buffer.from(signature).toString("base64url")}` });
+    });
+    host = document.createElement("div");
+    document.body.append(host);
+    handle = mount(host, { idpConfigUrl: "/write/identity/config" });
+    const profile = await waitFor(() => host.querySelector<HTMLAnchorElement>(".identity-name a"));
+    expect(profile.textContent).toBe("Ada Writer");
+    expect(profile.href).toBe("https://subscript.to/ada");
+    expect(host.querySelector(".local-card")?.textContent).toContain("@ada");
+    expect(host.querySelector('[aria-label="Verified"]')).not.toBeNull();
+    expect(host.querySelector(".identity-sign-in-cta")).toBeNull();
+  });
+});
+
+describe("export and feedback", () => {
+  const captureDownloads = () => {
+    const downloads: Array<{ name: string; blob: Blob }> = [];
+    let lastBlob: Blob | null = null;
+    URL.createObjectURL = (blob: Blob) => {
+      lastBlob = blob;
+      return "blob:download";
+    };
+    URL.revokeObjectURL = () => undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push({ name: this.download, blob: lastBlob! });
+    });
+    return downloads;
+  };
+
+  it("exports Final Draft and signed archive files", async () => {
+    const capture = vi.fn();
+    const downloads = captureDownloads();
+    await setup({ analytics: { capture, setPersonPropertiesOnce: vi.fn() } });
+    await type(0, "INT. ATTIC - NIGHT");
+    await sleep(500);
+
+    await openMenu(button("Document menu", host));
+    await click(menuItem("Export Final Draft"));
+    await waitFor(() => downloads.length === 1);
+    expect(downloads[0].name).toMatch(/\.fdx$/);
+    expect(await downloads[0].blob.text()).toContain("INT. ATTIC - NIGHT");
+
+    await openMenu(button("Document menu", host));
+    await click(menuItem("Export signed archive"));
+    await waitFor(() => downloads.length === 2);
+    expect(downloads[1].name).toMatch(/\.subscript$/);
+    expect(downloads[1].blob.type).toBe("application/vnd.subscript.signed-draft+json");
+    expect(JSON.parse(await downloads[1].blob.text()).paragraphs[0].text).toBe("INT. ATTIC - NIGHT");
+    expect(capture).toHaveBeenCalledWith("document exported", { format: "fdx" });
+    expect(capture).toHaveBeenCalledWith("document exported", { format: "subscript" });
+  });
+
+  it("uploads the draft for feedback and reports a failed upload", async () => {
+    const capture = vi.fn();
+    let respond: (response: Response) => void = () => undefined;
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)));
+    await setup({ subscriptEnabled: true, analytics: { capture, setPersonPropertiesOnce: vi.fn() } });
+    await click(button("Edit screenplay details", host));
+    const details = await dialog();
+    await click(button("Drama", details));
+    await change(details.querySelector("textarea")!, "A logline.");
+    await click(button("Save details", details));
+    await noDialog();
+
+    const feedback = button("Get Feedback", host);
+    await click(feedback);
+    expect(feedback.textContent).toBe("Uploading…");
+    expect(feedback.disabled).toBe(true);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("/write/feedback");
+    const body = init!.body as FormData;
+    expect(body.get("logline")).toBe("A logline.");
+    expect(body.getAll("categories[]")).toEqual(["Drama"]);
+    respond(Response.json({ error: "Too large" }, { status: 413 }));
+    await waitFor(() => host.querySelector(".feedback-error"));
+    expect(host.querySelector(".feedback-error")?.textContent).toBe("Upload failed. Try again.");
+
+    const navigation = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await click(button("Get Feedback", host));
+    respond(Response.json({ redirect_url: "/feedback/123" }));
+    await waitFor(() => capture.mock.calls.some(([event]) => event === "feedback shared"));
+    await waitFor(() => navigation.mock.calls.some((call) => String(call[0]).includes("navigation")));
+  });
+});
