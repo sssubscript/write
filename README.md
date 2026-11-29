@@ -13,15 +13,34 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 
 - **Local-first**: your project is stored in IndexedDB in your own browser. Nothing is uploaded unless you choose to share it.
 - **Peer-to-peer collaboration**: share a link and collaborators sync directly with you over WebRTC ([Yjs](https://yjs.dev/) + [y-webrtc](https://github.com/yjs/y-webrtc)). There's no central server that stores your document.
-- **Signed provenance**: every edit and annotation is signed with a device-local Ed25519 key, so you can always verify who wrote or commented on a passage.
+- **Signed provenance**: every edit and annotation is signed with a device-local Ed25519 key, so you can always verify who wrote or commented on a passage (see [Notes and annotations](#notes-and-annotations)).
 - **No account required**: a self-issued, device-bound identity is created automatically. Give your device a name and start writing.
 - **Screenplay-native editing**: scene headings, action, dialogue, and the rest of standard screenplay format, with Final Draft (FDX) import and export (see [Importing and exporting](#importing-and-exporting) for what carries over).
+
+## Notes and annotations
+
+Use **Annotate** mode to mark up a script without changing its text. Every note is signed with your device key, so collaborators can see who left it.
+
+To add a note:
+
+1. Switch from **Write** to **Annotate** in the toolbar.
+2. Choose a tool: **Highlight**, **Strike**, **Replace** (suggests replacement text), or **Comment**. Comment is selected by default.
+3. Select the text you want to mark. A dialog opens with the quoted text.
+4. Type your note, and for **Replace** the replacement text, then choose **Sign and add**. Press Enter to save or Escape to cancel. Shift+Enter adds a line break in the note.
+
+A selection that spans several paragraphs becomes one note per paragraph.
+
+Notes are listed in the **Notes** tab of the side panel. Only a note's author sees **Remove** on it, so you can remove your own notes but not anyone else's.
+
+Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted.
+
+In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
 
 ## Importing and exporting
 
 Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
 
-**Import FDX replaces the open script.** It doesn't add a new script. The imported file overwrites the script you have open, along with its notes, its saved signed versions, its logline and genres, and its undo history. The script takes its title from the file name. Nothing asks you to confirm, and you can't undo it ([#20](https://github.com/sssubscript/write/issues/20)). If you want to keep the current script, export it first (**Export signed archive** saves a copy that includes notes and signed history), or create a new script and import into that.
+**Import FDX opens the file as a new script.** The new script takes its title from the file name. The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
 
 What an import keeps and what it drops:
 
