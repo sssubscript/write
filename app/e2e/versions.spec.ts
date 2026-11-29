@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fdxDocument, importFdx, openFreshDraft, paragraphs } from "./helpers";
+import {
+  fdxDocument,
+  importFdx,
+  moveCaretInParagraph,
+  openFreshDraft,
+  paragraphs,
+} from "./helpers";
 
 // Auto-save fires after 10 seconds without edits (`LocalProject.markActivity`).
 const AUTO_SAVE_MS = 10_000;
@@ -38,7 +44,7 @@ async function openDraftWithHistory(page: Page) {
 /** Appends text to a paragraph in Write mode. */
 async function typeInParagraph(page: Page, index: number, text: string) {
   await editors(page).nth(index).click();
-  await page.keyboard.press("End");
+  await moveCaretInParagraph(page, "end");
   await page.keyboard.type(text);
 }
 
