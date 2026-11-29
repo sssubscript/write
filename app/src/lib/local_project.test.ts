@@ -47,3 +47,81 @@ describe("LocalProject.open", () => {
     }
   });
 });
+
+describe("LocalProject.deleteParagraph", () => {
+  const paragraphs = [
+    { id: "scene-1", type: "scene-heading" as const, text: "INT. KITCHEN - NIGHT" },
+    { id: "action-1", type: "action" as const, text: "Mara pours coffee into a chipped mug." },
+    { id: "dialogue-1", type: "dialogue" as const, text: "We need to talk." },
+  ];
+
+  async function annotate(project: LocalProject, paragraphId: string, quote: string) {
+    const text = paragraphs.find(({ id }) => id === paragraphId)!.text;
+    const start = text.indexOf(quote);
+    await project.addAnnotation({
+      paragraphId,
+      kind: "comment",
+      start,
+      end: start + quote.length,
+      quote,
+      body: `About ${quote}`,
+    });
+  }
+
+  it("removes the deleted paragraph's notes and keeps the rest, across a reopen", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `delete-paragraph-notes-${crypto.randomUUID()}`;
+    const project = await LocalProject.open(
+      identity,
+      defaultConfig,
+      projectId,
+      "Pilot",
+      paragraphs,
+    );
+    await annotate(project, "dialogue-1", "We need");
+    await annotate(project, "action-1", "coffee");
+
+    await project.deleteParagraph("dialogue-1");
+
+    const quotes = (snapshot: ReturnType<LocalProject["snapshot"]>) =>
+      snapshot.annotations.map(({ payload }) => payload.quote);
+    expect(project.snapshot().paragraphs.map(({ id }) => id)).toEqual(["scene-1", "action-1"]);
+    expect(quotes(project.snapshot())).toEqual(["coffee"]);
+    await project.persistence.whenSynced;
+    project.destroy();
+
+    const reopened = await LocalProject.open(identity, defaultConfig, projectId);
+    try {
+      expect(quotes(reopened.snapshot())).toEqual(["coffee"]);
+    } finally {
+      reopened.destroy();
+    }
+  });
+
+  it("restores the paragraph's notes when the deletion is undone", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `undo-delete-paragraph-notes-${crypto.randomUUID()}`;
+    const project = await LocalProject.open(
+      identity,
+      defaultConfig,
+      projectId,
+      "Pilot",
+      paragraphs,
+    );
+    try {
+      await annotate(project, "dialogue-1", "We need");
+      // Let the annotation settle into its own undo step before deleting.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      await project.deleteParagraph("dialogue-1");
+      expect(project.snapshot().annotations).toHaveLength(0);
+
+      expect(project.undo()).toBe(true);
+      const snapshot = project.snapshot();
+      expect(snapshot.paragraphs.map(({ id }) => id)).toContain("dialogue-1");
+      expect(snapshot.annotations.map(({ payload }) => payload.quote)).toEqual(["We need"]);
+    } finally {
+      project.destroy();
+    }
+  });
+});

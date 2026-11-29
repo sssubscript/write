@@ -612,6 +612,12 @@ export class LocalProject {
     } satisfies EditOperation);
     this.doc.transact(() => {
       this.paragraphStore.delete(index, 1);
+      // Notes anchored to the deleted paragraph have nothing left to point at,
+      // matching how deleting annotated text inside a paragraph drops its notes.
+      const annotations = this.annotationStore.toArray();
+      for (let at = annotations.length - 1; at >= 0; at -= 1) {
+        if (annotations[at].payload.paragraphId === id) this.annotationStore.delete(at, 1);
+      }
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
