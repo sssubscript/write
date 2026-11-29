@@ -1,0 +1,148 @@
+import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { Analytics } from "../lib/analytics";
+import type { WriteConfig } from "../lib/config";
+import type { ScreenplayParagraph } from "../lib/fdx";
+import { type DeviceIdentity, loadIdentity } from "../lib/identity";
+import { LocalProject, type ProjectSnapshot } from "../lib/project";
+import { listScripts, type ScriptRecord, saveScript } from "../lib/script_registry";
+
+type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[] };
+
+type SessionGuard = { active: boolean; opened: LocalProject | null };
+
+type SessionOptions = {
+  config: WriteConfig;
+  projectId: string;
+  title: string;
+  pendingImport: MutableRefObject<PendingImport | null>;
+};
+
+const importedParagraphs = ({ pendingImport, projectId }: SessionOptions) =>
+  pendingImport.current?.projectId === projectId ? pendingImport.current.paragraphs : undefined;
+
+// Identity loading can't be cancelled, so its result (or failure) is ignored after unmount.
+async function openSession(
+  guard: SessionGuard,
+  options: SessionOptions,
+  onOpened: (identity: DeviceIdentity, project: LocalProject) => void,
+) {
+  const identity = await loadIdentity(options.config).catch((error) => {
+    if (guard.active) throw error;
+    return null;
+  });
+  if (!guard.active || !identity) return;
+  const project = await LocalProject.open(
+    identity,
+    options.config,
+    options.projectId,
+    options.title,
+    importedParagraphs(options),
+  );
+  guard.opened = project;
+  if (!guard.active) return project.destroy();
+  if (importedParagraphs(options)) options.pendingImport.current = null;
+  onOpened(identity, project);
+}
+
+const joinSharedRoom = (project: LocalProject, analytics: Analytics) => {
+  const room = new URLSearchParams(location.hash.slice(1)).get("room");
+  if (room) project.connect(room);
+  analytics.track("document opened", { shared: Boolean(room) });
+};
+
+const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Opening local draftâ€¦";
+
+/**
+ * The open script: the device identity, the local project for the selected script, the list of
+ * scripts on this device, and switching or creating scripts.
+ */
+export function useProjectSession(
+  config: WriteConfig,
+  analytics: Analytics,
+  snapshot: Pick<ProjectSnapshot, "title" | "paragraphs">,
+  setFocusParagraphId: (paragraphId: string | null) => void,
+) {
+  const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
+  const [project, setProject] = useState<LocalProject | null>(null);
+  const [projectId, setProjectId] = useState("local-draft");
+  const [scripts, setScripts] = useState<ScriptRecord[]>(() => listScripts());
+  const [scenePanelTab, setScenePanelTab] = useState<"scenes" | "scripts">("scenes");
+  const [newScriptOpen, setNewScriptOpen] = useState(false);
+  const [newScriptTitle, setNewScriptTitle] = useState("");
+  const [pendingProjectTitle, setPendingProjectTitle] = useState("Untitled screenplay");
+  // Paragraphs an import opens into a brand-new script, keyed by that script's id.
+  const pendingImport = useRef<PendingImport | null>(null);
+
+  useEffect(() => {
+    const guard: SessionGuard = { active: true, opened: null };
+    const options = { config, projectId, title: pendingProjectTitle, pendingImport };
+    void openSession(guard, options, (loadedIdentity, loadedProject) => {
+      setIdentity(loadedIdentity);
+      setProject(loadedProject);
+      setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
+      joinSharedRoom(loadedProject, analytics);
+    });
+    return () => {
+      guard.active = false;
+      guard.opened?.destroy();
+    };
+  }, [analytics, config, pendingProjectTitle, projectId]);
+
+  useEffect(() => {
+    if (!project || !isOpenedDraftTitle(snapshot.title)) return;
+    setScripts(
+      saveScript({ id: projectId, title: snapshot.title, updatedAt: new Date().toISOString() }),
+    );
+  }, [project, projectId, snapshot.paragraphs.length, snapshot.title]);
+
+  const openNewScript = (nextProjectId: string, title: string) => {
+    flushSync(() => {
+      setNewScriptOpen(false);
+      setNewScriptTitle("");
+      setPendingProjectTitle(title);
+      setScripts(saveScript({ id: nextProjectId, title, updatedAt: new Date().toISOString() }));
+      setScenePanelTab("scripts");
+      setProject(null);
+      setProjectId(nextProjectId);
+    });
+    document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
+    setFocusParagraphId(null);
+  };
+
+  const openImportedScript = (title: string, paragraphs: ScreenplayParagraph[]) => {
+    const nextProjectId = crypto.randomUUID();
+    pendingImport.current = { projectId: nextProjectId, paragraphs };
+    openNewScript(nextProjectId, title);
+  };
+
+  const createScript = () => {
+    openNewScript(crypto.randomUUID(), newScriptTitle.trim() || "Untitled screenplay");
+    analytics.track("document created");
+  };
+
+  const switchScript = (nextProjectId: string, onLeave: () => void) => {
+    if (nextProjectId === projectId) return;
+    onLeave();
+    setFocusParagraphId(null);
+    setProject(null);
+    setProjectId(nextProjectId);
+  };
+
+  return {
+    identity,
+    setIdentity,
+    project,
+    projectId,
+    scripts,
+    scenePanelTab,
+    setScenePanelTab,
+    newScriptOpen,
+    setNewScriptOpen,
+    newScriptTitle,
+    setNewScriptTitle,
+    openImportedScript,
+    createScript,
+    switchScript,
+  };
+}

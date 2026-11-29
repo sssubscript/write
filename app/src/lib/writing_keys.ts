@@ -77,7 +77,12 @@ const startNextElement = async ({ paragraph, project, text, insertElement }: Wri
   await insertElement(paragraph.id, nextParagraphType(paragraph.type));
 };
 
-const cycleElementType = async ({ paragraph, project, text, focusParagraph }: WritingKeyContext) => {
+const cycleElementType = async ({
+  paragraph,
+  project,
+  text,
+  focusParagraph,
+}: WritingKeyContext) => {
   project.updateParagraph(paragraph.id, text);
   await project.commitParagraph(paragraph.id);
   await project.changeParagraphType(paragraph.id, cycleParagraphType(paragraph.type));
