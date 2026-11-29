@@ -75,3 +75,68 @@ export function renderedParagraphs(page: Page) {
     })),
   );
 }
+
+/** Checks the rendered paragraphs, then waits past the edit commit debounce, reloads, and checks the saved ones. */
+export async function expectParagraphsSaved(
+  page: Page,
+  expected: { type: string; text: string }[],
+) {
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(paragraphs(page).first()).toBeVisible();
+  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
+}
+
+/** Types paragraphs into a fresh draft, pressing Enter between them. */
+export async function typeParagraphs(page: Page, texts: string[]) {
+  await page.locator(".paragraph-editor").first().click();
+  for (const [index, text] of texts.entries()) {
+    if (index > 0) await page.keyboard.press("Enter");
+    await page.keyboard.type(text);
+  }
+  await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(texts.length);
+}
+
+/**
+ * Selects from `start` to `end`, each `[paragraphIndex, textOffset]`, with a DOM range over the
+ * text nodes of the `.paragraph-editor` elements, as a mouse drag across paragraphs would.
+ */
+export async function selectAcrossParagraphs(
+  page: Page,
+  start: [number, number],
+  end: [number, number],
+) {
+  await page.evaluate(
+    ([startPoint, endPoint]) => {
+      const editors = Array.from(document.querySelectorAll<HTMLElement>(".paragraph-editor"));
+      const pointIn = ([index, offset]: [number, number]) => {
+        const editor = editors[index];
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        let remaining = offset;
+        let last: Text | null = null;
+        for (
+          let node = walker.nextNode() as Text | null;
+          node;
+          node = walker.nextNode() as Text | null
+        ) {
+          if (remaining <= node.length) return { node, offset: remaining };
+          remaining -= node.length;
+          last = node;
+        }
+        if (last) return { node: last, offset: last.length };
+        return { node: editor, offset: 0 };
+      };
+      const from = pointIn(startPoint);
+      const to = pointIn(endPoint);
+      editors[startPoint[0]].closest<HTMLElement>("[contenteditable='true']")?.focus();
+      const range = document.createRange();
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    },
+    [start, end] as const,
+  );
+}
