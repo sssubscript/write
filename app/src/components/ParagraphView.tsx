@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef } from "react";
 import { annotationSegments } from "../lib/annotation_ranges";
 import type { EditorMode } from "../lib/editor_mode";
 import { type ParagraphType, paragraphTypes, type ScreenplayParagraph } from "../lib/fdx";
+import { syncLineBreakPlaceholder } from "../lib/line_break_placeholder";
 import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
 import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
 import { diffSegments } from "../lib/version_diff";
@@ -87,8 +89,14 @@ function ParagraphEditor({
   context: ParagraphViewContext;
   hasMarks: boolean;
 }) {
+  const editor = useRef<HTMLDivElement>(null);
+  // Runs after every render, since React may replace the editor's children on any update.
+  useLayoutEffect(() => {
+    if (editor.current) syncLineBreakPlaceholder(editor.current);
+  });
   return (
     <div
+      ref={editor}
       className={hasMarks ? "paragraph-editor has-annotation-backdrop" : "paragraph-editor"}
       data-paragraph-id={paragraph.id}
       tabIndex={0}
