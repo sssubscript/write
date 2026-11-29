@@ -27,9 +27,7 @@ test.beforeEach(async ({ page }) => {
   await openFreshDraft(page);
 });
 
-test("Enter at the end of each element type starts the expected next element", async ({
-  page,
-}) => {
+test("Enter at the end of each element type starts the expected next element", async ({ page }) => {
   const cases = [
     ["scene-heading", "action"],
     ["action", "action"],
