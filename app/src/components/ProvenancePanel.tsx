@@ -85,10 +85,12 @@ function NoteCard({
 
 function NotesFeed({
   annotations,
+  readOnly,
   project,
   identity,
 }: {
   annotations: SignedAnnotation[];
+  readOnly: boolean;
   project: LocalProject | null;
   identity: DeviceIdentity | null;
 }) {
@@ -106,7 +108,7 @@ function NotesFeed({
       <NoteCard
         key={entry.payload.id}
         entry={entry}
-        canRemove={canDeleteAnnotation(entry, identity?.id)}
+        canRemove={!readOnly && canDeleteAnnotation(entry, identity?.id)}
         onRemove={() => void project?.deleteAnnotation(entry.payload.id)}
       />
     ));
@@ -115,6 +117,9 @@ function NotesFeed({
 export function ProvenancePanel(props: {
   project: LocalProject | null;
   snapshot: ProjectSnapshot;
+  /** The notes to list: the previewed version's while previewing history, otherwise the live ones. */
+  annotations: SignedAnnotation[];
+  isHistoryPreview: boolean;
   identity: DeviceIdentity | null;
   history: Omit<React.ComponentProps<typeof HistoryFeed>, "snapshot">;
   onSaveVersion: () => void;
@@ -129,7 +134,7 @@ export function ProvenancePanel(props: {
           activeTab={activeTab}
           onSelect={setActiveTab}
           label="Notes"
-          count={props.snapshot.annotations.length}
+          count={props.annotations.length}
         />
         <TabButton
           tab="history"
@@ -143,7 +148,8 @@ export function ProvenancePanel(props: {
       <div className="provenance-feed">
         {activeTab === "notes" ? (
           <NotesFeed
-            annotations={props.snapshot.annotations}
+            annotations={props.annotations}
+            readOnly={props.isHistoryPreview}
             project={props.project}
             identity={props.identity}
           />
