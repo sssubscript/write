@@ -14,7 +14,11 @@ import type { LocalProject } from "./project";
 
 export type WritingProject = Pick<
   LocalProject,
-  "updateParagraph" | "deleteParagraph" | "commitParagraph" | "changeParagraphType"
+  | "updateParagraph"
+  | "deleteParagraph"
+  | "commitParagraph"
+  | "changeParagraphType"
+  | "insertParagraphBefore"
 >;
 
 /** Everything a key press in a paragraph editor needs to act on the shared document. */
@@ -77,6 +81,24 @@ const startNextElement = async ({ paragraph, project, text, insertElement }: Wri
   await insertElement(paragraph.id, nextParagraphType(paragraph.type));
 };
 
+const precedingParagraph = ({ paragraph, paragraphs }: WritingKeyContext) =>
+  paragraphs[paragraphs.findIndex((item) => item.id === paragraph.id) - 1];
+
+// Enter at the start of a non-empty paragraph pushes it down: the new empty element goes above
+// it, typed as it would follow the previous paragraph (or as the paragraph itself when first),
+// and the caret stays at the start of the original text.
+const pushParagraphDown = async (context: WritingKeyContext) => {
+  const { paragraph, project, text } = context;
+  const previous = precedingParagraph(context);
+  project.updateParagraph(paragraph.id, text);
+  await project.commitParagraph(paragraph.id);
+  context.setCaret(0);
+  await project.insertParagraphBefore(
+    paragraph.id,
+    previous ? nextParagraphType(previous.type) : paragraph.type,
+  );
+};
+
 const cycleElementType = async ({
   shiftKey,
   paragraph,
@@ -114,6 +136,10 @@ const writingKeyActions: WritingKeyAction[] = [
     matches: (c) =>
       c.key === "Enter" && insertsLineBreak(c.start, c.end, c.text.length, c.shiftKey),
     run: (c) => replaceText(c, insertLineBreak(c.text, c.start, c.end)),
+  },
+  {
+    matches: (c) => c.key === "Enter" && !c.shiftKey && isAtNonEmptyStart(c),
+    run: pushParagraphDown,
   },
   { matches: (c) => c.key === "Enter" && !c.shiftKey, run: startNextElement },
   { matches: (c) => c.key === "Tab", run: cycleElementType },

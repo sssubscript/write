@@ -363,18 +363,39 @@ export class LocalProject {
   async insertParagraph(afterId: string, type: ScreenplayParagraph["type"]) {
     const paragraphs = this.paragraphStore.toArray();
     const afterIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === afterId);
+    return this.insertEmptyParagraph(
+      afterIndex < 0 ? paragraphs.length : afterIndex + 1,
+      type,
+      (paragraph) => ({ afterId, paragraph }),
+    );
+  }
+
+  /** Inserts an empty paragraph directly before `beforeId`, or at the end if it is missing. */
+  async insertParagraphBefore(beforeId: string, type: ScreenplayParagraph["type"]) {
+    const paragraphs = this.paragraphStore.toArray();
+    const beforeIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === beforeId);
+    return this.insertEmptyParagraph(
+      beforeIndex < 0 ? paragraphs.length : beforeIndex,
+      type,
+      (paragraph) => ({ beforeId, paragraph }),
+    );
+  }
+
+  private async insertEmptyParagraph(
+    index: number,
+    type: ScreenplayParagraph["type"],
+    placement: (paragraph: ScreenplayParagraph) => unknown,
+  ) {
     const paragraph: ScreenplayParagraph = { id: crypto.randomUUID(), type, text: "" };
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind: "insert",
       paragraphId: paragraph.id,
-      after: await digest({ afterId, paragraph }),
+      after: await digest(placement(paragraph)),
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      this.paragraphStore.insert(afterIndex < 0 ? this.paragraphStore.length : afterIndex + 1, [
-        mapParagraph(paragraph),
-      ]);
+      this.paragraphStore.insert(index, [mapParagraph(paragraph)]);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();

@@ -122,3 +122,39 @@ test("Shift+Tab cycles the element type backward", async ({ page }) => {
   await page.keyboard.press("Shift+Tab");
   await expect.poll(async () => (await renderedParagraphs(page))[1]?.type).toBe("scene-heading");
 });
+
+test("Enter at the start of a paragraph pushes it down and keeps the caret on it", async ({
+  page,
+}) => {
+  await editors(page).first().click();
+  await page.keyboard.type("INT. HOUSE - DAY");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Mara walks in.");
+  await expect(editors(page)).toHaveCount(2);
+
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(editors(page)).toHaveCount(3);
+  await page.keyboard.type("X");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "scene-heading", text: "INT. HOUSE - DAY" },
+      { type: "action", text: "" },
+      { type: "action", text: "XMara walks in." },
+    ]);
+
+  await editors(page).first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(editors(page)).toHaveCount(4);
+  await page.keyboard.type("Y");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "scene-heading", text: "" },
+      { type: "scene-heading", text: "YINT. HOUSE - DAY" },
+      { type: "action", text: "" },
+      { type: "action", text: "XMara walks in." },
+    ]);
+});
