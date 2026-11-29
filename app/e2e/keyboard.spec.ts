@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   expectParagraphsSaved,
+  moveCaretInParagraph,
   openFreshDraft,
   renderedParagraphs,
   typeParagraphs,
@@ -41,7 +42,7 @@ test("Enter at the end of each element type starts the expected next element", a
   for (const [index, [type, next]] of cases.entries()) {
     await page.keyboard.type(`Line ${index}`);
     while ((await lastType(page)) !== type) await page.keyboard.press("Tab");
-    await page.keyboard.press("End");
+    await moveCaretInParagraph(page, "end");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(index + 2);
     expect(await lastType(page)).toBe(next);
@@ -55,7 +56,7 @@ test("Enter at the end of each element type starts the expected next element", a
 
 test("Enter mid-paragraph inserts a line break instead of a new element", async ({ page }) => {
   await typeParagraphs(page, ["Mara walks in."]);
-  await page.keyboard.press("Home");
+  await moveCaretInParagraph(page, "start");
   for (let index = 0; index < 4; index++) await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await page.keyboard.type("X");

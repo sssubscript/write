@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openFreshDraft, paragraphs, renderedParagraphs } from "./helpers";
+import { moveCaretInParagraph, openFreshDraft, paragraphs, renderedParagraphs } from "./helpers";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -42,7 +42,7 @@ test("pasting Write's own copied elements saves them as typed elements", async (
   await selectEditors(page, 1);
   await page.keyboard.press("ControlOrMeta+c");
   await editors(page).nth(2).click();
-  await page.keyboard.press("End");
+  await moveCaretInParagraph(page, "end");
   await page.keyboard.press("ControlOrMeta+v");
 
   await reloadedParagraphs(page, [

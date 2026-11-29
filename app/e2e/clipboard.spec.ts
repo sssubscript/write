@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   expectParagraphsSaved,
+  moveCaretInParagraph,
   openFreshDraft,
   renderedParagraphs,
   selectAcrossParagraphs,
@@ -32,7 +33,7 @@ const readClipboard = (page: Page) =>
 /** Places the caret at the end of the last paragraph. */
 async function caretAtEndOfLastParagraph(page: Page) {
   await page.locator(".paragraph-editor").last().click();
-  await page.keyboard.press("End");
+  await moveCaretInParagraph(page, "end");
 }
 
 /** Waits past the edit commit debounce, reloads, and returns the saved paragraphs. */

@@ -140,3 +140,23 @@ export async function selectAcrossParagraphs(
     [start, end] as const,
   );
 }
+
+/**
+ * Moves the caret to the start or end of the paragraph editor that holds it, through the DOM
+ * selection. Pressing `Home`/`End` does not move the caret in Chromium on macOS, where those
+ * keys scroll the page instead.
+ */
+export async function moveCaretInParagraph(page: Page, edge: "start" | "end") {
+  await page.evaluate((toEnd) => {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const editor = element?.closest(".paragraph-editor");
+    if (!selection || !editor) throw new Error("The caret is not in a paragraph editor");
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(!toEnd);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, edge === "end");
+}

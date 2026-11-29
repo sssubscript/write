@@ -3,6 +3,7 @@ import {
   exportFdx,
   fdxDocument,
   importFdx,
+  moveCaretInParagraph,
   openFreshDraft,
   readFdxParagraphs,
   renderedParagraphs,
@@ -188,7 +189,7 @@ test("editing a paragraph with a duplicated UUID changes only that paragraph (#1
     [1, " Two."],
   ] as const) {
     await editors.nth(index).click();
-    await page.keyboard.press("End");
+    await moveCaretInParagraph(page, "end");
     await page.keyboard.type(suffix);
     await editors.nth(index).blur();
   }

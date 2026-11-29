@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openFreshDraft, renderedParagraphs } from "./helpers";
+import { moveCaretInParagraph, openFreshDraft, renderedParagraphs } from "./helpers";
 
 const editors = (page: Page) => page.locator(".paragraph-editor[data-paragraph-id]");
 
@@ -32,7 +32,7 @@ test("Backspace at the start of an annotated paragraph keeps its editor and save
   await draftWithHighlight(page);
 
   await editors(page).nth(1).click();
-  await page.keyboard.press("Home");
+  await moveCaretInParagraph(page, "start");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("X");
 
@@ -62,7 +62,7 @@ test("Backspace twice from an empty paragraph after an annotated one keeps every
   await draftWithHighlight(page);
 
   await editors(page).nth(1).click();
-  await page.keyboard.press("End");
+  await moveCaretInParagraph(page, "end");
   await page.keyboard.press("Enter");
   await expect(editors(page)).toHaveCount(3);
   await page.keyboard.press("Backspace");
@@ -132,7 +132,7 @@ test("Enter at the start of a paragraph pushes it down and keeps the caret on it
   await page.keyboard.type("Mara walks in.");
   await expect(editors(page)).toHaveCount(2);
 
-  await page.keyboard.press("Home");
+  await moveCaretInParagraph(page, "start");
   await page.keyboard.press("Enter");
   await expect(editors(page)).toHaveCount(3);
   await page.keyboard.type("X");
@@ -145,7 +145,7 @@ test("Enter at the start of a paragraph pushes it down and keeps the caret on it
     ]);
 
   await editors(page).first().click();
-  await page.keyboard.press("Home");
+  await moveCaretInParagraph(page, "start");
   await page.keyboard.press("Enter");
   await expect(editors(page)).toHaveCount(4);
   await page.keyboard.type("Y");
