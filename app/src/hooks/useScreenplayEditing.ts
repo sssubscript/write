@@ -19,6 +19,74 @@ import type { PendingCaret } from "./useEditorCaret";
 
 const isDeletionKey = (key: string) => key === "Backspace" || key === "Delete";
 
+// Deleting a selection that spans paragraphs joins the first and last and drops those between.
+const deleteAcrossParagraphs = (
+  event: React.KeyboardEvent<HTMLDivElement>,
+  project: LocalProject,
+  paragraphs: ScreenplayParagraph[],
+  pendingCaret: RefObject<PendingCaret | null>,
+) => {
+  if (!isDeletionKey(event.key)) return false;
+  const deletion = crossParagraphSelection(paragraphs);
+  if (!deletion) return false;
+  const startParagraph = paragraphs[deletion.startIndex];
+  const endParagraph = paragraphs[deletion.endIndex];
+  event.preventDefault();
+  pendingCaret.current = { paragraphId: startParagraph.id, offset: deletion.startOffset };
+  project.updateParagraph(
+    startParagraph.id,
+    `${startParagraph.text.slice(0, deletion.startOffset)}${endParagraph.text.slice(deletion.endOffset)}`,
+  );
+  void (async () => {
+    for (let index = deletion.endIndex; index > deletion.startIndex; index -= 1) {
+      await project.deleteParagraph(paragraphs[index].id);
+    }
+  })();
+  return true;
+};
+
+// Input events fire on the contentEditable host rather than the paragraph being typed in,
+// so resolve the edited paragraph from the selection and push its text into the shared doc.
+const syncEditedParagraph = (
+  event: React.FormEvent<HTMLDivElement>,
+  project: LocalProject,
+  pendingCaret: RefObject<PendingCaret | null>,
+) => {
+  const paragraphElement = editedParagraphElement(event.target);
+  const paragraphId = paragraphElement?.dataset.paragraphId;
+  if (!paragraphElement || !paragraphId) return;
+  const offset = selectionEndOffsetWithin(paragraphElement);
+  if (offset !== null) pendingCaret.current = { paragraphId, offset };
+  project.updateParagraph(paragraphId, paragraphElement.textContent || "");
+};
+
+const runWritingKey = async (
+  event: React.KeyboardEvent<HTMLDivElement>,
+  context: WritingKeyContext,
+) => {
+  const action = writingKeyAction(context);
+  if (!action) return;
+  event.preventDefault();
+  await action.run(context);
+};
+
+// Copies the selected screenplay text with its layout, as plain text and as styled HTML.
+const copyScreenplaySelection = (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  paragraphs: ScreenplayParagraph[],
+) => {
+  const selected = selectedParagraphRanges(paragraphEditorSelector, paragraphs).map(
+    ({ paragraph, start, end }) => ({
+      type: paragraph.type,
+      text: paragraph.text.slice(start, end),
+    }),
+  );
+  if (!selected.length) return;
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", formatScreenplayClipboardText(selected));
+  event.clipboardData.setData("text/html", formatScreenplayClipboardHtml(selected));
+};
+
 /** Keyboard, input and clipboard handling for the contentEditable screenplay in Write mode. */
 export function useScreenplayEditing(options: {
   project: LocalProject | null;
@@ -35,26 +103,8 @@ export function useScreenplayEditing(options: {
     setFocusParagraphId(await project.insertParagraph(afterId, type));
   };
 
-  // Deleting a selection that spans paragraphs joins the first and last and drops those between.
-  const deleteSelectionAcrossElements = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!project || !isDeletionKey(event.key)) return false;
-    const deletion = crossParagraphSelection(paragraphs);
-    if (!deletion) return false;
-    const startParagraph = paragraphs[deletion.startIndex];
-    const endParagraph = paragraphs[deletion.endIndex];
-    event.preventDefault();
-    pendingCaret.current = { paragraphId: startParagraph.id, offset: deletion.startOffset };
-    project.updateParagraph(
-      startParagraph.id,
-      `${startParagraph.text.slice(0, deletion.startOffset)}${endParagraph.text.slice(deletion.endOffset)}`,
-    );
-    void (async () => {
-      for (let index = deletion.endIndex; index > deletion.startIndex; index -= 1) {
-        await project.deleteParagraph(paragraphs[index].id);
-      }
-    })();
-    return true;
-  };
+  const deleteSelectionAcrossElements = (event: React.KeyboardEvent<HTMLDivElement>) =>
+    project ? deleteAcrossParagraphs(event, project, paragraphs, pendingCaret) : false;
 
   const handleWritingKey = async (
     event: React.KeyboardEvent<HTMLDivElement>,
@@ -62,7 +112,7 @@ export function useScreenplayEditing(options: {
     target: HTMLElement,
   ) => {
     if (!project || event.nativeEvent.isComposing) return;
-    const context: WritingKeyContext = {
+    await runWritingKey(event, {
       key: event.key,
       shiftKey: event.shiftKey,
       paragraph,
@@ -75,11 +125,7 @@ export function useScreenplayEditing(options: {
       },
       focusParagraph: setFocusParagraphId,
       insertElement,
-    };
-    const action = writingKeyAction(context);
-    if (!action) return;
-    event.preventDefault();
-    await action.run(context);
+    });
   };
 
   const handleScreenplayKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -89,27 +135,12 @@ export function useScreenplayEditing(options: {
     if (paragraph && paragraphElement) void handleWritingKey(event, paragraph, paragraphElement);
   };
 
-  // Input events fire on the contentEditable host rather than the paragraph being typed in,
-  // so resolve the edited paragraph from the selection and push its text into the shared doc.
   const handleScreenplayInput = (event: React.FormEvent<HTMLDivElement>) => {
-    if (!writing) return;
-    const paragraphElement = editedParagraphElement(event.target);
-    const paragraphId = paragraphElement?.dataset.paragraphId;
-    if (!project || !paragraphId) return;
-    const offset = selectionEndOffsetWithin(paragraphElement);
-    if (offset !== null) pendingCaret.current = { paragraphId, offset };
-    project.updateParagraph(paragraphId, paragraphElement.textContent || "");
+    if (writing && project) syncEditedParagraph(event, project, pendingCaret);
   };
 
-  const copyFormattedSelection = (event: React.ClipboardEvent<HTMLDivElement>) => {
-    const selected = selectedParagraphRanges(paragraphEditorSelector, paragraphs).map(
-      ({ paragraph, start, end }) => ({ type: paragraph.type, text: paragraph.text.slice(start, end) }),
-    );
-    if (!selected.length) return;
-    event.preventDefault();
-    event.clipboardData.setData("text/plain", formatScreenplayClipboardText(selected));
-    event.clipboardData.setData("text/html", formatScreenplayClipboardHtml(selected));
-  };
+  const copyFormattedSelection = (event: React.ClipboardEvent<HTMLDivElement>) =>
+    copyScreenplaySelection(event, paragraphs);
 
   return { insertElement, handleScreenplayKey, handleScreenplayInput, copyFormattedSelection };
 }

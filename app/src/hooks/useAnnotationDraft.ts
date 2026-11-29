@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { annotationSelectableSelector, type ParagraphRange, selectedParagraphRanges } from "../lib/dom_selection";
+import {
+  annotationSelectableSelector,
+  type ParagraphRange,
+  selectedParagraphRanges,
+} from "../lib/dom_selection";
 import type { EditorMode } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import type { AnnotationKind, LocalProject } from "../lib/project";

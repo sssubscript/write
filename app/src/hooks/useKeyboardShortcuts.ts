@@ -23,6 +23,20 @@ const handleUndoRedo = (event: KeyboardEvent, project: LocalProject) => {
 const isSaveShortcut = (event: KeyboardEvent) =>
   hasCommandModifier(event) && event.key.toLowerCase() === "s";
 
+// Saves a version on Ctrl/Cmd+S, ignoring repeats while a save is still in progress.
+const createSaveHandler = (project: LocalProject) => {
+  let saving = false;
+  return (event: KeyboardEvent) => {
+    if (!isSaveShortcut(event) || targetIsInside(event, "[role=dialog]")) return;
+    event.preventDefault();
+    if (saving) return;
+    saving = true;
+    void project.checkpoint("Saved with keyboard shortcut").finally(() => {
+      saving = false;
+    });
+  };
+};
+
 /** Global Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y and Ctrl/Cmd+S editor shortcuts. */
 export function useKeyboardShortcuts(
   project: LocalProject | null,
@@ -38,16 +52,7 @@ export function useKeyboardShortcuts(
 
   useEffect(() => {
     if (!project || isHistoryPreview) return;
-    let saving = false;
-    const handleSave = (event: KeyboardEvent) => {
-      if (!isSaveShortcut(event) || targetIsInside(event, "[role=dialog]")) return;
-      event.preventDefault();
-      if (saving) return;
-      saving = true;
-      void project.checkpoint("Saved with keyboard shortcut").finally(() => {
-        saving = false;
-      });
-    };
+    const handleSave = createSaveHandler(project);
     window.addEventListener("keydown", handleSave);
     return () => window.removeEventListener("keydown", handleSave);
   }, [isHistoryPreview, project]);

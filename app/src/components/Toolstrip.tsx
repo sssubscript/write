@@ -3,7 +3,12 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import { type ParagraphType, paragraphTypes } from "../lib/fdx";
-import { type AnnotationKind, checkpointVersion, type LocalProject, type ProjectSnapshot } from "../lib/project";
+import {
+  type AnnotationKind,
+  checkpointVersion,
+  type LocalProject,
+  type ProjectSnapshot,
+} from "../lib/project";
 
 type Checkpoint = ProjectSnapshot["checkpoints"][number];
 

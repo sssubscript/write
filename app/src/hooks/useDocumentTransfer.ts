@@ -11,7 +11,8 @@ import type { LocalProject, ProjectSnapshot } from "../lib/project";
 
 type FeedbackStatus = "idle" | "uploading" | "error";
 
-const importTitle = (file: File) => file.name.replace(/\.fdx$/i, "").trim() || "Untitled screenplay";
+const importTitle = (file: File) =>
+  file.name.replace(/\.fdx$/i, "").trim() || "Untitled screenplay";
 
 const importErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "The file could not be imported.";

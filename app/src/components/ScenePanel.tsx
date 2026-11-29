@@ -5,34 +5,9 @@ import type { LocalProject } from "../lib/project";
 import type { ScriptRecord } from "../lib/script_registry";
 import { IdentityCard } from "./IdentityCard";
 import { SceneList } from "./SceneList";
+import { TabButton } from "./TabButton";
 
 type ScenePanelTab = "scenes" | "scripts";
-
-function PanelTab({
-  tab,
-  activeTab,
-  onSelect,
-  label,
-  count,
-}: {
-  tab: ScenePanelTab;
-  activeTab: ScenePanelTab;
-  onSelect: (tab: ScenePanelTab) => void;
-  label: string;
-  count: number;
-}) {
-  return (
-    <button
-      className={activeTab === tab ? "is-active" : ""}
-      type="button"
-      role="tab"
-      aria-selected={activeTab === tab}
-      onClick={() => onSelect(tab)}
-    >
-      {label} <b>{count}</b>
-    </button>
-  );
-}
 
 function ScriptList({
   scripts,
@@ -84,15 +59,21 @@ export function ScenePanel(props: {
 }) {
   return (
     <aside className="scene-panel">
-      <div className="panel-heading panel-heading-tabs" role="tablist" aria-label="Write navigation">
-        <PanelTab
+      <div
+        className="panel-heading panel-heading-tabs"
+        role="tablist"
+        aria-label="Write navigation"
+      >
+        <TabButton
+          countElement="b"
           tab="scenes"
           activeTab={props.tab}
           onSelect={props.onTabChange}
           label="Scenes"
           count={props.scenes.length}
         />
-        <PanelTab
+        <TabButton
+          countElement="b"
           tab="scripts"
           activeTab={props.tab}
           onSelect={props.onTabChange}
@@ -115,7 +96,11 @@ export function ScenePanel(props: {
           onNewScript={props.onNewScript}
         />
       )}
-      <IdentityCard identity={props.identity} setIdentity={props.setIdentity} config={props.config} />
+      <IdentityCard
+        identity={props.identity}
+        setIdentity={props.setIdentity}
+        config={props.config}
+      />
     </aside>
   );
 }

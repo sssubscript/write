@@ -60,7 +60,6 @@ const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Openi
 export function useProjectSession(
   config: WriteConfig,
   analytics: Analytics,
-  snapshot: Pick<ProjectSnapshot, "title" | "paragraphs">,
   setFocusParagraphId: (paragraphId: string | null) => void,
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
@@ -88,13 +87,6 @@ export function useProjectSession(
       guard.opened?.destroy();
     };
   }, [analytics, config, pendingProjectTitle, projectId]);
-
-  useEffect(() => {
-    if (!project || !isOpenedDraftTitle(snapshot.title)) return;
-    setScripts(
-      saveScript({ id: projectId, title: snapshot.title, updatedAt: new Date().toISOString() }),
-    );
-  }, [project, projectId, snapshot.paragraphs.length, snapshot.title]);
 
   const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
@@ -135,6 +127,7 @@ export function useProjectSession(
     project,
     projectId,
     scripts,
+    setScripts,
     scenePanelTab,
     setScenePanelTab,
     newScriptOpen,
@@ -145,4 +138,18 @@ export function useProjectSession(
     createScript,
     switchScript,
   };
+}
+
+/** Records the open script's current title in this device's script list. */
+export function useSavedScriptTitle(
+  session: Pick<ReturnType<typeof useProjectSession>, "project" | "projectId" | "setScripts">,
+  snapshot: Pick<ProjectSnapshot, "title" | "paragraphs">,
+) {
+  const { project, projectId, setScripts } = session;
+  useEffect(() => {
+    if (!project || !isOpenedDraftTitle(snapshot.title)) return;
+    setScripts(
+      saveScript({ id: projectId, title: snapshot.title, updatedAt: new Date().toISOString() }),
+    );
+  }, [project, projectId, snapshot.paragraphs.length, snapshot.title]);
 }
