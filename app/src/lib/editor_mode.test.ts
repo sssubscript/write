@@ -6,4 +6,9 @@ describe("editor modes", () => {
     expect(editorModes.write.toolbarLabel).toBe("Writing tools");
     expect(editorModes.annotate.toolbarLabel).toBe("Annotation tools");
   });
+
+  it("tells writers how Enter and Tab create screenplay elements", () => {
+    expect(editorModes.write.description).toContain("Enter");
+    expect(editorModes.write.description).toContain("Tab");
+  });
 });

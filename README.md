@@ -17,6 +17,33 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 - **No account required**: a self-issued, device-bound identity is created automatically. Give your device a name and start writing.
 - **Screenplay-native editing**: scene headings, action, dialogue, and the rest of standard screenplay format, with Final Draft (FDX) import and export (see [Importing and exporting](#importing-and-exporting) for what carries over).
 
+## Writing
+
+In **Write** mode, each paragraph on the page is one screenplay element: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, or General. You write a script with the keyboard alone:
+
+| Key | What it does |
+| --- | --- |
+| **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, and General by Action. |
+| **Enter** in the middle of a paragraph, or **Shift+Enter** anywhere | Inserts a line break inside the same element. |
+| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. |
+| **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
+| **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
+| **Delete** at the end of a paragraph | Joins the next paragraph onto the end of this one. |
+| **Cmd/Ctrl+Z** | Undo. |
+| **Cmd/Ctrl+Shift+Z** or **Cmd/Ctrl+Y** | Redo. |
+| **Cmd/Ctrl+S** | Saves a signed version, labelled "Saved with keyboard shortcut" (see [Saving a version](#saving-a-version)). This also works in Annotate mode. |
+
+For example, to write a short exchange: type a scene heading and press Enter (Action), type the action and press Enter, press Tab to turn the new Action into a Character, type the name and press Enter (Dialogue), type the line, and press Enter for the next Action.
+
+**＋ Add screenplay element**, below the last paragraph on the last page, adds an Action paragraph at the end of the script.
+
+**Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
+
+Current limits:
+
+- Typing, cutting, or pressing Enter over a selection that spans several paragraphs can leave the deleted paragraphs in the saved script ([#77](https://github.com/sssubscript/write/issues/77)).
+- Pasting rich text, including text copied from Write itself, shows on the page but is not saved ([#78](https://github.com/sssubscript/write/issues/78)). Plain-text pastes are saved, so paste as plain text (Cmd/Ctrl+Shift+V in most browsers) until this is fixed.
+
 ## Notes and annotations
 
 Use **Annotate** mode to mark up a script without changing its text. Every note is signed with your device key, so collaborators can see who left it.
