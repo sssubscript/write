@@ -36,6 +36,53 @@ Notes stay attached to their text as the script is edited: they move when text i
 
 In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
 
+## Versions and history
+
+Write keeps a signed history of saved versions for each script. Open the **History** tab in the side panel to see them, newest first, with the version you're working from at the top.
+
+### Saving a version
+
+A version holds the script text and its notes at the moment it was saved. Versions are saved in three ways:
+
+- **Automatically**, 10 seconds after you stop editing. An automatic save is skipped when nothing has changed since the current version.
+- With **Save signed version** at the bottom of the side panel, or **Save version** in the **•••** menu. Both open a dialog where you can type an optional "What changed?" message. A manual save always creates a version, even when nothing has changed.
+- With **Ctrl+S** (**Cmd+S** on macOS), which saves a version right away without the dialog.
+
+While you're previewing an older version, Ctrl/Cmd+S does nothing, and the save buttons save your current text, not the version on screen.
+
+### The working card
+
+When you have edits that aren't in a saved version yet, a **Current Working Version** card sits at the top of the History list. It shows the number the next version will get, "Unsaved Changes · Saves Automatically After You Pause", and the version your edits are based on. The card goes away once those edits are saved. The saved version you're working from is labelled **Current Saved Version**.
+
+### Version numbers
+
+Versions on the main line are numbered `v0`, `v1`, `v2`, and so on.
+
+If you go back to an older version and edit from it, the new versions start a branch numbered `vN.M` after the version you started from. For example, editing from `v0` while `v1` exists saves `v0.0`, then `v0.1`, and so on. Editing from a branch version, such as `v0.0`, adds another `v0.M` version to the same branch (`v0.2` here) rather than a deeper level.
+
+Each card says where the version came from: **Initial Version**, **After vN** for the next version on the same line, or **Branched from vN** for a branch version. Branch versions are indented in the list.
+
+### Previewing and restoring a version
+
+Click a version's card to preview it. If you have unsaved edits, they are saved as a version first, so nothing is lost. The script then shows that version read-only, with each paragraph's differences from the current text highlighted.
+
+While previewing, the toolbar shows which version you're viewing and two buttons:
+
+- **Return to current version** closes the preview and takes you back to your current text, unchanged.
+- **Edit from here** replaces the script and its notes with that version's text and notes, and makes it the version you're working from. Undo history is cleared, so you can't undo back to the text you had before. That text is still in History, because it was saved as a version when you started the preview. Your next save starts a branch, as described in [Version numbers](#version-numbers).
+
+### Signatures
+
+Every version is signed with your device key, like every edit and note. The audit stamp above the Notes and History lists, "N/N signatures verified", checks the signatures on all of the script's edits, notes, and versions together. Its check mark turns red when any signature fails to verify.
+
+Cards marked **Legacy Version · Not Previewable** are versions saved by an older release of Write without their content. They stay in the signed history, but you can't preview or restore them.
+
+### Scripts
+
+The **Scripts** tab in the left panel lists every script stored on this device. The open script shows its working version number, and other scripts show **DRAFT**. Click a script to switch to it.
+
+**New script**, in the Scripts tab or the toolbar, asks for a title and opens a blank script. Each script keeps its own notes and its own versions, so starting or importing a new script never changes the history of another.
+
 ## Importing and exporting
 
 Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
