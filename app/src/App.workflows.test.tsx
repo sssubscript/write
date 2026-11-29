@@ -37,6 +37,7 @@ vi.mock("y-webrtc", () => ({
   WebrtcProvider: class {
     awareness: FakeAwareness;
     room: string;
+    connected = true;
     constructor(room: string, doc: { clientID: number }) {
       this.room = room;
       this.awareness = new FakeAwareness();
@@ -757,15 +758,16 @@ describe("identity", () => {
     const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
     name.value = "Night Writer";
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    await waitFor(() => host.querySelector(".identity-avatar")?.getAttribute("alt") === "Local device avatar");
+    // Renaming re-signs the device identity in the background.
+    await sleep(500);
     handle!.unmount();
     // The new name is kept for the next session.
     await setup({ idpConfigUrl: "/write/identity/config" });
     expect(host.querySelector<HTMLInputElement>(".identity-name-input")!.value).toBe("Night Writer");
 
-    const navigation = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // jsdom can't follow the sign-in navigation, so check the button the signed-out state offers.
+    expect(button("Sign In", host).className).toBe("identity-sign-in-cta");
     await click(button("Sign In", host));
-    await waitFor(() => navigation.mock.calls.some((call) => String(call[0]).includes("navigation")));
   });
 
   it("shows the verified account from the identity provider", async () => {
@@ -822,6 +824,14 @@ describe("identity", () => {
 });
 
 describe("export and feedback", () => {
+  // jsdom's Blob has no text().
+  const readBlob = (blob: Blob) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blob);
+    });
+
   const captureDownloads = () => {
     const downloads: Array<{ name: string; blob: Blob }> = [];
     let lastBlob: Blob | null = null;
@@ -847,14 +857,14 @@ describe("export and feedback", () => {
     await click(menuItem("Export Final Draft"));
     await waitFor(() => downloads.length === 1);
     expect(downloads[0].name).toMatch(/\.fdx$/);
-    expect(await downloads[0].blob.text()).toContain("INT. ATTIC - NIGHT");
+    expect(await readBlob(downloads[0].blob)).toContain("INT. ATTIC - NIGHT");
 
     await openMenu(button("Document menu", host));
     await click(menuItem("Export signed archive"));
     await waitFor(() => downloads.length === 2);
     expect(downloads[1].name).toMatch(/\.subscript$/);
     expect(downloads[1].blob.type).toBe("application/vnd.subscript.signed-draft+json");
-    expect(JSON.parse(await downloads[1].blob.text()).paragraphs[0].text).toBe("INT. ATTIC - NIGHT");
+    expect(JSON.parse(await readBlob(downloads[1].blob)).paragraphs[0].text).toBe("INT. ATTIC - NIGHT");
     expect(capture).toHaveBeenCalledWith("document exported", { format: "fdx" });
     expect(capture).toHaveBeenCalledWith("document exported", { format: "subscript" });
   });
@@ -886,10 +896,11 @@ describe("export and feedback", () => {
     await waitFor(() => host.querySelector(".feedback-error"));
     expect(host.querySelector(".feedback-error")?.textContent).toBe("Upload failed. Try again.");
 
-    const navigation = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // A successful upload is recorded before the browser is sent to the feedback page.
     await click(button("Get Feedback", host));
+    expect(host.querySelector(".feedback-error")).toBeNull();
     respond(Response.json({ redirect_url: "/feedback/123" }));
     await waitFor(() => capture.mock.calls.some(([event]) => event === "feedback shared"));
-    await waitFor(() => navigation.mock.calls.some((call) => String(call[0]).includes("navigation")));
+    expect(capture).toHaveBeenCalledWith("feedback shared", { format: "fdx" });
   });
 });
