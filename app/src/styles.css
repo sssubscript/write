@@ -189,11 +189,13 @@
 .tool-replace { border-color: #da897d; transform: rotate(-12deg); }
 .tool-comment { border-radius: 5px 5px 5px 1px; background: #7fcfbe; border-color: #7fcfbe; }
 .page-wrap { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 42px; width: 816px; min-height: 1056px; margin: 72px auto 100px; }
-.screenplay-page { position: relative; flex: 0 0 1056px; height: 1056px; overflow: hidden; padding: 92px 96px 104px 144px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 60px #07101a66, 0 0 0 1px #ffffff0a; }
+.screenplay-page { position: relative; flex: 0 0 auto; min-height: 1056px; overflow: hidden; padding: 92px 96px 104px 144px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 60px #07101a66, 0 0 0 1px #ffffff0a; }
 .page-wrap--single { gap: 0; }
 .page-wrap--single .screenplay-page { flex-basis: auto; height: auto; min-height: 1056px; overflow: visible; }
 .screenplay-page::after { content: "SIGNED LOCAL WORKING COPY"; position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); color: #a8a8a4; font: 8px ui-monospace, monospace; letter-spacing: .18em; }
 .page-number { position: absolute; top: 63px; right: 67px; font: 12px "Courier New", monospace; }
+.dialogue-continued, .dialogue-more { width: 260px; margin: 0 0 0 205px; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; text-transform: uppercase; user-select: none; -webkit-user-select: none; }
+.dialogue-continued { margin-top: 25px; }
 .paragraph { position: relative; margin: 0 0 16px; }
 .paragraph textarea { display: block; width: 100%; min-height: 19px; padding: 0; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; field-sizing: content; }
 .paragraph-editor { position: relative; z-index: 1; width: 100%; min-height: 20px; outline: 0; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; white-space: pre-wrap; overflow-wrap: break-word; }
@@ -392,6 +394,7 @@
   }
   .page-number { top: 34px; right: 24px; }
   .paragraph-character { --element-gutter-offset: 44.117647%; width: 68%; margin-left: 30%; }
+  .dialogue-continued, .dialogue-more { width: 68%; margin-left: 30%; }
   .paragraph-parenthetical { --element-gutter-offset: 26.388889%; width: 72%; margin-left: 19%; }
   .paragraph-dialogue { --element-gutter-offset: 10.97561%; width: 82%; margin-left: 9%; }
   .element-type-placeholder { display: none; }
