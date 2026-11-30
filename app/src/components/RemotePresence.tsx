@@ -37,6 +37,7 @@ export function RemoteCaret({ presence, text }: { presence: CollaboratorPresence
   return (
     <span
       className="remote-caret"
+      contentEditable={false}
       style={{ left: position.left, top: position.top, background: presence.author.color }}
       aria-label={`${presence.author.name}'s cursor`}
     >

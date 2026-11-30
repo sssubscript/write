@@ -1,10 +1,27 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { dialogueContinuations } from "../lib/pagination";
 import type { LocalProject } from "../lib/project";
 import { ParagraphView, type ParagraphViewContext } from "./ParagraphView";
 import { RemotePointers } from "./RemotePresence";
+
+// React's onBeforeInput is a keypress-based polyfill without `inputType` or target ranges, and
+// misses deletions, so native edits are guarded with a DOM listener.
+function useNativeEditGuard(
+  host: RefObject<HTMLDivElement | null>,
+  guard: (event: InputEvent) => void,
+) {
+  const latestGuard = useRef(guard);
+  latestGuard.current = guard;
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const listener = (event: InputEvent) => latestGuard.current(event);
+    element.addEventListener("beforeinput", listener);
+    return () => element.removeEventListener("beforeinput", listener);
+  }, [host]);
+}
 
 const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -35,6 +52,7 @@ const pageClassName = (mode: EditorMode, isHistoryPreview: boolean) =>
 type EditingHandlers = {
   handleScreenplayKey: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   handleScreenplayInput: (event: React.FormEvent<HTMLDivElement>) => void;
+  guardNativeEdit: (event: InputEvent) => void;
   copyFormattedSelection: (event: React.ClipboardEvent<HTMLDivElement>) => void;
   pastePlainOrScreenplayText: (event: React.ClipboardEvent<HTMLDivElement>) => void;
   cutFormattedSelection: (event: React.ClipboardEvent<HTMLDivElement>) => void;
@@ -58,6 +76,7 @@ export function ScreenplayPages({
 }) {
   const [hoveredParagraphId, setHoveredParagraphId] = useState<string | null>(null);
   const publishPointer = usePointerPublisher(context.project);
+  useNativeEditGuard(pageWrap, editing.guardNativeEdit);
   const { mode, isHistoryPreview, project } = context;
   const editable = mode === "write" && !isHistoryPreview;
   const lastParagraph = context.liveParagraphs.at(-1);

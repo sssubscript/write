@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { EditorMode } from "../lib/editor_mode";
 import type { ParagraphType, ScreenplayParagraph } from "../lib/fdx";
+import { guardNativeEdit } from "../lib/native_edits";
 import type { LocalProject } from "../lib/project";
 import {
   copyScreenplaySelection,
@@ -36,6 +37,9 @@ export function useScreenplayEditing(options: {
     },
     handleScreenplayKey: (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (writing) handleScreenplayKey(writing, event);
+    },
+    guardNativeEdit: (event: InputEvent) => {
+      if (writing) guardNativeEdit(event, writing);
     },
     handleScreenplayInput: (event: React.FormEvent<HTMLDivElement>) => {
       if (writing) syncEditedParagraph(event, writing);
