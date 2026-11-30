@@ -27,6 +27,7 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
     if (event.key === "Enter") event.currentTarget.blur();
     if (event.key === "Escape") {
       cancelEdit.current = true;
+      setTitleDraft(title);
       event.currentTarget.blur();
     }
   };
@@ -44,7 +45,10 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
       aria-label="Screenplay title"
       value={titleDraft}
       placeholder="Untitled screenplay"
-      onChange={(event) => setTitleDraft(event.currentTarget.value)}
+      onChange={(event) => {
+        cancelEdit.current = false;
+        setTitleDraft(event.currentTarget.value);
+      }}
       onBlur={handleBlur}
       onKeyDown={handleKey}
     />
