@@ -1,6 +1,6 @@
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { subscriptMark, subscriptWordmark } from "../assets/subscript-logo";
 import type { LocalProject, ProjectSnapshot } from "../lib/project";
 
@@ -16,6 +16,8 @@ export function Wordmark({ homepage }: { homepage: string }) {
 
 function TitleInput({ project, title }: { project: LocalProject | null; title: string }) {
   const [titleDraft, setTitleDraft] = useState("");
+  // Set by Escape so the blur it triggers discards the draft instead of saving it.
+  const cancelEdit = useRef(false);
 
   useEffect(() => {
     setTitleDraft(title);
@@ -24,9 +26,17 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
   const handleKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") event.currentTarget.blur();
     if (event.key === "Escape") {
+      cancelEdit.current = true;
       setTitleDraft(title);
       event.currentTarget.blur();
     }
+  };
+
+  const handleBlur = () => {
+    const cancelled = cancelEdit.current;
+    cancelEdit.current = false;
+    // Show the saved title even when normalising leaves it unchanged, so the effect never reruns.
+    setTitleDraft(cancelled || !project ? title : project.updateTitle(titleDraft));
   };
 
   return (
@@ -35,8 +45,11 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
       aria-label="Screenplay title"
       value={titleDraft}
       placeholder="Untitled screenplay"
-      onChange={(event) => setTitleDraft(event.currentTarget.value)}
-      onBlur={() => project?.updateTitle(titleDraft)}
+      onChange={(event) => {
+        cancelEdit.current = false;
+        setTitleDraft(event.currentTarget.value);
+      }}
+      onBlur={handleBlur}
       onKeyDown={handleKey}
     />
   );

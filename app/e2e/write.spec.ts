@@ -107,6 +107,32 @@ test("a reload reopens the last-open script, not the original draft (#69)", asyn
   await expect(title).toHaveValue("Beta");
 });
 
+test("Escape in the title field discards the typed title across a reload (#106)", async ({
+  page,
+}) => {
+  const title = page.getByLabel("Screenplay title");
+  await expect(title).toHaveValue("Untitled screenplay");
+  await title.fill("Typed then escaped");
+  await title.press("Escape");
+  await expect(title).toHaveValue("Untitled screenplay");
+
+  await page.reload();
+  await expect(title).toHaveValue("Untitled screenplay");
+});
+
+test("the title field shows the normalised title after Enter (#106)", async ({ page }) => {
+  const title = page.getByLabel("Screenplay title");
+  await title.fill("   ");
+  await title.press("Enter");
+  await expect(title).toHaveValue("Untitled screenplay");
+
+  await title.fill("Padded");
+  await title.press("Enter");
+  await title.fill("Padded   ");
+  await title.press("Enter");
+  await expect(title).toHaveValue("Padded");
+});
+
 test("Shift+Tab cycles the element type backward", async ({ page }) => {
   await editors(page).first().click();
   await page.keyboard.type("INT. ROOM - DAY");
