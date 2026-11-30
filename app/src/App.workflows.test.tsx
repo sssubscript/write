@@ -381,6 +381,51 @@ describe("writing with the keyboard", () => {
     await waitFor(() => texts()[0] === "INT. GARDEN - DAY");
   });
 
+  // Select All starts the range on the first paragraph's wrapper rather than in its text.
+  const selectAll = () => {
+    const all = paragraphs();
+    const first = all[0];
+    const last = all[all.length - 1];
+    const wrapper = first.parentElement!;
+    const range = document.createRange();
+    range.setStart(wrapper, [...wrapper.childNodes].indexOf(first));
+    range.setEnd(last.firstChild!, last.textContent!.length);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  };
+
+  it("replaces the whole page with a typed character after Select All", async () => {
+    await setup();
+    await writeTwoScenes();
+    selectAll();
+    const event = new KeyboardEvent("keydown", { key: "N", bubbles: true, cancelable: true });
+    paragraphs()[0].dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => paragraphs().length === 1);
+    await waitFor(() => texts()[0] === "N");
+    // The caret stays in the remaining paragraph so the next keys keep typing.
+    await waitFor(() => document.activeElement === editable());
+    expect(window.getSelection()!.anchorNode?.parentElement).toBe(paragraphs()[0]);
+    expect(window.getSelection()!.anchorOffset).toBe(1);
+  });
+
+  it("cuts the whole page out of the document after Select All", async () => {
+    await setup();
+    await writeTwoScenes();
+    selectAll();
+    const data: Record<string, string> = {};
+    const event = new Event("cut", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { setData: (format: string, value: string) => (data[format] = value) },
+    });
+    paragraphs()[0].dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(data["text/plain"]).toContain("Ann cooks.");
+    expect(data["text/plain"]).toContain("EXT. GARDEN - DAY");
+    await waitFor(() => paragraphs().length === 1);
+    await waitFor(() => texts()[0] === "");
+  });
+
   it("leaves a cut within one element to the browser", async () => {
     await setup();
     await writeTwoScenes();
