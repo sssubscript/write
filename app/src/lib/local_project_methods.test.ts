@@ -189,6 +189,16 @@ describe("LocalProject text edits and history", () => {
     expect(project.snapshot().operations.map(({ payload }) => payload.kind)).toEqual(["import"]);
   });
 
+  it("signs an edit once when it is committed again while the first commit is in flight", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-2", "Crows.");
+    await Promise.all([project.commitParagraph("action-2"), project.commitParagraph("action-2")]);
+    expect(project.snapshot().operations.map(({ payload }) => payload.kind)).toEqual([
+      "import",
+      "edit",
+    ]);
+  });
+
   it("commits automatically after the edit debounce", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const project = await openProject();
