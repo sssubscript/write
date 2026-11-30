@@ -96,7 +96,15 @@ test.describe("Screenplay details dialog", () => {
     await expect(detailsDialog(page)).toContainText("2/2 selected");
     await expect(genreButton(page, "Comedy")).toHaveAttribute("aria-pressed", "true");
     await expect(genreButton(page, "Horror")).toHaveAttribute("aria-pressed", "true");
-    for (const genre of ["Drama", "Sci-Fi", "Action", "Adventure", "Thriller", "Fantasy", "Western"])
+    for (const genre of [
+      "Drama",
+      "Sci-Fi",
+      "Action",
+      "Adventure",
+      "Thriller",
+      "Fantasy",
+      "Western",
+    ])
       await expect(genreButton(page, genre)).toBeDisabled();
 
     await genreButton(page, "Comedy").click();
@@ -313,17 +321,19 @@ test.describe("Scenes panel reordering", () => {
       /INT\. KITCHEN - DAY/,
       /EXT\. GARDEN - DUSK/,
     ]);
-    await expect.poll(() => renderedParagraphs(page)).toEqual(
-      rendered([
-        ["action", "Cold open."],
-        ["scene-heading", "INT. ATTIC - NIGHT"],
-        ["action", "Attic body."],
-        ["scene-heading", "INT. KITCHEN - DAY"],
-        ["action", "Kitchen body."],
-        ["scene-heading", "EXT. GARDEN - DUSK"],
-        ["action", "Garden body."],
-      ]),
-    );
+    await expect
+      .poll(() => renderedParagraphs(page))
+      .toEqual(
+        rendered([
+          ["action", "Cold open."],
+          ["scene-heading", "INT. ATTIC - NIGHT"],
+          ["action", "Attic body."],
+          ["scene-heading", "INT. KITCHEN - DAY"],
+          ["action", "Kitchen body."],
+          ["scene-heading", "EXT. GARDEN - DUSK"],
+          ["action", "Garden body."],
+        ]),
+      );
   });
 
   test("undo and redo the move, which persists and adds one verified move signature", async ({
@@ -375,14 +385,21 @@ test.describe("Scenes panel reordering", () => {
 
   test("scenes are not draggable while previewing a History version", async ({ page }) => {
     await expect(sceneButton(page, "INT. KITCHEN - DAY")).toHaveAttribute("draggable", "true");
-    await page.locator(".paragraph-editor").first().focus();
-    await page.keyboard.press("ControlOrMeta+s");
+    const savedCard = (version: string) =>
+      page
+        .locator(".provenance-feed .history-card:not(.history-card--working)")
+        .filter({ has: page.locator("strong").getByText(version, { exact: true }) });
     await page.getByRole("tab", { name: /History/ }).click();
-    const saved = page
-      .locator(".provenance-feed .history-card:not(.history-card--working)")
-      .first();
-    await expect(saved).toBeVisible();
-    await saved.click();
+    const editor = page.locator(".paragraph-editor").first();
+    await editor.focus();
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(savedCard("v0")).toBeVisible();
+    await editor.click();
+    await page.keyboard.type(" Later.");
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(savedCard("v1")).toBeVisible();
+
+    await savedCard("v0").click();
     await expect(page.locator(".history-preview-bar")).toBeVisible();
 
     for (const heading of ["INT. KITCHEN - DAY", "EXT. GARDEN - DUSK", "INT. ATTIC - NIGHT"])
