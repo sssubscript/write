@@ -1,4 +1,4 @@
-import { stepAcrossParagraphEdge } from "./caret";
+import { selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
 import { editedParagraphElement, selectionOffsetsWithin } from "./dom_selection";
 import type { ParagraphType, ScreenplayParagraph } from "./fdx";
 import type { ScreenplayEditing } from "./screenplay_editing";
@@ -104,14 +104,33 @@ const stepAcrossParagraphs = (event: React.KeyboardEvent<HTMLDivElement>) => {
   return true;
 };
 
+const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+// Cmd+A on macOS, Ctrl+A elsewhere. Ctrl+A on macOS keeps its usual "start of line" meaning.
+const isSelectAll = (event: React.KeyboardEvent<HTMLDivElement>) =>
+  event.key.toLowerCase() === "a" &&
+  !event.shiftKey &&
+  !event.altKey &&
+  (isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+
+// Select All selects every paragraph on every page, so the cross-paragraph edits that follow
+// reach the document.
+const selectAllAcrossPages = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  if (!isSelectAll(event) || event.nativeEvent.isComposing) return false;
+  if (!selectAllParagraphs(event.currentTarget)) return false;
+  event.preventDefault();
+  return true;
+};
+
 /**
- * Handles a key press in the screenplay: stepping the caret between paragraphs, a
+ * Handles a key press in the screenplay: Select All, stepping the caret between paragraphs, a
  * cross-paragraph replacement, or a writing key.
  */
 export const handleScreenplayKey = (
   editing: ScreenplayEditing,
   event: React.KeyboardEvent<HTMLDivElement>,
 ) => {
+  if (selectAllAcrossPages(event)) return;
   if (stepAcrossParagraphs(event)) return;
   if (replaceSelectionAcrossElements(editing, event)) return;
   const paragraphElement = editedParagraphElement(event.target);
