@@ -9,6 +9,7 @@ import {
   type ScreenplayEditing,
   syncEditedParagraph,
 } from "../lib/screenplay_editing";
+import { guardNativeEdit } from "../lib/native_edits";
 import { handleScreenplayKey, insertElement } from "../lib/screenplay_keys";
 import type { FocusParagraph, PendingCaret } from "./useEditorCaret";
 
@@ -36,6 +37,9 @@ export function useScreenplayEditing(options: {
     },
     handleScreenplayKey: (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (writing) handleScreenplayKey(writing, event);
+    },
+    guardNativeEdit: (event: InputEvent) => {
+      if (writing) guardNativeEdit(event, writing);
     },
     handleScreenplayInput: (event: React.FormEvent<HTMLDivElement>) => {
       if (writing) syncEditedParagraph(event, writing);

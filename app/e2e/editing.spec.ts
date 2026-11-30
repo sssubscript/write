@@ -95,3 +95,23 @@ test("Enter over a selection across paragraphs deletes it before breaking", asyn
     .toEqual(["INT.\n walks in.", "Rain falls."]);
   expect(await textsAfterReload(page)).toEqual(["INT.\n walks in.", "Rain falls."]);
 });
+
+// IME and on-screen keyboards insert text without a keydown the key handlers can act on.
+test("text input without a key press over a selection across paragraphs replaces it in the saved script", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await selectAcrossParagraphs(page, [0, 4], [1, 4]);
+  await page.keyboard.insertText("X");
+  await expect
+    .poll(async () => (await renderedParagraphs(page)).map((paragraph) => paragraph.text))
+    .toEqual(["INT.X walks in.", "Rain falls."]);
+  // React re-renders every paragraph when the mode changes, so a paragraph element the browser
+  // removed on its own would make it throw from removeChild.
+  await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Annotate" }).click();
+  await expect(page.locator("textarea[data-paragraph-id]")).toHaveCount(2);
+  expect(await textsAfterReload(page)).toEqual(["INT.X walks in.", "Rain falls."]);
+  expect(errors).toEqual([]);
+});
+

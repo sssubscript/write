@@ -155,7 +155,7 @@ const paragraphClassName = (paragraph: ScreenplayParagraph, context: ParagraphVi
 
 function SignedMark({ count }: { count: number }) {
   return (
-    <span className="signed-mark" title={`${count} signed annotation${count === 1 ? "" : "s"}`}>
+    <span className="signed-mark" contentEditable={false} title={`${count} signed annotation${count === 1 ? "" : "s"}`}>
       ✦
     </span>
   );
