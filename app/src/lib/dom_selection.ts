@@ -82,6 +82,28 @@ const selectedRoots = (range: Range, selector: string) => {
   return { ...edges, roots: roots.slice(startIndex, endIndex + 1) };
 };
 
+/**
+ * The non-empty parts of each paragraph the current selection covers, where paragraphs are
+ * rendered as elements matching `selector` with a `data-paragraph-id`.
+ */
+export const selectedParagraphRanges = (
+  selector: string,
+  paragraphs: ScreenplayParagraph[],
+): ParagraphRange[] => {
+  const range = expandedSelectionRange();
+  if (!range) return [];
+  const selected = selectedRoots(range, selector);
+  if (!selected) return [];
+  const lastIndex = selected.roots.length - 1;
+  return selected.roots.flatMap((root, index) => {
+    const paragraph = paragraphs.find((item) => item.id === root.dataset.paragraphId);
+    if (!paragraph) return [];
+    const start = index === 0 ? selected.start.offset : 0;
+    const end = index === lastIndex ? selected.end.offset : paragraph.text.length;
+    return start === end ? [] : [{ paragraph, start, end }];
+  });
+};
+
 const paragraphIndexOf = (paragraphs: ScreenplayParagraph[], element: HTMLElement) =>
   paragraphs.findIndex((item) => item.id === element.dataset.paragraphId);
 
