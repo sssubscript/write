@@ -20,6 +20,7 @@ import {
   reorderSceneParagraphs,
   updateYText,
 } from "./project_document";
+import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import { PendingEdits } from "./project_pending_edits";
 import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
 import type {
@@ -61,6 +62,7 @@ export {
 } from "./project_versions";
 
 const localOrigin = Symbol("signed-local-edit");
+const repairOrigin = Symbol("duplicate-paragraph-repair");
 
 const openingProjects = new Map<string, Promise<LocalProject>>();
 
@@ -94,6 +96,7 @@ export class LocalProject {
   ) {
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
     this.doc.on("update", this.emit);
+    this.paragraphStore.observe(this.repairRemoteDuplicates);
     this.undoManager.on("stack-item-added", this.emit);
     this.undoManager.on("stack-item-popped", this.emit);
     this.undoManager.on("stack-cleared", this.emit);
@@ -127,6 +130,12 @@ export class LocalProject {
       if (openingProjects.get(projectId) === opening) openingProjects.delete(projectId);
     }
   }
+
+  // Two peers moving the same scene concurrently each re-insert a copy of it; keep one copy.
+  private repairRemoteDuplicates = (_event: unknown, transaction: Y.Transaction) => {
+    if (transaction.local) return;
+    this.doc.transact(() => removeDuplicateParagraphs(this.paragraphStore), repairOrigin);
+  };
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -388,9 +397,8 @@ export class LocalProject {
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.paragraphStore.push(reordered.map(mapParagraph));
-      this.operationStore.push([operation]);
+      if (moveSceneInStore(this.paragraphStore, sceneId, beforeSceneId))
+        this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
     this.markActivity();
