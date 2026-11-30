@@ -35,60 +35,71 @@ export const textOffsetIn = (root: Node, node: Node, offset: number) => {
   return before.toString().length;
 };
 
-const selectedRoots = (range: Range, selector: string) => {
-  const startRoot = closestFromNode(range.startContainer, selector);
-  const endRoot = closestFromNode(range.endContainer, selector);
-  if (!startRoot || !endRoot) return [];
-  const roots = [...document.querySelectorAll<HTMLElement>(selector)];
-  const startIndex = roots.indexOf(startRoot);
-  const endIndex = roots.indexOf(endRoot);
-  if (startIndex < 0 || endIndex < startIndex) return [];
-  return roots.slice(startIndex, endIndex + 1);
+type SelectionEdge = {
+  /** The paragraph element the edge falls in, or the first or last one the range covers. */
+  root: HTMLElement;
+  /** The edge's text offset within `root`. */
+  offset: number;
+  /** Whether the edge itself lies inside `root`, rather than on a wrapper around it. */
+  inside: boolean;
 };
 
-/**
- * The non-empty parts of each paragraph the current selection covers, where paragraphs are
- * rendered as elements matching `selector` with a `data-paragraph-id`.
- */
-export const selectedParagraphRanges = (
+const textLengthOf = (root: HTMLElement) => textOffsetIn(root, root, root.childNodes.length);
+
+// Where one edge of `range` falls among the paragraphs matching `selector`. Select All leaves
+// an edge on a paragraph's wrapper or the editable root rather than in its text, so such an
+// edge resolves to the first (start) or last (end) paragraph the range covers.
+const selectionEdge = (
+  range: Range,
   selector: string,
-  paragraphs: ScreenplayParagraph[],
-): ParagraphRange[] => {
-  const range = expandedSelectionRange();
-  if (!range) return [];
-  const roots = selectedRoots(range, selector);
-  const lastIndex = roots.length - 1;
-  return roots.flatMap((root, index) => {
-    const paragraph = paragraphs.find((item) => item.id === root.dataset.paragraphId);
-    if (!paragraph) return [];
-    const start = index === 0 ? textOffsetIn(root, range.startContainer, range.startOffset) : 0;
-    const end =
-      index === lastIndex
-        ? textOffsetIn(root, range.endContainer, range.endOffset)
-        : paragraph.text.length;
-    return start === end ? [] : [{ paragraph, start, end }];
-  });
+  edge: "start" | "end",
+): SelectionEdge | null => {
+  const container = edge === "start" ? range.startContainer : range.endContainer;
+  const offset = edge === "start" ? range.startOffset : range.endOffset;
+  const inside = closestFromNode(container, selector);
+  if (inside) return { root: inside, offset: textOffsetIn(inside, container, offset), inside: true };
+  const covered = [...document.querySelectorAll<HTMLElement>(selector)].filter((root) =>
+    range.intersectsNode(root),
+  );
+  const root = edge === "start" ? covered[0] : covered.at(-1);
+  if (!root) return null;
+  return { root, offset: edge === "start" ? 0 : textLengthOf(root), inside: false };
+};
+
+const selectionEdges = (range: Range, selector: string) => {
+  const start = selectionEdge(range, selector, "start");
+  const end = selectionEdge(range, selector, "end");
+  return start && end ? { start, end } : null;
+};
+
+const selectedRoots = (range: Range, selector: string) => {
+  const edges = selectionEdges(range, selector);
+  if (!edges) return null;
+  const roots = [...document.querySelectorAll<HTMLElement>(selector)];
+  const startIndex = roots.indexOf(edges.start.root);
+  const endIndex = roots.indexOf(edges.end.root);
+  if (startIndex < 0 || endIndex < startIndex) return null;
+  return { ...edges, roots: roots.slice(startIndex, endIndex + 1) };
 };
 
 const paragraphIndexOf = (paragraphs: ScreenplayParagraph[], element: HTMLElement) =>
   paragraphs.findIndex((item) => item.id === element.dataset.paragraphId);
 
-/** A selection that starts in one paragraph editor and ends in a later one. */
+/**
+ * A selection the browser cannot edit on its own: one that starts in one paragraph editor and
+ * ends in a later one, or that has an edge outside any paragraph editor, as after Select All.
+ */
 export const crossParagraphSelection = (paragraphs: ScreenplayParagraph[]) => {
   const range = expandedSelectionRange();
   if (!range) return null;
-  const startEditor = closestFromNode(range.startContainer, paragraphEditorSelector);
-  const endEditor = closestFromNode(range.endContainer, paragraphEditorSelector);
-  if (!startEditor || !endEditor || startEditor === endEditor) return null;
-  const startIndex = paragraphIndexOf(paragraphs, startEditor);
-  const endIndex = paragraphIndexOf(paragraphs, endEditor);
-  if (startIndex < 0 || endIndex <= startIndex) return null;
-  return {
-    startIndex,
-    endIndex,
-    startOffset: textOffsetIn(startEditor, range.startContainer, range.startOffset),
-    endOffset: textOffsetIn(endEditor, range.endContainer, range.endOffset),
-  };
+  const edges = selectionEdges(range, paragraphEditorSelector);
+  if (!edges) return null;
+  const { start, end } = edges;
+  if (start.inside && end.inside && start.root === end.root) return null;
+  const startIndex = paragraphIndexOf(paragraphs, start.root);
+  const endIndex = paragraphIndexOf(paragraphs, end.root);
+  if (startIndex < 0 || endIndex < startIndex) return null;
+  return { startIndex, endIndex, startOffset: start.offset, endOffset: end.offset };
 };
 
 /** The selection's start and end offsets inside `target`, or 0/0 when it lies elsewhere. */
