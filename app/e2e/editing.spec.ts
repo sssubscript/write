@@ -114,4 +114,3 @@ test("text input without a key press over a selection across paragraphs replaces
   expect(await textsAfterReload(page)).toEqual(["INT.X walks in.", "Rain falls."]);
   expect(errors).toEqual([]);
 });
-

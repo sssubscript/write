@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { EditorMode } from "../lib/editor_mode";
 import type { ParagraphType, ScreenplayParagraph } from "../lib/fdx";
+import { guardNativeEdit } from "../lib/native_edits";
 import type { LocalProject } from "../lib/project";
 import {
   copyScreenplaySelection,
@@ -9,7 +10,6 @@ import {
   type ScreenplayEditing,
   syncEditedParagraph,
 } from "../lib/screenplay_editing";
-import { guardNativeEdit } from "../lib/native_edits";
 import { handleScreenplayKey, insertElement } from "../lib/screenplay_keys";
 import type { FocusParagraph, PendingCaret } from "./useEditorCaret";
 

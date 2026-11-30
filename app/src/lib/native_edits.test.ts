@@ -79,9 +79,7 @@ describe("editsBeyondOneParagraph", () => {
   it("flags an edit that spans paragraphs or lies outside every paragraph", () => {
     const [heading, action] = renderParagraphs();
     expect(editsBeyondOneParagraph([rangeOver([heading, 4], [action, 4])])).toBe(true);
-    expect(editsBeyondOneParagraph([rangeOver([document.body, 0], [document.body, 1])])).toBe(
-      true,
-    );
+    expect(editsBeyondOneParagraph([rangeOver([document.body, 0], [document.body, 1])])).toBe(true);
   });
 });
 
