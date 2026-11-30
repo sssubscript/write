@@ -221,11 +221,14 @@ export class LocalProject {
     return paragraph.id;
   }
 
+  /** Saves the trimmed title, or the default for a blank one, and returns what was saved. */
   updateTitle(title: string) {
+    const saved = title.trim() || "Untitled screenplay";
     this.doc.transact(() => {
-      this.meta.set("title", title.trim() || "Untitled screenplay");
+      this.meta.set("title", saved);
     }, localOrigin);
     this.markActivity({ contentChanged: false });
+    return saved;
   }
 
   updateDetails(logline: string, genres: string[]) {

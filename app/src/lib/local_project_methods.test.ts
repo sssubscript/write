@@ -120,12 +120,12 @@ describe("LocalProject metadata", () => {
     const listener = vi.fn();
     project.subscribe(listener);
 
-    project.updateTitle("  The Long Night  ");
+    expect(project.updateTitle("  The Long Night  ")).toBe("The Long Night");
     expect(project.snapshot().title).toBe("The Long Night");
     expect(project.snapshot().hasUnsavedChanges).toBe(true);
     expect(listener).toHaveBeenCalled();
 
-    project.updateTitle("   ");
+    expect(project.updateTitle("   ")).toBe("Untitled screenplay");
     expect(project.snapshot().title).toBe("Untitled screenplay");
   });
 

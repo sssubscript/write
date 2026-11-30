@@ -1,0 +1,112 @@
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocalProject } from "../lib/project";
+import { DocumentTitle } from "./DocumentTitle";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.innerHTML = "";
+});
+
+// Stands in for LocalProject: saves the normalised title and re-renders with it, like a snapshot update.
+const renderTitle = (initial: string) => {
+  let saved = initial;
+  const updateTitle = vi.fn((title: string) => {
+    saved = title.trim() || "Untitled screenplay";
+    render();
+    return saved;
+  });
+  const project = { updateTitle } as unknown as LocalProject;
+  const render = () =>
+    root.render(
+      <Tooltip.Provider>
+        <DocumentTitle
+          project={project}
+          snapshot={{ title: saved, genres: [], logline: "" }}
+          portalRoot={null}
+          onOpenDetails={() => {}}
+        />
+      </Tooltip.Provider>,
+    );
+  act(render);
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="Screenplay title"]');
+  if (!input) throw new Error("title input not rendered");
+  return { input, updateTitle, saved: () => saved };
+};
+
+const type = (input: HTMLInputElement, value: string) =>
+  act(() => {
+    input.focus();
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setValue?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const press = (input: HTMLInputElement, key: string) =>
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+
+describe("DocumentTitle title input", () => {
+  it("discards the typed title on Escape (#106)", () => {
+    const { input, updateTitle, saved } = renderTitle("Untitled screenplay");
+    type(input, "Typed then escaped");
+    press(input, "Escape");
+
+    expect(updateTitle).not.toHaveBeenCalled();
+    expect(saved()).toBe("Untitled screenplay");
+    expect(input.value).toBe("Untitled screenplay");
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it("saves the typed title on Enter", () => {
+    const { input, updateTitle } = renderTitle("Untitled screenplay");
+    type(input, "Night Shift");
+    press(input, "Enter");
+
+    expect(updateTitle).toHaveBeenCalledWith("Night Shift");
+    expect(input.value).toBe("Night Shift");
+  });
+
+  it("saves on blur after an earlier Escape", () => {
+    const { input, updateTitle } = renderTitle("Draft");
+    type(input, "Dropped");
+    press(input, "Escape");
+    type(input, "Kept");
+    act(() => input.blur());
+
+    expect(updateTitle).toHaveBeenCalledTimes(1);
+    expect(updateTitle).toHaveBeenCalledWith("Kept");
+    expect(input.value).toBe("Kept");
+  });
+
+  it("shows the default title when a blank title normalises to the saved one (#106)", () => {
+    const { input } = renderTitle("Untitled screenplay");
+    type(input, "   ");
+    press(input, "Enter");
+
+    expect(input.value).toBe("Untitled screenplay");
+  });
+
+  it("drops trailing spaces the save trimmed off (#106)", () => {
+    const { input, saved } = renderTitle("Padded");
+    type(input, "Padded   ");
+    act(() => input.blur());
+
+    expect(saved()).toBe("Padded");
+    expect(input.value).toBe("Padded");
+  });
+});
