@@ -63,6 +63,46 @@ Notes stay attached to their text as the script is edited: they move when text i
 
 In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
 
+## Title, details, and scenes
+
+### Title
+
+Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
+
+Renaming is not a signed edit and does not count as an unsaved change, so it doesn't appear in a signed version's history.
+
+### Screenplay details
+
+Open **Screenplay details** with the document icon next to the title, or by clicking a genre chip or the logline in the top bar. In the dialog you can:
+
+- Choose up to **two genres** from Comedy, Drama, Horror, Sci-Fi, Action, Adventure, Thriller, Fantasy, and Western. Once two are selected, the others are disabled until you deselect one.
+- Write a logline of up to **1000 characters**. Leading and trailing spaces are trimmed, and saving a blank logline removes it.
+
+Choose **Save details** to apply your changes. Like the title, details are not signed and don't count as an unsaved change.
+
+The selected genres appear as chips next to the title, followed by the logline. On narrower windows the top bar drops them to make room:
+
+- At window widths of **1400px and below**, the logline is hidden, so on a typical 1280–1366px laptop you only see it in the Details dialog.
+- At phone widths (**760px and below**), the genre chips are hidden as well.
+
+### Scenes
+
+The **Scenes** tab in the left panel lists every scene heading in the script, numbered in order. A scene heading with no text shows as "Untitled scene". Click a scene to scroll to it.
+
+To reorder scenes, **drag a scene** in the list:
+
+- The scene heading moves together with every paragraph after it, up to the next scene heading. Paragraphs before the first scene heading stay where they are.
+- Drop on the top half of a scene to place the dragged scene before it, or on the bottom half to place it after.
+- Press Escape to cancel a drag.
+
+A move is a signed edit, and **Cmd/Ctrl+Z** undoes it. Dragging is disabled while you preview a version from **History**.
+
+Importing an FDX file or starting a new script switches the left panel to the **Scripts** tab (see [Scripts](#scripts)).
+
+Current limits:
+
+- Reordering scenes while collaborating can lose a collaborator's concurrent edits, and two people reordering at the same time can duplicate the script ([#107](https://github.com/sssubscript/write/issues/107)).
+
 ## Versions and history
 
 Write keeps a signed history of saved versions for each script. Open the **History** tab in the side panel to see them, newest first, with the version you're working from at the top.
