@@ -63,9 +63,7 @@ for (const { key, from, edge, to } of [
   });
 }
 
-test("typing after crossing a page break edits the paragraph on the new page", async ({
-  page,
-}) => {
+test("typing after crossing a page break edits the paragraph on the new page", async ({ page }) => {
   await placeCaret(page, pageOneLast, "end");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.type("X");
