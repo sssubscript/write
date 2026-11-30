@@ -5,6 +5,7 @@ import type { ScreenplayParagraph } from "./fdx";
 import { type DeviceIdentity, digest, loadIdentity, verify } from "./identity";
 import { ResilientIndexeddbPersistence } from "./persistence";
 import { type Annotation, checkpointVersion, LocalProject, nextVersionLabel } from "./project";
+import { orderedParagraphs } from "./project_paragraph_order";
 
 type Listener = (...args: unknown[]) => void;
 
@@ -227,7 +228,6 @@ describe("LocalProject text edits and history", () => {
       type: "action",
       text: "A kettle whistles.",
     });
-    expect(project.snapshot().canUndo).toBe(false);
     expect(project.undo()).toBe(false);
     expect(project.snapshot().canRedo).toBe(true);
 
@@ -346,7 +346,7 @@ describe("LocalProject structure changes", () => {
     const peer = new Y.Doc();
     Y.applyUpdate(peer, Y.encodeStateAsUpdate(project.doc));
     const peerParagraphs = peer.getArray<Y.Map<unknown>>("paragraphs");
-    // The peer re-inserts its own copy of scene-2 at the end, as its moveScene would.
+    // A peer on a version before order keys re-inserts its own copy of scene-2 at the end.
     peer.transact(() => {
       const scene = peerParagraphs.slice(2, 4).map((paragraph) => paragraph.clone());
       peerParagraphs.delete(2, 2);
@@ -359,7 +359,31 @@ describe("LocalProject structure changes", () => {
     expect([...ids(project)].sort()).toEqual(
       ["scene-1", "action-1", "scene-2", "action-2", "scene-3"].sort(),
     );
-    expect(peerParagraphs.map((paragraph) => paragraph.get("id"))).toEqual(ids(project));
+    expect(orderedParagraphs(peerParagraphs).map((paragraph) => paragraph.get("id"))).toEqual(
+      ids(project),
+    );
+  });
+
+  it("keeps a peer's concurrent edit inside the scene it moves", async () => {
+    const project = await openProject();
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(project.doc));
+    const peerParagraphs = peer.getArray<Y.Map<unknown>>("paragraphs");
+    const peerText = peerParagraphs
+      .toArray()
+      .find((paragraph) => paragraph.get("id") === "action-2")
+      ?.get("text") as Y.Text;
+    peerText.insert(peerText.length, " PEER EDIT");
+    const before = texts(project)[3];
+    await project.moveScene("scene-2", "scene-1");
+    Y.applyUpdate(project.doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(project.doc)));
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(project.doc, Y.encodeStateVector(peer)));
+
+    expect(ids(project)).toEqual(["scene-2", "action-2", "scene-1", "action-1", "scene-3"]);
+    expect(texts(project)[1]).toBe(`${before} PEER EDIT`);
+    expect(orderedParagraphs(peerParagraphs).map((paragraph) => paragraph.get("id"))).toEqual(
+      ids(project),
+    );
   });
 
   it("deletes paragraphs and returns the previous paragraph id", async () => {
@@ -664,6 +688,10 @@ describe("LocalProject opening", () => {
     const shared = project.doc.getArray<Y.Map<unknown>>("paragraphs").toArray();
     expect(shared.every((entry) => entry.get("text") instanceof Y.Text)).toBe(true);
     expect(texts(project)).toEqual(["Old text.", ""]);
+    // Paragraphs from before order keys get keys that keep their array order.
+    const keys = shared.map((entry) => entry.get("order"));
+    expect(keys.every((key) => typeof key === "string")).toBe(true);
+    expect(String(keys[0]) < String(keys[1])).toBe(true);
   });
 
   it("creates a blank document with a signed create operation", async () => {

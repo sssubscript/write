@@ -1,23 +1,34 @@
 import type * as Y from "yjs";
-
-type ParagraphStore = Y.Array<Y.Map<unknown>>;
+import {
+  assignMissingOrderKeys,
+  ORDER_FIELD,
+  orderedParagraphs,
+  orderKeysBetween,
+  type ParagraphStore,
+} from "./project_paragraph_order";
 
 const isSceneHeading = (paragraph: Y.Map<unknown>, id?: string) =>
   paragraph.get("type") === "scene-heading" && (id === undefined || paragraph.get("id") === id);
 
+const keyOf = (paragraph: Y.Map<unknown> | undefined) => {
+  const value = paragraph?.get(ORDER_FIELD);
+  return typeof value === "string" ? value : null;
+};
+
 /**
- * Moves one scene's paragraphs in place, before the scene heading `beforeSceneId` or to the end.
+ * Moves one scene's paragraphs, in reading order, before the scene heading `beforeSceneId` or to
+ * the end.
  *
- * Yjs arrays have no native move, so only the moving paragraphs are re-inserted (as clones that
- * keep their ids and text). Every other paragraph keeps its shared Y.Text, so a collaborator's
- * concurrent edits to it survive the move.
+ * The move only rewrites the moving paragraphs' order keys. No paragraph is deleted or re-inserted,
+ * so every paragraph keeps its shared Y.Text and a collaborator's concurrent edits to it, including
+ * edits inside the scene being moved, survive the move.
  */
 export const moveSceneInStore = (
   store: ParagraphStore,
   sceneId: string,
   beforeSceneId: string | null,
 ) => {
-  const paragraphs = store.toArray();
+  const paragraphs = orderedParagraphs(store);
   const start = paragraphs.findIndex((paragraph) => isSceneHeading(paragraph, sceneId));
   if (start < 0 || sceneId === beforeSceneId) return false;
   const next = paragraphs.findIndex(
@@ -29,9 +40,15 @@ export const moveSceneInStore = (
     : paragraphs.length;
   if (target < 0 || (target >= start && target <= end)) return false;
 
-  const moving = paragraphs.slice(start, end).map((paragraph) => paragraph.clone());
-  store.delete(start, end - start);
-  store.insert(target > start ? target - moving.length : target, moving);
+  assignMissingOrderKeys(store);
+  const keys = orderKeysBetween(
+    keyOf(paragraphs[target - 1]),
+    keyOf(paragraphs[target]),
+    end - start,
+  );
+  paragraphs.slice(start, end).forEach((paragraph, offset) => {
+    paragraph.set(ORDER_FIELD, keys[offset]);
+  });
   return true;
 };
 
@@ -44,8 +61,8 @@ const createdEarlier = (a: Y.Map<unknown>, b: Y.Map<unknown>) => {
 };
 
 /**
- * Deletes all but one copy of each paragraph id, as left behind when two peers move the same scene
- * concurrently. The survivor is the copy with the smallest Yjs item id, which is the same on every
+ * Deletes all but one copy of each paragraph id, as left behind when two peers moved the same scene
+ * concurrently before moves kept paragraphs in place (and as a peer on an older version still can). The survivor is the copy with the smallest Yjs item id, which is the same on every
  * peer regardless of the order updates arrive in, so peers repairing at once never delete it.
  */
 export const removeDuplicateParagraphs = (store: ParagraphStore) => {
