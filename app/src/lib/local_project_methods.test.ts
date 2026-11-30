@@ -329,6 +329,39 @@ describe("LocalProject structure changes", () => {
     expect(project.snapshot().operations).toHaveLength(count);
   });
 
+  it("undoes and redoes a scene move", async () => {
+    const project = await openProject();
+    const before = ids(project);
+    await project.moveScene("scene-2", "scene-1");
+    const after = ids(project);
+    expect(project.undo()).toBe(true);
+    expect(ids(project)).toEqual(before);
+    expect(project.redo()).toBe(true);
+    expect(ids(project)).toEqual(after);
+    expect(texts(project)[0]).toBe("EXT. GARDEN - DAY");
+  });
+
+  it("keeps one copy of a scene that a peer moved concurrently", async () => {
+    const project = await openProject();
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(project.doc));
+    const peerParagraphs = peer.getArray<Y.Map<unknown>>("paragraphs");
+    // The peer re-inserts its own copy of scene-2 at the end, as its moveScene would.
+    peer.transact(() => {
+      const scene = peerParagraphs.slice(2, 4).map((paragraph) => paragraph.clone());
+      peerParagraphs.delete(2, 2);
+      peerParagraphs.push(scene);
+    });
+    await project.moveScene("scene-2", "scene-1");
+    Y.applyUpdate(project.doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(project.doc)));
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(project.doc, Y.encodeStateVector(peer)));
+
+    expect([...ids(project)].sort()).toEqual(
+      ["scene-1", "action-1", "scene-2", "action-2", "scene-3"].sort(),
+    );
+    expect(peerParagraphs.map((paragraph) => paragraph.get("id"))).toEqual(ids(project));
+  });
+
   it("deletes paragraphs and returns the previous paragraph id", async () => {
     const project = await openProject();
     const removed = project.snapshot().paragraphs[1];

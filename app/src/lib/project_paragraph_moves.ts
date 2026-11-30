@@ -20,7 +20,9 @@ export const moveSceneInStore = (
   const paragraphs = store.toArray();
   const start = paragraphs.findIndex((paragraph) => isSceneHeading(paragraph, sceneId));
   if (start < 0 || sceneId === beforeSceneId) return false;
-  const next = paragraphs.findIndex((paragraph, index) => index > start && isSceneHeading(paragraph));
+  const next = paragraphs.findIndex(
+    (paragraph, index) => index > start && isSceneHeading(paragraph),
+  );
   const end = next < 0 ? paragraphs.length : next;
   const target = beforeSceneId
     ? paragraphs.findIndex((paragraph) => paragraph.get("id") === beforeSceneId)
