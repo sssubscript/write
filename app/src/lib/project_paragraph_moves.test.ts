@@ -28,7 +28,7 @@ const peers = (clients: number[]) => {
     doc.clientID = client;
     return doc;
   });
-  store(docs[0]).push(withOrderKeys(script.map(mapParagraph)));
+  store(docs[0]).push(withOrderKeys(script));
   for (const doc of docs.slice(1)) Y.applyUpdate(doc, Y.encodeStateAsUpdate(docs[0]));
   return docs;
 };
@@ -142,14 +142,35 @@ describe("moveSceneInStore", () => {
     expect(texts(a)).toContain("PEER B body.");
   });
 
-  it("keeps a paragraph a peer inserts into the scene being dragged", () => {
+  it("moves a paragraph a peer inserts into the scene being dragged with the scene", () => {
     const [a, b] = peers([1, 2]);
-    // The new paragraph is keyed against the scene's old neighbours, so it stays at the old spot.
     insertParagraphAt(store(b), 4, mapParagraph({ id: "p2b", type: "action", text: "More B." }));
     moveSceneInStore(store(a), "s2", "s1");
     sync(a, b);
     expect(ids(a)).toEqual(ids(b));
-    expect(ids(a)).toEqual(["s2", "p2", "s1", "p1", "p2b", "s3"]);
+    expect(ids(a)).toEqual(["s2", "p2", "p2b", "s1", "p1", "s3"]);
+    expect(texts(a)).toEqual(["INT. B", "B body.", "More B.", "INT. A", "A body.", "INT. C"]);
+  });
+
+  it("moves a paragraph a peer inserts at the start of the scene being dragged", () => {
+    const [a, b] = peers([1, 2]);
+    insertParagraphAt(store(b), 3, mapParagraph({ id: "p2a", type: "action", text: "First B." }));
+    moveSceneInStore(store(a), "s2", null);
+    sync(a, b);
+    expect(ids(a)).toEqual(ids(b));
+    expect(ids(a)).toEqual(["s1", "p1", "s3", "s2", "p2a", "p2"]);
+  });
+
+  it("only rewrites the scene heading's key", () => {
+    const [doc] = peers([1]);
+    const before = store(doc).map((paragraph) => [paragraph.get("order"), paragraph.get("scene")]);
+    moveSceneInStore(store(doc), "s2", null);
+    const after = store(doc).map((paragraph) => [paragraph.get("order"), paragraph.get("scene")]);
+    const changed = store(doc)
+      .toArray()
+      .filter((_, index) => JSON.stringify(before[index]) !== JSON.stringify(after[index]))
+      .map((paragraph) => paragraph.get("id"));
+    expect(changed).toEqual(["s2"]);
   });
 
   it("converges on one copy after duplicate repair when older peers move the same scene", () => {

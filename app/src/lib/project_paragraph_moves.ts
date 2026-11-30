@@ -1,10 +1,10 @@
 import type * as Y from "yjs";
 import {
-  assignMissingOrderKeys,
   ORDER_FIELD,
   orderedParagraphs,
-  orderKeysBetween,
+  orderKeyBetween,
   type ParagraphStore,
+  repairParagraphOrder,
 } from "./project_paragraph_order";
 
 const isSceneHeading = (paragraph: Y.Map<unknown>, id?: string) =>
@@ -17,38 +17,28 @@ const keyOf = (paragraph: Y.Map<unknown> | undefined) => {
 
 /**
  * Moves one scene's paragraphs, in reading order, before the scene heading `beforeSceneId` or to
- * the end.
+ * the end. Returns false when that is not a scene heading or the scene is already there.
  *
- * The move only rewrites the moving paragraphs' order keys. No paragraph is deleted or re-inserted,
- * so every paragraph keeps its shared Y.Text and a collaborator's concurrent edits to it, including
- * edits inside the scene being moved, survive the move.
+ * The move only rewrites the scene heading's order key. The scene's other paragraphs belong to the
+ * heading and keep their keys, so they move with it, including a paragraph a collaborator inserts into
+ * the scene at the same moment. No paragraph is deleted or re-inserted, so every paragraph keeps its
+ * shared Y.Text and a collaborator's concurrent edits to it.
  */
 export const moveSceneInStore = (
   store: ParagraphStore,
   sceneId: string,
   beforeSceneId: string | null,
 ) => {
-  const paragraphs = orderedParagraphs(store);
-  const start = paragraphs.findIndex((paragraph) => isSceneHeading(paragraph, sceneId));
-  if (start < 0 || sceneId === beforeSceneId) return false;
-  const next = paragraphs.findIndex(
-    (paragraph, index) => index > start && isSceneHeading(paragraph),
-  );
-  const end = next < 0 ? paragraphs.length : next;
-  const target = beforeSceneId
-    ? paragraphs.findIndex((paragraph) => paragraph.get("id") === beforeSceneId)
-    : paragraphs.length;
-  if (target < 0 || (target >= start && target <= end)) return false;
-
-  assignMissingOrderKeys(store);
-  const keys = orderKeysBetween(
-    keyOf(paragraphs[target - 1]),
-    keyOf(paragraphs[target]),
-    end - start,
-  );
-  paragraphs.slice(start, end).forEach((paragraph, offset) => {
-    paragraph.set(ORDER_FIELD, keys[offset]);
-  });
+  if (sceneId === beforeSceneId) return false;
+  repairParagraphOrder(store);
+  const headings = orderedParagraphs(store).filter((paragraph) => isSceneHeading(paragraph));
+  const from = headings.findIndex((paragraph) => paragraph.get("id") === sceneId);
+  const to = beforeSceneId
+    ? headings.findIndex((paragraph) => paragraph.get("id") === beforeSceneId)
+    : headings.length;
+  if (from < 0 || to < 0 || to === from + 1) return false;
+  const heading = headings[from];
+  heading.set(ORDER_FIELD, orderKeyBetween(keyOf(headings[to - 1]), keyOf(headings[to])));
   return true;
 };
 
