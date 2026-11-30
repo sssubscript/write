@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { stepAcrossParagraphEdge } from "./caret";
+import { selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
+import { crossParagraphSelection } from "./dom_selection";
+import type { ScreenplayParagraph } from "./fdx";
 
 // Two pages in one editing host, each paragraph with a non-editable type label like the app's.
 const renderPages = (pages: string[][]) => {
@@ -107,5 +109,32 @@ describe("stepAcrossParagraphEdge", () => {
     expect(stepAcrossParagraphEdge(root, "forward", false)).toBe(false);
     window.getSelection()!.removeAllRanges();
     expect(stepAcrossParagraphEdge(root, "forward", false)).toBe(false);
+  });
+});
+
+describe("selectAllParagraphs", () => {
+  it("selects every paragraph on every page as one cross-paragraph selection", () => {
+    const root = renderPages([["Action 1", "Action 2"], ["Action 3"]]);
+    select(editor(root, "Action 2").firstChild!, 3);
+    expect(selectAllParagraphs(root)).toBe(true);
+    const paragraphs = [...root.querySelectorAll<HTMLElement>(".paragraph-editor")].map(
+      (element) =>
+        ({
+          id: element.dataset.paragraphId,
+          type: "action",
+          text: element.textContent,
+        }) as ScreenplayParagraph,
+    );
+    expect(crossParagraphSelection(paragraphs)).toEqual({
+      startIndex: 0,
+      endIndex: 2,
+      startOffset: 0,
+      endOffset: 8,
+    });
+  });
+
+  it("does nothing in a host without paragraphs", () => {
+    const root = renderPages([[]]);
+    expect(selectAllParagraphs(root)).toBe(false);
   });
 });
