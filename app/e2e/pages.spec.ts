@@ -15,14 +15,6 @@ const pageTwoFirst = "Action 27";
 const editorFor = (page: Page, text: string) =>
   page.locator(".paragraph-editor").filter({ hasText: new RegExp(`^${text}$`) });
 
-/** The text of the paragraph editor holding the caret. */
-const caretParagraph = (page: Page) =>
-  page.evaluate(() => {
-    const node = window.getSelection()?.focusNode;
-    const element = node instanceof Element ? node : node?.parentElement;
-    return element?.closest(".paragraph-editor")?.textContent ?? null;
-  });
-
 const placeCaret = async (page: Page, text: string, edge: "start" | "end") => {
   await editorFor(page, text).click();
   await moveCaretInParagraph(page, edge);
@@ -44,25 +36,7 @@ test.beforeEach(async ({ page }) => {
   ).toHaveText(pageTwoFirst);
 });
 
-test("ArrowDown moves between paragraphs on the same page", async ({ page }) => {
-  await placeCaret(page, "Action 11", "start");
-  await page.keyboard.press("ArrowDown");
-  expect(await caretParagraph(page)).toBe("Action 12");
-});
-
-for (const { key, from, edge, to } of [
-  { key: "ArrowDown", from: pageOneLast, edge: "start", to: pageTwoFirst },
-  { key: "ArrowRight", from: pageOneLast, edge: "end", to: pageTwoFirst },
-  { key: "ArrowUp", from: pageTwoFirst, edge: "start", to: pageOneLast },
-  { key: "ArrowLeft", from: pageTwoFirst, edge: "start", to: pageOneLast },
-] as const) {
-  test(`${key} moves the caret across a page break`, async ({ page }) => {
-    await placeCaret(page, from, edge);
-    await page.keyboard.press(key);
-    expect(await caretParagraph(page)).toBe(to);
-  });
-}
-
+// pagination.spec.ts covers plain arrow keys across the break; these cover edits and selections.
 test("typing after crossing a page break edits the paragraph on the new page", async ({ page }) => {
   await placeCaret(page, pageOneLast, "end");
   await page.keyboard.press("ArrowRight");
