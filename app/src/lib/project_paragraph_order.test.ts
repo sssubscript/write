@@ -128,7 +128,9 @@ describe("repairParagraphOrder", () => {
 
 describe("insertParagraphAt", () => {
   it("inserts at a reading position after moves reordered the keys", () => {
-    const store = storeWith(withOrderKeys(["a", "b", "c"].map((id) => ({ id, type: "action" as const, text: "" }))));
+    const store = storeWith(
+      withOrderKeys(["a", "b", "c"].map((id) => ({ id, type: "action" as const, text: "" }))),
+    );
     store.get(0).set("order", `${store.get(2).get("order")}V`);
     expect(ids(store)).toEqual(["b", "c", "a"]);
     insertParagraphAt(store, 0, paragraph("first"));
