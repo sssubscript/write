@@ -1,0 +1,102 @@
+import { editedParagraphElement, selectionOffsetsWithin } from "./dom_selection";
+import type { ParagraphType, ScreenplayParagraph } from "./fdx";
+import type { ScreenplayEditing } from "./screenplay_editing";
+import { replaceAcrossParagraphs } from "./screenplay_editing";
+import { type WritingKeyContext, writingKeyAction } from "./writing_keys";
+
+const isDeletionKey = (key: string) => key === "Backspace" || key === "Delete";
+
+// A key that types one character, rather than a shortcut, a dead key, or a named key.
+const typesCharacter = (event: React.KeyboardEvent<HTMLDivElement>) =>
+  event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+
+/** Inserts a new element of `type` after a paragraph and moves the caret into it. */
+export const insertElement = async (
+  { project, focusParagraph }: ScreenplayEditing,
+  afterId: string,
+  type: ParagraphType,
+) => {
+  focusParagraph(await project.insertParagraph(afterId, type));
+};
+
+const writingKeyContext = (
+  editing: ScreenplayEditing,
+  event: React.KeyboardEvent<HTMLDivElement>,
+  paragraph: ScreenplayParagraph,
+  text: string,
+  selection: { start: number; end: number },
+): WritingKeyContext => ({
+  key: event.key,
+  shiftKey: event.shiftKey,
+  paragraph,
+  paragraphs: editing.paragraphs,
+  text,
+  ...selection,
+  project: editing.project,
+  setCaret: (offset) => {
+    editing.pendingCaret.current = { paragraphId: paragraph.id, offset };
+  },
+  focusParagraph: editing.focusParagraph,
+  insertElement: (afterId, type) => insertElement(editing, afterId, type),
+});
+
+const replacesSelection = (event: React.KeyboardEvent<HTMLDivElement>) =>
+  !event.nativeEvent.isComposing &&
+  (event.key === "Enter" || isDeletionKey(event.key) || typesCharacter(event));
+
+// Typing, deleting, or pressing Enter over a selection that spans paragraphs replaces it in
+// the document; the browser default would only remove the paragraphs from the page.
+const replaceSelectionAcrossElements = (
+  editing: ScreenplayEditing,
+  event: React.KeyboardEvent<HTMLDivElement>,
+) => {
+  if (!replacesSelection(event)) return false;
+  const replaced = replaceAcrossParagraphs(editing, typesCharacter(event) ? event.key : "");
+  if (!replaced) return false;
+  event.preventDefault();
+  if (event.key === "Enter") {
+    // Enter then acts on the joined paragraph as it would at a collapsed caret.
+    void replaced.then(async ({ paragraph, text, caret }) => {
+      const context = writingKeyContext(editing, event, paragraph, text, {
+        start: caret,
+        end: caret,
+      });
+      await writingKeyAction(context)?.run(context);
+    });
+  }
+  return true;
+};
+
+const runWritingKey = async (
+  editing: ScreenplayEditing,
+  event: React.KeyboardEvent<HTMLDivElement>,
+  paragraph: ScreenplayParagraph,
+  target: HTMLElement,
+) => {
+  if (event.nativeEvent.isComposing) return;
+  const context = writingKeyContext(
+    editing,
+    event,
+    paragraph,
+    target.textContent || "",
+    selectionOffsetsWithin(target),
+  );
+  const action = writingKeyAction(context);
+  if (!action) return;
+  event.preventDefault();
+  await action.run(context);
+};
+
+/** Handles a key press in the screenplay: a cross-paragraph replacement or a writing key. */
+export const handleScreenplayKey = (
+  editing: ScreenplayEditing,
+  event: React.KeyboardEvent<HTMLDivElement>,
+) => {
+  if (replaceSelectionAcrossElements(editing, event)) return;
+  const paragraphElement = editedParagraphElement(event.target);
+  const paragraph = editing.paragraphs.find(
+    (item) => item.id === paragraphElement?.dataset.paragraphId,
+  );
+  if (paragraph && paragraphElement)
+    void runWritingKey(editing, event, paragraph, paragraphElement);
+};

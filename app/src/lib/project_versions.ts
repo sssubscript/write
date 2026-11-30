@@ -70,3 +70,23 @@ export const checkpointMessage = (message: string, kind: Checkpoint["kind"]) =>
 /** The checked-out version id, reading the legacy `headCommitId` key for older documents. */
 export const currentVersionIdOf = (meta: { get(key: string): string | undefined }) =>
   meta.get("currentVersionId") || meta.get("headCommitId") || null;
+
+/** A new version of the script after `current`, labelled after the versions already saved. */
+export const newCheckpoint = (
+  checkpoints: Signed<Checkpoint>[],
+  current: Signed<Checkpoint> | undefined,
+  details: Omit<Checkpoint, "id" | "version" | "createdAt">,
+): Checkpoint => ({
+  id: crypto.randomUUID(),
+  parent: details.parent,
+  version: nextVersionLabel(
+    current ? checkpointVersion(current, checkpoints) : null,
+    checkpoints.map((entry) => checkpointVersion(entry, checkpoints)),
+  ),
+  kind: details.kind,
+  message: checkpointMessage(details.message, details.kind),
+  stateHash: details.stateHash,
+  operationCount: details.operationCount,
+  state: details.state,
+  createdAt: new Date().toISOString(),
+});

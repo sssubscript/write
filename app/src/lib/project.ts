@@ -1,6 +1,5 @@
 import { WebrtcProvider } from "y-webrtc";
 import * as Y from "yjs";
-import { transformAnnotations } from "./annotation_ranges";
 import { signalingUrls, type WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
@@ -8,12 +7,11 @@ import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload, verify } from "./identity";
 import { ResilientIndexeddbPersistence } from "./persistence";
 import {
-  annotationsChangedByEdit,
+  annotationsAfterEdit,
   canDeleteAnnotation,
   removeParagraphAnnotations,
 } from "./project_annotations";
 import {
-  committableEdit,
   mapParagraph,
   migrateParagraphTextToYText,
   paragraphText,
@@ -22,6 +20,7 @@ import {
   reorderSceneParagraphs,
   updateYText,
 } from "./project_document";
+import { PendingEdits } from "./project_pending_edits";
 import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
 import type {
   Annotation,
@@ -32,11 +31,9 @@ import type {
   TextDelta,
 } from "./project_types";
 import {
-  checkpointMessage,
-  checkpointVersion,
   currentVersionIdOf,
   findCheckpoint,
-  nextVersionLabel,
+  newCheckpoint,
   shouldCreateVersion,
 } from "./project_versions";
 
@@ -83,10 +80,7 @@ export class LocalProject {
   private provider: WebrtcProvider | null = null;
   private peerCount = 0;
   private snapshotCache: ProjectSnapshot | null = null;
-  private pendingEditBefore = new Map<string, string>();
-  private pendingEditAfter = new Map<string, string>();
-  private pendingEditChanges = new Map<string, TextDelta[]>();
-  private editTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private pendingEdits = new PendingEdits();
   private committingEdits = new Map<string, Promise<void>>();
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
@@ -256,21 +250,14 @@ export class LocalProject {
   updateParagraph(id: string, text: string) {
     const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
     if (!paragraph || paragraphText(paragraph) === text) return;
-    if (!this.pendingEditBefore.has(id)) this.pendingEditBefore.set(id, paragraphText(paragraph));
+    this.pendingEdits.noteBefore(id, paragraphText(paragraph));
     let change: TextDelta | null = null;
     this.doc.transact(() => {
       const sharedText = paragraph.get("text");
       if (sharedText instanceof Y.Text) change = updateYText(sharedText, text);
     }, localOrigin);
     if (!change) return;
-    this.pendingEditAfter.set(id, text);
-    this.pendingEditChanges.set(id, [...(this.pendingEditChanges.get(id) || []), change]);
-    const previousTimer = this.editTimers.get(id);
-    if (previousTimer) clearTimeout(previousTimer);
-    this.editTimers.set(
-      id,
-      setTimeout(() => void this.commitParagraph(id), 400),
-    );
+    this.pendingEdits.record(id, text, change, () => void this.commitParagraph(id));
     this.markActivity();
   }
 
@@ -291,8 +278,8 @@ export class LocalProject {
   }
 
   async flushPendingEdits() {
-    while (this.editTimers.size || this.committingEdits.size) {
-      const pending = [...this.editTimers.keys()].map((id) => this.commitParagraph(id));
+    while (this.pendingEdits.scheduledIds().length || this.committingEdits.size) {
+      const pending = this.pendingEdits.scheduledIds().map((id) => this.commitParagraph(id));
       await Promise.all([...pending, ...this.committingEdits.values()]);
     }
   }
@@ -311,16 +298,7 @@ export class LocalProject {
 
   private async commitParagraphNow(id: string) {
     const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
-    const beforeText = this.pendingEditBefore.get(id);
-    const afterText = this.pendingEditAfter.get(id);
-    const changes = this.pendingEditChanges.get(id);
-    const timer = this.editTimers.get(id);
-    if (timer) clearTimeout(timer);
-    this.editTimers.delete(id);
-    this.pendingEditBefore.delete(id);
-    this.pendingEditAfter.delete(id);
-    this.pendingEditChanges.delete(id);
-    const edit = committableEdit(beforeText, afterText, changes);
+    const edit = this.pendingEdits.take(id);
     if (!paragraph || !edit) return;
     const operation = await this.sign({
       id: crypto.randomUUID(),
@@ -331,24 +309,13 @@ export class LocalProject {
       changes: edit.changes,
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
-    const currentAnnotations = this.annotationStore
-      .toArray()
-      .filter((annotation) => annotation.payload.paragraphId === id);
-    const nextAnnotations = transformAnnotations(
-      currentAnnotations.map((annotation) => annotation.payload),
-      edit.changes,
-      edit.after,
-    );
-    const changedAnnotationIds = annotationsChangedByEdit(currentAnnotations, nextAnnotations);
-    const resignedAnnotations = await Promise.all(
-      nextAnnotations.map(async (annotation) =>
-        changedAnnotationIds.has(annotation.id)
-          ? this.sign(annotation)
-          : currentAnnotations.find((entry) => entry.payload.id === annotation.id)!,
-      ),
+    const resignedAnnotations = await annotationsAfterEdit(
+      this.annotationStore.toArray().filter((annotation) => annotation.payload.paragraphId === id),
+      edit,
+      this.sign,
     );
     this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
-    if (!changedAnnotationIds.size) return;
+    if (!resignedAnnotations) return;
     this.doc.transact(() => {
       const retained = this.annotationStore
         .toArray()
@@ -554,21 +521,14 @@ export class LocalProject {
       }
       return currentVersion?.payload.id || null;
     }
-    const version = nextVersionLabel(
-      currentVersion ? checkpointVersion(currentVersion, checkpoints) : null,
-      checkpoints.map((entry) => checkpointVersion(entry, checkpoints)),
-    );
-    const payload: Checkpoint = {
-      id: crypto.randomUUID(),
+    const payload = newCheckpoint(checkpoints, currentVersion, {
       parent: currentVersionId,
-      version,
       kind,
-      message: checkpointMessage(message, kind),
+      message,
       stateHash,
       operationCount: this.operationStore.length,
       state,
-      createdAt: new Date().toISOString(),
-    };
+    });
     const commit = await this.sign(payload);
     this.doc.transact(() => {
       this.checkpointStore.push([commit]);
@@ -600,11 +560,7 @@ export class LocalProject {
   }
 
   private discardPendingEdits() {
-    for (const timer of this.editTimers.values()) clearTimeout(timer);
-    this.editTimers.clear();
-    this.pendingEditBefore.clear();
-    this.pendingEditAfter.clear();
-    this.pendingEditChanges.clear();
+    this.pendingEdits.clear();
   }
 
   // Versions record paragraphs and annotations only, so title and details
