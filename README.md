@@ -105,10 +105,6 @@ A move is a signed edit, and **Cmd/Ctrl+Z** undoes it. Dragging is disabled whil
 
 Importing an FDX file or starting a new script switches the left panel to the **Scripts** tab (see [Scripts](#scripts)).
 
-Current limits:
-
-- A paragraph a collaborator adds to a scene at the same moment you drag that scene stays where the scene used to be instead of moving with it. Its text is kept.
-
 ## Versions and history
 
 Write keeps a signed history of saved versions for each script. Open the **History** tab in the side panel to see them, newest first, with the version you're working from at the top.

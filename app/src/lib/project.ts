@@ -22,9 +22,11 @@ import {
 } from "./project_document";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import {
-  assignMissingOrderKeys,
   insertParagraphAt,
   orderedParagraphs,
+  removeParagraph,
+  repairParagraphOrder,
+  setParagraphType,
   withOrderKeys,
 } from "./project_paragraph_order";
 import { PendingEdits } from "./project_pending_edits";
@@ -156,10 +158,10 @@ export class LocalProject {
     }, localOrigin);
   }
 
-  // Documents written before paragraphs had order keys read in array order; key them in that order.
-  // Not an undoable edit, so it uses its own origin.
+  // Documents written before paragraphs had order keys or scenes read in array order or by
+  // whole-document keys; give every paragraph a scene and key where it reads. Not an undoable edit, so it uses its own origin.
   private migrateParagraphOrder() {
-    this.doc.transact(() => assignMissingOrderKeys(this.paragraphStore), migrationOrigin);
+    this.doc.transact(() => repairParagraphOrder(this.paragraphStore), migrationOrigin);
   }
 
   /** The paragraph maps in reading order. */
@@ -218,7 +220,7 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(withOrderKeys(paragraphs.map(mapParagraph)));
+      this.paragraphStore.push(withOrderKeys(paragraphs));
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.clear();
@@ -241,7 +243,7 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(withOrderKeys(paragraphs.map(mapParagraph)));
+      this.paragraphStore.push(withOrderKeys(paragraphs));
     }, localOrigin);
     this.undoManager.clear();
     void this.signCreatedDocument(documentId, paragraphs);
@@ -447,8 +449,7 @@ export class LocalProject {
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      const arrayIndex = this.paragraphStore.toArray().indexOf(paragraphs[index]);
-      if (arrayIndex >= 0) this.paragraphStore.delete(arrayIndex, 1);
+      removeParagraph(this.paragraphStore, paragraphs[index]);
       // Notes anchored to the deleted paragraph have nothing left to point at,
       // matching how deleting annotated text inside a paragraph drops its notes.
       removeParagraphAnnotations(this.annotationStore, id);
@@ -471,7 +472,7 @@ export class LocalProject {
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      paragraph.set("type", type);
+      setParagraphType(this.paragraphStore, paragraph, type);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
@@ -579,7 +580,7 @@ export class LocalProject {
     this.discardPendingEdits();
     this.doc.transact(() => {
       this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.paragraphStore.push(withOrderKeys(state.paragraphs.map(mapParagraph)));
+      this.paragraphStore.push(withOrderKeys(state.paragraphs));
       this.annotationStore.delete(0, this.annotationStore.length);
       this.annotationStore.push(state.annotations);
       this.meta.set("currentVersionId", commit.payload.id);
