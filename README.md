@@ -39,10 +39,17 @@ For example, to write a short exchange: type a scene heading and press Enter (Ac
 
 **Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
 
+### Pages
+
+The script is laid out on printed-size pages, and page breaks are placed automatically as you write. A Character never ends up at the bottom of one page with its lines on the next: the Character and the Dialogue and Parentheticals under it move to the next page together. Each page shows its number in the top-right corner.
+
+**Single page** in the toolbar shows the whole script on one continuous page with no page breaks; **Paged view** switches back. The choice isn't remembered: after a reload the script opens in paged view again.
+
 Current limits:
 
-- Typing, cutting, or pressing Enter over a selection that spans several paragraphs can leave the deleted paragraphs in the saved script ([#77](https://github.com/sssubscript/write/issues/77)).
-- Pasting rich text, including text copied from Write itself, shows on the page but is not saved ([#78](https://github.com/sssubscript/write/issues/78)). Plain-text pastes are saved, so paste as plain text (Cmd/Ctrl+Shift+V in most browsers) until this is fixed.
+- After **Select All** (Cmd/Ctrl+A), typing, Backspace, or Cut empties the page but isn't saved, and a reload brings the script back ([#114](https://github.com/sssubscript/write/issues/114)). In paged view, Select All also selects only the current page. Select the text by dragging or with Shift+arrow keys instead.
+- In paged view, a dialogue block or paragraph taller than a page is clipped, so part of it can't be seen ([#115](https://github.com/sssubscript/write/issues/115)). Switch to **Single page** to see and edit all of it.
+- In paged view, the arrow keys stop at a page break instead of moving the caret to the next or previous page ([#116](https://github.com/sssubscript/write/issues/116)). Shift+arrow selections stop there too. Click on the other page to move the caret there, or switch to **Single page**.
 
 ## Notes and annotations
 
