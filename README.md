@@ -108,7 +108,7 @@ Importing an FDX file or starting a new script switches the left panel to the **
 
 Current limits:
 
-- Reordering scenes while collaborating can lose a collaborator's concurrent edits, and two people reordering at the same time can duplicate the script ([#107](https://github.com/sssubscript/write/issues/107)).
+- A paragraph a collaborator adds to a scene at the same moment you drag that scene stays where the scene used to be instead of moving with it. Its text is kept.
 
 ## Versions and history
 

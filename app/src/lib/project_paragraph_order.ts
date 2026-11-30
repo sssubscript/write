@@ -124,10 +124,7 @@ export const insertParagraphAt = (
   const at = Math.max(0, Math.min(position, ordered.length));
   const previous = at > 0 ? ordered[at - 1] : null;
   const next = at < ordered.length ? ordered[at] : null;
-  paragraph.set(
-    ORDER_FIELD,
-    orderKeyBetween(previous && orderOf(previous), next && orderOf(next)),
-  );
+  paragraph.set(ORDER_FIELD, orderKeyBetween(previous && orderOf(previous), next && orderOf(next)));
   const arrayIndex = previous ? store.toArray().indexOf(previous) + 1 : 0;
   store.insert(arrayIndex, [paragraph]);
 };
