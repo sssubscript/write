@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
 import { mapParagraph, paragraphText } from "./project_document";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
+import { insertParagraphAt, orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
 
 const script: ScreenplayParagraph[] = [
   { id: "s1", type: "scene-heading", text: "INT. A" },
@@ -13,8 +14,8 @@ const script: ScreenplayParagraph[] = [
 ];
 
 const store = (doc: Y.Doc) => doc.getArray<Y.Map<unknown>>("paragraphs");
-const ids = (doc: Y.Doc) => store(doc).map((paragraph) => paragraph.get("id"));
-const texts = (doc: Y.Doc) => store(doc).map(paragraphText);
+const ids = (doc: Y.Doc) => orderedParagraphs(store(doc)).map((paragraph) => paragraph.get("id"));
+const texts = (doc: Y.Doc) => orderedParagraphs(store(doc)).map(paragraphText);
 const textOf = (doc: Y.Doc, id: string) =>
   store(doc)
     .toArray()
@@ -27,9 +28,19 @@ const peers = (clients: number[]) => {
     doc.clientID = client;
     return doc;
   });
-  store(docs[0]).push(script.map(mapParagraph));
+  store(docs[0]).push(withOrderKeys(script.map(mapParagraph)));
   for (const doc of docs.slice(1)) Y.applyUpdate(doc, Y.encodeStateAsUpdate(docs[0]));
   return docs;
+};
+
+// How a peer on a version before order keys moved a scene: delete it and re-insert clones.
+const legacyMove = (doc: Y.Doc, from: number, count: number, to: number) => {
+  const paragraphs = store(doc);
+  doc.transact(() => {
+    const moving = paragraphs.slice(from, from + count).map((paragraph) => paragraph.clone());
+    paragraphs.delete(from, count);
+    paragraphs.insert(to, moving);
+  });
 };
 
 const sync = (a: Y.Doc, b: Y.Doc) => {
@@ -98,10 +109,53 @@ describe("moveSceneInStore", () => {
     expect([...ids(a)].sort()).toEqual(script.map((paragraph) => paragraph.id).sort());
   });
 
-  it("converges on one copy after duplicate repair when peers move the same scene", () => {
+  it("keeps a collaborator's concurrent edit inside the scene being dragged", () => {
+    // #119: B edits scene B while A drags scene B above scene A.
     const [a, b] = peers([1, 2]);
+    textOf(b, "p2").insert("B body.".length, " PEER EDIT");
+    moveSceneInStore(store(a), "s2", "s1");
+    sync(a, b);
+    for (const doc of [a, b]) {
+      expect(ids(doc)).toEqual(["s2", "p2", "s1", "p1", "s3"]);
+      expect(texts(doc)[1]).toBe("B body. PEER EDIT");
+    }
+  });
+
+  it("moves a scene without deleting or re-inserting any paragraph", () => {
+    const [doc] = peers([1]);
+    const before = store(doc).toArray();
+    moveSceneInStore(store(doc), "s2", null);
+    expect(store(doc).toArray()).toEqual(before);
+    expect(ids(doc)).toEqual(["s1", "p1", "s3", "s2", "p2"]);
+  });
+
+  it("converges without duplicates when peers move the same scene concurrently", () => {
+    const [a, b] = peers([1, 2]);
+    textOf(b, "p2").insert(0, "PEER ");
     moveSceneInStore(store(a), "s2", "s1");
     moveSceneInStore(store(b), "s2", null);
+    sync(a, b);
+    expect(ids(a)).toEqual(ids(b));
+    expect([...ids(a)].sort()).toEqual(script.map((paragraph) => paragraph.id).sort());
+    // One move wins as a whole, so the scene stays together.
+    expect(ids(a).indexOf("p2")).toBe(ids(a).indexOf("s2") + 1);
+    expect(texts(a)).toContain("PEER B body.");
+  });
+
+  it("keeps a paragraph a peer inserts into the scene being dragged", () => {
+    const [a, b] = peers([1, 2]);
+    // The new paragraph is keyed against the scene's old neighbours, so it stays at the old spot.
+    insertParagraphAt(store(b), 4, mapParagraph({ id: "p2b", type: "action", text: "More B." }));
+    moveSceneInStore(store(a), "s2", "s1");
+    sync(a, b);
+    expect(ids(a)).toEqual(ids(b));
+    expect(ids(a)).toEqual(["s2", "p2", "s1", "p1", "p2b", "s3"]);
+  });
+
+  it("converges on one copy after duplicate repair when older peers move the same scene", () => {
+    const [a, b] = peers([1, 2]);
+    legacyMove(a, 2, 2, 0);
+    legacyMove(b, 2, 2, 3);
     sync(a, b);
     expect(ids(a)).toHaveLength(script.length + 2);
 
@@ -124,9 +178,9 @@ describe("removeDuplicateParagraphs", () => {
 
   it("keeps the same copy on every peer even when they repair different views", () => {
     const [a, b, c] = peers([1, 2, 3]);
-    moveSceneInStore(store(a), "s3", "s1");
-    moveSceneInStore(store(b), "s3", "s2");
-    moveSceneInStore(store(c), "s3", null);
+    legacyMove(a, 4, 1, 0);
+    legacyMove(b, 4, 1, 2);
+    legacyMove(c, 4, 1, 4);
     sync(a, b);
     removeDuplicateParagraphs(store(a));
     sync(b, c);
