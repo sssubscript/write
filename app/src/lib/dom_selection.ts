@@ -57,7 +57,8 @@ const selectionEdge = (
   const container = edge === "start" ? range.startContainer : range.endContainer;
   const offset = edge === "start" ? range.startOffset : range.endOffset;
   const inside = closestFromNode(container, selector);
-  if (inside) return { root: inside, offset: textOffsetIn(inside, container, offset), inside: true };
+  if (inside)
+    return { root: inside, offset: textOffsetIn(inside, container, offset), inside: true };
   const covered = [...document.querySelectorAll<HTMLElement>(selector)].filter((root) =>
     range.intersectsNode(root),
   );

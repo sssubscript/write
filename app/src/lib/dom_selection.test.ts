@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { crossParagraphSelection, paragraphEditorSelector, selectedParagraphRanges } from "./dom_selection";
+import {
+  crossParagraphSelection,
+  paragraphEditorSelector,
+  selectedParagraphRanges,
+} from "./dom_selection";
 import type { ScreenplayParagraph } from "./fdx";
 
 const paragraphs: ScreenplayParagraph[] = [1, 2, 3].map((number) => ({
@@ -114,8 +118,8 @@ describe("selectedParagraphRanges", () => {
     const { wrappers, editors } = renderPage();
     select(wrappers[0], 1, editors[2].firstChild!, "Action 3".length);
     expect(
-      selectedParagraphRanges(paragraphEditorSelector, paragraphs).map(({ paragraph, start, end }) =>
-        paragraph.text.slice(start, end),
+      selectedParagraphRanges(paragraphEditorSelector, paragraphs).map(
+        ({ paragraph, start, end }) => paragraph.text.slice(start, end),
       ),
     ).toEqual(["Action 1", "Action 2", "Action 3"]);
   });

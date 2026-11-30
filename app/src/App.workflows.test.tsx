@@ -403,6 +403,10 @@ describe("writing with the keyboard", () => {
     expect(event.defaultPrevented).toBe(true);
     await waitFor(() => paragraphs().length === 1);
     await waitFor(() => texts()[0] === "N");
+    // The caret stays in the remaining paragraph so the next keys keep typing.
+    await waitFor(() => document.activeElement === editable());
+    expect(window.getSelection()!.anchorNode?.parentElement).toBe(paragraphs()[0]);
+    expect(window.getSelection()!.anchorOffset).toBe(1);
   });
 
   it("cuts the whole page out of the document after Select All", async () => {

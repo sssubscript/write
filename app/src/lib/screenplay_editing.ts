@@ -48,6 +48,10 @@ export const replaceAcrossParagraphs = (
     for (let index = selection.endIndex; index > selection.startIndex; index -= 1) {
       await project.deleteParagraph(paragraphs[index].id);
     }
+    // Dropping paragraphs can re-render the page as a new editable host, which loses focus, so
+    // put the caret back in the joined paragraph for the keys that follow.
+    focusParagraphEditor(startParagraph.id, false);
+    placeCaret(startParagraph.id, caret);
     return { paragraph: { ...startParagraph, text }, text, caret };
   })();
 };
