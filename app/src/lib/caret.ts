@@ -1,4 +1,4 @@
-import { closestFromNode } from "./dom_selection";
+import { closestFromNode, textOffsetIn } from "./dom_selection";
 
 const paragraphEditor = (paragraphId: string) =>
   document.querySelector<HTMLElement>(
@@ -66,4 +66,36 @@ export const selectedEditorParagraphId = () => {
   );
   if (!paragraph?.closest(".screenplay-editable")) return undefined;
   return paragraph.dataset.paragraphId || null;
+};
+
+const editorsIn = (root: HTMLElement) => [
+  ...root.querySelectorAll<HTMLElement>(".paragraph-editor[data-paragraph-id]"),
+];
+
+/**
+ * Moves the caret (or, with `extend`, the selection's focus) past the start or end of its
+ * paragraph into the neighbouring paragraph within `root`. Browsers stop at a paragraph edge
+ * because of the non-editable type controls between paragraphs. False when the focus is not at
+ * that edge or there is no neighbouring paragraph, so the browser default applies.
+ */
+export const stepAcrossParagraphEdge = (
+  root: HTMLElement,
+  direction: "backward" | "forward",
+  extend: boolean,
+) => {
+  const selection = window.getSelection();
+  const focusNode = selection?.focusNode;
+  if (!selection || !focusNode || (!extend && !selection.isCollapsed)) return false;
+  const editor = closestFromNode(focusNode, ".paragraph-editor[data-paragraph-id]");
+  if (!editor || !root.contains(editor)) return false;
+  const offset = textOffsetIn(editor, focusNode, selection.focusOffset);
+  const forward = direction === "forward";
+  if (offset !== (forward ? editor.textContent!.length : 0)) return false;
+  const editors = editorsIn(root);
+  const neighbour = editors[editors.indexOf(editor) + (forward ? 1 : -1)];
+  if (!neighbour) return false;
+  const target = paragraphBoundary(neighbour, !forward);
+  if (extend) selection.extend(target.startContainer, target.startOffset);
+  else selectOnly(target);
+  return true;
 };

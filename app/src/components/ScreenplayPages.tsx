@@ -69,7 +69,18 @@ export function ScreenplayPages({
   };
 
   return (
-    <div className={`page-wrap${singlePageMode ? " page-wrap--single" : ""}`} ref={pageWrap}>
+    // One editing host spans every page, so the caret and selections move across page breaks.
+    <div
+      className={`page-wrap screenplay-editable${singlePageMode ? " page-wrap--single" : ""}`}
+      ref={pageWrap}
+      contentEditable={editable}
+      suppressContentEditableWarning
+      onKeyDown={editing.handleScreenplayKey}
+      onInput={editing.handleScreenplayInput}
+      onCopy={editing.copyFormattedSelection}
+      onPaste={editing.pastePlainOrScreenplayText}
+      onCut={editing.cutFormattedSelection}
+    >
       {pages.map((page, pageIndex) => {
         const isFirstPage = pageIndex === 0;
         const isLastPage = pageIndex === pages.length - 1;
@@ -85,18 +96,11 @@ export function ScreenplayPages({
             onMouseLeave={() => setHoveredParagraphId(null)}
             onMouseUp={onMouseUp}
           >
-            <RemotePointers presences={context.presences} />
-            <span className="page-number">{pageIndex + 1}.</span>
-            <div
-              className="screenplay-editable"
-              contentEditable={editable}
-              suppressContentEditableWarning
-              onKeyDown={editing.handleScreenplayKey}
-              onInput={editing.handleScreenplayInput}
-              onCopy={editing.copyFormattedSelection}
-              onPaste={editing.pastePlainOrScreenplayText}
-              onCut={editing.cutFormattedSelection}
-            >
+            <span className="page-chrome" contentEditable={false}>
+              <RemotePointers presences={context.presences} />
+              <span className="page-number">{pageIndex + 1}.</span>
+            </span>
+            <div className="screenplay-page-text">
               {page.map((paragraph) => (
                 <ParagraphView
                   key={paragraph.id}
@@ -108,13 +112,18 @@ export function ScreenplayPages({
             {isLastPage && showsAddElementButton && (
               <button
                 className="page-add-element"
+                contentEditable={false}
                 type="button"
                 onClick={() => void editing.insertElement(lastParagraph.id, "action")}
               >
                 <span>＋</span> Add screenplay element
               </button>
             )}
-            {isLastPage && <p className="writing-hint">{editorModes[mode].description}</p>}
+            {isLastPage && (
+              <p className="writing-hint" contentEditable={false}>
+                {editorModes[mode].description}
+              </p>
+            )}
           </section>
         );
       })}

@@ -193,6 +193,7 @@
 .page-wrap--single { gap: 0; }
 .page-wrap--single .screenplay-page { flex-basis: auto; height: auto; min-height: 1056px; overflow: visible; }
 .screenplay-page::after { content: "SIGNED LOCAL WORKING COPY"; position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); color: #a8a8a4; font: 8px ui-monospace, monospace; letter-spacing: .18em; }
+.page-chrome { user-select: none; -webkit-user-select: none; }
 .page-number { position: absolute; top: 63px; right: 67px; font: 12px "Courier New", monospace; }
 .paragraph { position: relative; margin: 0 0 16px; }
 .paragraph textarea { display: block; width: 100%; min-height: 19px; padding: 0; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; field-sizing: content; }
