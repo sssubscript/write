@@ -353,7 +353,7 @@ describe("writing with the keyboard", () => {
     const [first, second] = paragraphs();
     selectAcross(first, 4, second, 3);
     const event = new KeyboardEvent("keydown", {
-      key: "a",
+      key: "b",
       ctrlKey: true,
       bubbles: true,
       cancelable: true,
@@ -362,6 +362,18 @@ describe("writing with the keyboard", () => {
     await settle();
     expect(event.defaultPrevented).toBe(false);
     expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("selects every paragraph with Select All, so typing replaces the whole script", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [, second] = paragraphs();
+    placeCaret(second, 2);
+    await press(second, "a", { ctrlKey: true });
+    expect(String(window.getSelection())).toContain("Ann cooks.");
+    await press(second, "N");
+    await waitFor(() => paragraphs().length === 1);
+    expect(texts()).toEqual(["N"]);
   });
 
   it("cuts a selection that spans several elements out of the document", async () => {

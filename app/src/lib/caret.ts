@@ -99,3 +99,20 @@ export const stepAcrossParagraphEdge = (
   else selectOnly(target);
   return true;
 };
+
+/**
+ * Selects the text of every paragraph in an editing host, from the start of the first to the
+ * end of the last. The browser's own Select All on a host that spans pages leaves the caret
+ * collapsed at the start of the first page instead; false when the host has no paragraphs.
+ */
+export const selectAllParagraphs = (host: HTMLElement) => {
+  const editors = host.querySelectorAll<HTMLElement>(".paragraph-editor[data-paragraph-id]");
+  const first = editors[0];
+  const last = editors[editors.length - 1];
+  if (!first || !last) return false;
+  const range = document.createRange();
+  range.setStart(first, 0);
+  range.setEnd(last, last.childNodes.length);
+  selectOnly(range);
+  return true;
+};

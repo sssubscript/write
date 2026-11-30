@@ -132,7 +132,7 @@ test.describe("page breaks", () => {
 });
 
 test.describe("no clipping", () => {
-  test.fixme("a dialogue block taller than a page stays visible (#115)", async ({ page }) => {
+  test("a dialogue block taller than a page stays visible (#115)", async ({ page }) => {
     await importScript(
       page,
       [
@@ -151,7 +151,7 @@ test.describe("no clipping", () => {
     expect(await clippedParagraphs(page)).toEqual([]);
   });
 
-  test.fixme("a paragraph taller than a page stays visible (#115)", async ({ page }) => {
+  test("a paragraph taller than a page stays visible (#115)", async ({ page }) => {
     const words = Array.from({ length: 1200 }, (_, index) => `word${index + 1}`).join(" ");
     await importScript(
       page,
@@ -264,7 +264,7 @@ test.describe("Select All", () => {
   ];
 
   for (const { name, act, expected } of cases) {
-    test.fixme(`on one page, ${name} (#114)`, async ({ page }) => {
+    test(`on one page, ${name} (#114)`, async ({ page }) => {
       await importScript(page, actions(4), "Action 1");
       await expect(pages(page)).toHaveCount(1);
 
@@ -275,7 +275,7 @@ test.describe("Select All", () => {
       await expectParagraphsSaved(page, expected);
     });
 
-    test.fixme(`on several pages, ${name} (#114)`, async ({ page }) => {
+    test(`on several pages, ${name} (#114)`, async ({ page }) => {
       await importTwoPages(page);
 
       await placeCaret(page, "Action 2", "end");

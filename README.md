@@ -45,10 +45,7 @@ The script is laid out on printed-size pages, and page breaks are placed automat
 
 **Single page** in the toolbar shows the whole script on one continuous page with no page breaks; **Paged view** switches back. The choice isn't remembered: after a reload the script opens in paged view again.
 
-Current limits:
-
-- After **Select All** (Cmd/Ctrl+A), typing, Backspace, or Cut empties the page but isn't saved, and a reload brings the script back ([#114](https://github.com/sssubscript/write/issues/114)). In paged view, Select All also selects only the current page. Select the text by dragging or with Shift+arrow keys instead.
-- In paged view, a dialogue block or paragraph taller than a page is clipped, so part of it can't be seen ([#115](https://github.com/sssubscript/write/issues/115)). Switch to **Single page** to see and edit all of it.
+**Select All** (Cmd/Ctrl+A) selects the whole script, across every page.
 
 ## Notes and annotations
 
