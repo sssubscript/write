@@ -1,0 +1,343 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  expectParagraphsSaved,
+  fdxDocument,
+  importFdx,
+  moveCaretInParagraph,
+  openFreshDraft,
+  paragraphs,
+  renderedParagraphs,
+  selectAcrossParagraphs,
+} from "./helpers";
+
+const pages = (page: Page) => page.locator("section.screenplay-page[data-page-number]");
+
+const actions = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ type: "Action", text: `Action ${index + 1}` }));
+
+const renderedActions = (count: number) =>
+  actions(count).map(({ text }) => ({ type: "action", text }));
+
+/** Imports `content` into a fresh draft and waits for its first paragraph to render. */
+async function importScript(page: Page, content: Parameters<typeof fdxDocument>[0], first: string) {
+  await importFdx(page, "Pages.fdx", fdxDocument(content));
+  await expect.poll(async () => (await renderedParagraphs(page))[0]?.text).toBe(first);
+}
+
+/** Imports 50 short Action paragraphs and waits until they are split across two pages. */
+async function importTwoPages(page: Page) {
+  await importScript(page, actions(50), "Action 1");
+  await expect(pages(page)).toHaveCount(2);
+}
+
+/** Returns the paragraph texts on each page, in order. */
+const pageTexts = (page: Page) =>
+  pages(page).evaluateAll((sections) =>
+    sections.map((section) =>
+      Array.from(section.querySelectorAll(".paragraph-editor")).map(
+        (editor) => editor.textContent || "",
+      ),
+    ),
+  );
+
+/** Returns the index among all paragraphs of the one holding the caret, or -1. */
+const caretParagraphIndex = (page: Page) =>
+  page.evaluate(() => {
+    const anchor = window.getSelection()?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const paragraph = element?.closest(".paragraph[data-paragraph-id]");
+    return Array.from(document.querySelectorAll(".paragraph[data-paragraph-id]")).indexOf(
+      paragraph as Element,
+    );
+  });
+
+/** Returns the caret's offset within its paragraph's text. */
+const caretTextOffset = (page: Page) =>
+  page.evaluate(() => {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const editor = element?.closest(".paragraph-editor");
+    if (!selection || !anchor || !editor) return -1;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.setEnd(anchor, selection.anchorOffset);
+    return range.toString().length;
+  });
+
+/** Lists paragraphs whose box extends past the box of the page that holds them. */
+const clippedParagraphs = (page: Page) =>
+  pages(page).evaluateAll((sections) =>
+    sections.flatMap((section) => {
+      const bounds = section.getBoundingClientRect();
+      return Array.from(section.querySelectorAll<HTMLElement>(".paragraph")).flatMap((element) => {
+        const box = element.getBoundingClientRect();
+        const inside =
+          box.top >= bounds.top - 1 &&
+          box.bottom <= bounds.bottom + 1 &&
+          box.left >= bounds.left - 1 &&
+          box.right <= bounds.right + 1;
+        return inside ? [] : [element.textContent?.slice(0, 40) || ""];
+      });
+    }),
+  );
+
+/** Clicks into the paragraph whose text is `text`, then moves the caret to one edge. */
+async function placeCaret(page: Page, text: string, edge: "start" | "end") {
+  await paragraphs(page)
+    .filter({ has: page.locator(".paragraph-editor", { hasText: new RegExp(`^${text}$`) }) })
+    .locator(".paragraph-editor")
+    .click();
+  await moveCaretInParagraph(page, edge);
+}
+
+test.beforeEach(async ({ page }) => {
+  await openFreshDraft(page);
+});
+
+test.describe("page breaks", () => {
+  test("split a long script across numbered pages", async ({ page }) => {
+    await importTwoPages(page);
+
+    const [first, second] = await pageTexts(page);
+    expect([...first, ...second]).toEqual(actions(50).map(({ text }) => text));
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    await expect(pages(page).nth(0)).toHaveAttribute("data-page-number", "1");
+    await expect(pages(page).nth(1)).toHaveAttribute("data-page-number", "2");
+    await expect(pages(page).nth(0).locator(".page-number")).toHaveText("1.");
+    await expect(pages(page).nth(1).locator(".page-number")).toHaveText("2.");
+  });
+
+  test("Enter at the end of page 1 inserts paragraphs that are saved", async ({ page }) => {
+    await importTwoPages(page);
+    const [first] = await pageTexts(page);
+    const last = first.at(-1) || "";
+
+    await placeCaret(page, last, "end");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Inserted one");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Inserted two");
+
+    const expected = renderedActions(50);
+    expected.splice(
+      first.length,
+      0,
+      { type: "action", text: "Inserted one" },
+      { type: "action", text: "Inserted two" },
+    );
+    await expectParagraphsSaved(page, expected);
+  });
+});
+
+test.describe("no clipping", () => {
+  test.fixme("a dialogue block taller than a page stays visible (#115)", async ({ page }) => {
+    await importScript(
+      page,
+      [
+        { type: "Scene Heading", text: "INT. HALL - NIGHT" },
+        { type: "Character", text: "MARA" },
+        ...Array.from({ length: 45 }, (_, index) => ({
+          type: "Dialogue",
+          text: `Line ${index + 1} of a long speech.`,
+        })),
+        { type: "Action", text: "After." },
+      ],
+      "INT. HALL - NIGHT",
+    );
+    await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(48);
+
+    expect(await clippedParagraphs(page)).toEqual([]);
+  });
+
+  test.fixme("a paragraph taller than a page stays visible (#115)", async ({ page }) => {
+    const words = Array.from({ length: 1200 }, (_, index) => `word${index + 1}`).join(" ");
+    await importScript(
+      page,
+      [
+        { type: "Action", text: words },
+        { type: "Action", text: "After." },
+      ],
+      words,
+    );
+
+    expect(await clippedParagraphs(page)).toEqual([]);
+  });
+
+  test("a short script fits inside its page", async ({ page }) => {
+    await importTwoPages(page);
+
+    expect(await clippedParagraphs(page)).toEqual([]);
+  });
+});
+
+test.describe("caret across pages", () => {
+  test("ArrowDown within a page moves one paragraph", async ({ page }) => {
+    await importTwoPages(page);
+
+    await placeCaret(page, "Action 11", "end");
+    await page.keyboard.press("ArrowDown");
+
+    expect(await caretParagraphIndex(page)).toBe(11);
+  });
+
+  test.fixme("ArrowDown from the last paragraph of page 1 enters page 2 (#116)", async ({
+    page,
+  }) => {
+    await importTwoPages(page);
+    const [first, second] = await pageTexts(page);
+
+    await placeCaret(page, first.at(-1) || "", "end");
+    await page.keyboard.press("ArrowDown");
+
+    expect(await caretParagraphIndex(page)).toBe(first.length);
+    await page.keyboard.type("X");
+    await expect.poll(async () => (await pageTexts(page))[1][0]).toContain("X");
+    expect(second[0]).toBe(`Action ${first.length + 1}`);
+  });
+
+  test.fixme("ArrowUp from the first paragraph of page 2 enters page 1 (#116)", async ({
+    page,
+  }) => {
+    await importTwoPages(page);
+    const [first, second] = await pageTexts(page);
+
+    await placeCaret(page, second[0], "start");
+    await page.keyboard.press("ArrowUp");
+
+    expect(await caretParagraphIndex(page)).toBe(first.length - 1);
+  });
+
+  test.fixme("ArrowRight and ArrowLeft cross the page break (#116)", async ({ page }) => {
+    await importTwoPages(page);
+    const [first, second] = await pageTexts(page);
+
+    await placeCaret(page, first.at(-1) || "", "end");
+    await page.keyboard.press("ArrowRight");
+    expect(await caretParagraphIndex(page)).toBe(first.length);
+    expect(await caretTextOffset(page)).toBe(0);
+
+    await placeCaret(page, second[0], "start");
+    await page.keyboard.press("ArrowLeft");
+    expect(await caretParagraphIndex(page)).toBe(first.length - 1);
+    expect(await caretTextOffset(page)).toBe((first.at(-1) || "").length);
+  });
+});
+
+test("Delete at the end of page 1 joins the first paragraph of page 2", async ({ page }) => {
+  await importTwoPages(page);
+  const [first, second] = await pageTexts(page);
+  const last = first.at(-1) || "";
+
+  await placeCaret(page, last, "end");
+  await page.keyboard.press("Delete");
+
+  await expect
+    .poll(async () => (await renderedParagraphs(page))[first.length - 1]?.text)
+    .toBe(`${last}${second[0]}`);
+  expect(await caretTextOffset(page)).toBe(last.length);
+  await page.keyboard.type("|");
+
+  const expected = renderedActions(50);
+  expected.splice(first.length - 1, 2, { type: "action", text: `${last}|${second[0]}` });
+  await expectParagraphsSaved(page, expected);
+});
+
+test.describe("Select All", () => {
+  const cases: {
+    name: string;
+    act: (page: Page) => Promise<void>;
+    expected: { type: string; text: string }[];
+  }[] = [
+    {
+      name: "typing replaces the script",
+      act: (page) => page.keyboard.type("N"),
+      expected: [{ type: "action", text: "N" }],
+    },
+    {
+      name: "Backspace clears the script",
+      act: (page) => page.keyboard.press("Backspace"),
+      expected: [{ type: "action", text: "" }],
+    },
+    {
+      name: "Cut clears the script",
+      act: (page) => page.keyboard.press("ControlOrMeta+X"),
+      expected: [{ type: "action", text: "" }],
+    },
+  ];
+
+  for (const { name, act, expected } of cases) {
+    test.fixme(`on one page, ${name} (#114)`, async ({ page }) => {
+      await importScript(page, actions(4), "Action 1");
+      await expect(pages(page)).toHaveCount(1);
+
+      await placeCaret(page, "Action 2", "end");
+      await page.keyboard.press("ControlOrMeta+A");
+      await act(page);
+
+      await expectParagraphsSaved(page, expected);
+    });
+
+    test.fixme(`on several pages, ${name} (#114)`, async ({ page }) => {
+      await importTwoPages(page);
+
+      await placeCaret(page, "Action 2", "end");
+      await page.keyboard.press("ControlOrMeta+A");
+      await act(page);
+
+      await expectParagraphsSaved(page, expected);
+    });
+  }
+});
+
+test("typing over a selection that spans a page break is saved", async ({ page }) => {
+  await importTwoPages(page);
+  const [first, second] = await pageTexts(page);
+  const last = first.at(-1) || "";
+
+  await selectAcrossParagraphs(page, [first.length - 1, 3], [first.length, 3]);
+  await page.keyboard.type("Z");
+
+  const expected = renderedActions(50);
+  expected.splice(first.length - 1, 2, {
+    type: "action",
+    text: `${last.slice(0, 3)}Z${second[0].slice(3)}`,
+  });
+  await expectParagraphsSaved(page, expected);
+});
+
+test.describe("Single page", () => {
+  test("shows the whole script on one unclipped page and toggles back", async ({ page }) => {
+    await importTwoPages(page);
+
+    await page.getByRole("button", { name: "Single page" }).click();
+    await expect(pages(page)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Paged view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect((await pageTexts(page))[0]).toEqual(actions(50).map(({ text }) => text));
+    expect(await clippedParagraphs(page)).toEqual([]);
+
+    await page.getByRole("button", { name: "Paged view" }).click();
+    await expect(pages(page)).toHaveCount(2);
+    expect((await pageTexts(page)).flat()).toEqual(actions(50).map(({ text }) => text));
+  });
+
+  test("saves edits made in Single page", async ({ page }) => {
+    await importTwoPages(page);
+    await page.getByRole("button", { name: "Single page" }).click();
+    await expect(pages(page)).toHaveCount(1);
+
+    await placeCaret(page, "Action 40", "end");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Added in single page");
+
+    const expected = renderedActions(50);
+    expected.splice(40, 0, { type: "action", text: "Added in single page" });
+    await page.getByRole("button", { name: "Paged view" }).click();
+    await expect(pages(page)).toHaveCount(2);
+    await expectParagraphsSaved(page, expected);
+  });
+});

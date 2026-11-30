@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenplayParagraph } from "./fdx";
-import { paginateScreenplay } from "./pagination";
+import { dialogueContinuations, paginateScreenplay } from "./pagination";
 
 const paragraph = (id: string, type: ScreenplayParagraph["type"], text = "A short line.") => ({
   id,
@@ -33,5 +33,92 @@ describe("screenplay pagination", () => {
       [paragraphs[0]],
       paragraphs.slice(1),
     ]);
+  });
+
+  it("splits a dialogue block taller than a page with (MORE) and (CONT'D)", () => {
+    const lines = Array.from({ length: 45 }, (_, index) =>
+      paragraph(`line-${index + 1}`, "dialogue", `Line ${index + 1} of a long speech.`),
+    );
+    const paragraphs = [
+      paragraph("heading", "scene-heading", "INT. HALL - NIGHT"),
+      paragraph("mara", "character", "MARA"),
+      ...lines,
+      paragraph("after", "action", "After."),
+    ];
+
+    const pages = paginateScreenplay(paragraphs);
+
+    expect(pages.flat()).toEqual(paragraphs);
+    // Estimated heights: heading 64, character 45, dialogue 36, (MORE) 20, (CONT'D) 45.
+    expect(pages.map((page) => page.map(({ id }) => id))).toEqual([
+      ["heading", "mara", ...lines.slice(0, 20).map(({ id }) => id)],
+      lines.slice(20, 42).map(({ id }) => id),
+      [...lines.slice(42).map(({ id }) => id), "after"],
+    ]);
+    expect(dialogueContinuations(pages)).toEqual([
+      { more: true, continuedCharacter: null },
+      { more: true, continuedCharacter: "MARA (CONT'D)" },
+      { more: false, continuedCharacter: "MARA (CONT'D)" },
+    ]);
+  });
+
+  it("reserves room for (MORE) and (CONT'D) when splitting measured dialogue", () => {
+    const paragraphs = [
+      paragraph("ada", "character", "ADA (CONT'D)"),
+      paragraph("one", "dialogue"),
+      paragraph("two", "dialogue"),
+      paragraph("three", "dialogue"),
+    ];
+
+    const pages = paginateScreenplay(paragraphs, { ada: 40, one: 380, two: 380, three: 380 });
+
+    expect(pages).toEqual([paragraphs.slice(0, 3), paragraphs.slice(3)]);
+    expect(dialogueContinuations(pages)[1].continuedCharacter).toBe("ADA (CONT'D)");
+  });
+
+  it("starts a split dialogue block on the next page when its opening does not fit", () => {
+    const paragraphs = [
+      paragraph("action", "action"),
+      paragraph("ada", "character", "ADA"),
+      paragraph("one", "dialogue"),
+      paragraph("two", "dialogue"),
+    ];
+
+    expect(paginateScreenplay(paragraphs, { action: 700, ada: 45, one: 500, two: 500 })).toEqual([
+      [paragraphs[0]],
+      paragraphs.slice(1, 3),
+      paragraphs.slice(3),
+    ]);
+  });
+
+  it("carries a parenthetical to the page with the dialogue it introduces", () => {
+    const paragraphs = [
+      paragraph("ada", "character", "ADA"),
+      paragraph("one", "dialogue"),
+      paragraph("aside", "parenthetical", "(quietly)"),
+      paragraph("two", "dialogue"),
+    ];
+
+    expect(paginateScreenplay(paragraphs, { ada: 45, one: 700, aside: 20, two: 300 })).toEqual([
+      paragraphs.slice(0, 2),
+      paragraphs.slice(2),
+    ]);
+  });
+
+  it("gives a single paragraph taller than a page its own page", () => {
+    const paragraphs = [
+      paragraph("before", "action"),
+      paragraph("long", "action", "word ".repeat(1200)),
+      paragraph("after", "action", "After."),
+    ];
+
+    const pages = paginateScreenplay(paragraphs);
+
+    expect(pages).toEqual([[paragraphs[0]], [paragraphs[1]], [paragraphs[2]]]);
+    expect(
+      dialogueContinuations(pages).every(
+        ({ more, continuedCharacter }) => !more && !continuedCharacter,
+      ),
+    ).toBe(true);
   });
 });

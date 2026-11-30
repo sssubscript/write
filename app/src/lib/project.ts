@@ -21,6 +21,12 @@ import {
   updateYText,
 } from "./project_document";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
+import {
+  assignMissingOrderKeys,
+  insertParagraphAt,
+  orderedParagraphs,
+  withOrderKeys,
+} from "./project_paragraph_order";
 import { PendingEdits } from "./project_pending_edits";
 import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
 import type {
@@ -63,6 +69,7 @@ export {
 
 const localOrigin = Symbol("signed-local-edit");
 const repairOrigin = Symbol("duplicate-paragraph-repair");
+const migrationOrigin = Symbol("paragraph-migration");
 
 const openingProjects = new Map<string, Promise<LocalProject>>();
 
@@ -116,6 +123,7 @@ export class LocalProject {
       const project = new LocalProject(identity, projectId, config);
       await project.persistence.whenSynced;
       project.migrateParagraphText();
+      project.migrateParagraphOrder();
       if (project.paragraphStore.length === 0) {
         if (initialParagraphs?.length)
           await project.replaceDocument(initialTitle, initialParagraphs);
@@ -148,6 +156,17 @@ export class LocalProject {
     }, localOrigin);
   }
 
+  // Documents written before paragraphs had order keys read in array order; key them in that order.
+  // Not an undoable edit, so it uses its own origin.
+  private migrateParagraphOrder() {
+    this.doc.transact(() => assignMissingOrderKeys(this.paragraphStore), migrationOrigin);
+  }
+
+  /** The paragraph maps in reading order. */
+  private orderedParagraphs() {
+    return orderedParagraphs(this.paragraphStore);
+  }
+
   private emit = () => {
     this.snapshotCache = null;
     for (const listener of this.listeners) listener();
@@ -159,7 +178,7 @@ export class LocalProject {
         title: this.meta.get("title") || "Untitled screenplay",
         logline: this.meta.get("logline") || "",
         genres: parseStoredGenres(this.meta.get("genres")),
-        paragraphs: this.paragraphStore.map(readParagraph),
+        paragraphs: this.orderedParagraphs().map(readParagraph),
         annotations: this.annotationStore.toArray(),
         operations: this.operationStore.toArray(),
         checkpoints: this.checkpointStore.toArray(),
@@ -199,7 +218,7 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(paragraphs.map(mapParagraph));
+      this.paragraphStore.push(withOrderKeys(paragraphs.map(mapParagraph)));
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.clear();
@@ -222,7 +241,7 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(paragraphs.map(mapParagraph));
+      this.paragraphStore.push(withOrderKeys(paragraphs.map(mapParagraph)));
     }, localOrigin);
     this.undoManager.clear();
     void this.signCreatedDocument(documentId, paragraphs);
@@ -340,7 +359,7 @@ export class LocalProject {
   }
 
   async insertParagraph(afterId: string, type: ScreenplayParagraph["type"]) {
-    const paragraphs = this.paragraphStore.toArray();
+    const paragraphs = this.orderedParagraphs();
     const afterIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === afterId);
     return this.insertEmptyParagraph(
       afterIndex < 0 ? paragraphs.length : afterIndex + 1,
@@ -351,7 +370,7 @@ export class LocalProject {
 
   /** Inserts an empty paragraph directly before `beforeId`, or at the end if it is missing. */
   async insertParagraphBefore(beforeId: string, type: ScreenplayParagraph["type"]) {
-    const paragraphs = this.paragraphStore.toArray();
+    const paragraphs = this.orderedParagraphs();
     const beforeIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === beforeId);
     return this.insertEmptyParagraph(
       beforeIndex < 0 ? paragraphs.length : beforeIndex,
@@ -374,7 +393,7 @@ export class LocalProject {
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      this.paragraphStore.insert(index, [mapParagraph(paragraph)]);
+      insertParagraphAt(this.paragraphStore, index, mapParagraph(paragraph));
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
@@ -383,7 +402,7 @@ export class LocalProject {
   }
 
   async moveScene(sceneId: string, beforeSceneId: string | null) {
-    const current = this.paragraphStore.toArray().map((paragraph) => ({
+    const current = this.orderedParagraphs().map((paragraph) => ({
       id: String(paragraph.get("id")),
       type: String(paragraph.get("type")) as ScreenplayParagraph["type"],
       text: paragraphText(paragraph),
@@ -410,7 +429,7 @@ export class LocalProject {
 
   async deleteParagraph(id: string) {
     if (this.paragraphStore.length <= 1) return null;
-    const paragraphs = this.paragraphStore.toArray();
+    const paragraphs = this.orderedParagraphs();
     const index = paragraphs.findIndex((paragraph) => paragraph.get("id") === id);
     if (index < 0) return null;
     const previousValue = paragraphs[Math.max(0, index - 1)].get("id");
@@ -428,7 +447,8 @@ export class LocalProject {
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
-      this.paragraphStore.delete(index, 1);
+      const arrayIndex = this.paragraphStore.toArray().indexOf(paragraphs[index]);
+      if (arrayIndex >= 0) this.paragraphStore.delete(arrayIndex, 1);
       // Notes anchored to the deleted paragraph have nothing left to point at,
       // matching how deleting annotated text inside a paragraph drops its notes.
       removeParagraphAnnotations(this.annotationStore, id);
@@ -559,7 +579,7 @@ export class LocalProject {
     this.discardPendingEdits();
     this.doc.transact(() => {
       this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.paragraphStore.push(state.paragraphs.map(mapParagraph));
+      this.paragraphStore.push(withOrderKeys(state.paragraphs.map(mapParagraph)));
       this.annotationStore.delete(0, this.annotationStore.length);
       this.annotationStore.push(state.annotations);
       this.meta.set("currentVersionId", commit.payload.id);
