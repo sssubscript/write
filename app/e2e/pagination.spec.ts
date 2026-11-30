@@ -182,9 +182,7 @@ test.describe("caret across pages", () => {
     expect(await caretParagraphIndex(page)).toBe(11);
   });
 
-  test.fixme("ArrowDown from the last paragraph of page 1 enters page 2 (#116)", async ({
-    page,
-  }) => {
+  test("ArrowDown from the last paragraph of page 1 enters page 2", async ({ page }) => {
     await importTwoPages(page);
     const [first, second] = await pageTexts(page);
 
@@ -197,9 +195,7 @@ test.describe("caret across pages", () => {
     expect(second[0]).toBe(`Action ${first.length + 1}`);
   });
 
-  test.fixme("ArrowUp from the first paragraph of page 2 enters page 1 (#116)", async ({
-    page,
-  }) => {
+  test("ArrowUp from the first paragraph of page 2 enters page 1", async ({ page }) => {
     await importTwoPages(page);
     const [first, second] = await pageTexts(page);
 
@@ -209,7 +205,7 @@ test.describe("caret across pages", () => {
     expect(await caretParagraphIndex(page)).toBe(first.length - 1);
   });
 
-  test.fixme("ArrowRight and ArrowLeft cross the page break (#116)", async ({ page }) => {
+  test("ArrowRight and ArrowLeft cross the page break", async ({ page }) => {
     await importTwoPages(page);
     const [first, second] = await pageTexts(page);
 

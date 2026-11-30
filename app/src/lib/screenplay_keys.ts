@@ -1,3 +1,4 @@
+import { stepAcrossParagraphEdge } from "./caret";
 import { editedParagraphElement, selectionOffsetsWithin } from "./dom_selection";
 import type { ParagraphType, ScreenplayParagraph } from "./fdx";
 import type { ScreenplayEditing } from "./screenplay_editing";
@@ -87,11 +88,31 @@ const runWritingKey = async (
   await action.run(context);
 };
 
-/** Handles a key press in the screenplay: a cross-paragraph replacement or a writing key. */
+const horizontalArrows: Record<string, "backward" | "forward"> = {
+  ArrowLeft: "backward",
+  ArrowRight: "forward",
+};
+
+// ArrowLeft/ArrowRight at a paragraph's start or end continue into the neighbouring paragraph,
+// including one on another page.
+const stepAcrossParagraphs = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const direction = horizontalArrows[event.key];
+  if (!direction || event.ctrlKey || event.metaKey || event.altKey) return false;
+  if (event.nativeEvent.isComposing) return false;
+  if (!stepAcrossParagraphEdge(event.currentTarget, direction, event.shiftKey)) return false;
+  event.preventDefault();
+  return true;
+};
+
+/**
+ * Handles a key press in the screenplay: stepping the caret between paragraphs, a
+ * cross-paragraph replacement, or a writing key.
+ */
 export const handleScreenplayKey = (
   editing: ScreenplayEditing,
   event: React.KeyboardEvent<HTMLDivElement>,
 ) => {
+  if (stepAcrossParagraphs(event)) return;
   if (replaceSelectionAcrossElements(editing, event)) return;
   const paragraphElement = editedParagraphElement(event.target);
   const paragraph = editing.paragraphs.find(
