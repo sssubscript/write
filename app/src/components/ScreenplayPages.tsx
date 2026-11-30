@@ -1,6 +1,7 @@
 import { type RefObject, useRef, useState } from "react";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
+import { dialogueContinuations } from "../lib/pagination";
 import type { LocalProject } from "../lib/project";
 import { ParagraphView, type ParagraphViewContext } from "./ParagraphView";
 import { RemotePointers } from "./RemotePresence";
@@ -62,6 +63,7 @@ export function ScreenplayPages({
   const lastParagraph = context.liveParagraphs.at(-1);
   const showsAddElementButton = editable && lastParagraph !== undefined;
   const paragraphContext = { ...context, hoveredParagraphId };
+  const continuations = singlePageMode ? [] : dialogueContinuations(pages);
 
   const updateHoveredParagraph = (event: React.MouseEvent<HTMLElement>) => {
     const nextParagraphId = paragraphAtPointer(event)?.dataset.paragraphId || null;
@@ -73,6 +75,7 @@ export function ScreenplayPages({
       {pages.map((page, pageIndex) => {
         const isFirstPage = pageIndex === 0;
         const isLastPage = pageIndex === pages.length - 1;
+        const continuation = continuations[pageIndex];
         return (
           <section
             className={pageClassName(mode, isHistoryPreview)}
@@ -87,6 +90,9 @@ export function ScreenplayPages({
           >
             <RemotePointers presences={context.presences} />
             <span className="page-number">{pageIndex + 1}.</span>
+            {continuation?.continuedCharacter && (
+              <p className="dialogue-continued">{continuation.continuedCharacter}</p>
+            )}
             <div
               className="screenplay-editable"
               contentEditable={editable}
@@ -105,6 +111,7 @@ export function ScreenplayPages({
                 />
               ))}
             </div>
+            {continuation?.more && <p className="dialogue-more">(MORE)</p>}
             {isLastPage && showsAddElementButton && (
               <button
                 className="page-add-element"
