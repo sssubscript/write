@@ -6,6 +6,7 @@ import { type DeviceIdentity, digest, loadIdentity, renameIdentity, verify } fro
 import { ResilientIndexeddbPersistence } from "./persistence";
 import { type Annotation, checkpointVersion, LocalProject, nextVersionLabel } from "./project";
 import { orderedParagraphs } from "./project_paragraph_order";
+import { signalingTopicFor } from "./share_room";
 
 type Listener = (...args: unknown[]) => void;
 
@@ -39,7 +40,11 @@ const providers = vi.hoisted(() => [] as FakeProvider[]);
 type FakeProvider = {
   room: string;
   doc: Y.Doc;
-  options: { signaling: string[]; peerOpts: { config: { iceServers: RTCIceServer[] } } };
+  options: {
+    signaling: string[];
+    password?: string;
+    peerOpts: { config: { iceServers: RTCIceServer[] } };
+  };
   awareness: FakeAwareness;
   connected: boolean;
   destroyed: boolean;
@@ -713,9 +718,11 @@ describe("LocalProject collaboration", () => {
 
   it("connects through the configured signaling and ICE servers", async () => {
     const project = await openProject(script, turnConfig);
-    project.connect("room-1");
+    await project.connect("room-1");
     const [provider] = providers;
-    expect(provider.room).toBe("room-1");
+    expect(provider.room).toBe(await signalingTopicFor("room-1"));
+    expect(provider.room).not.toContain("room-1");
+    expect(provider.options.password).toBe("room-1");
     expect(provider.doc).toBe(project.doc);
     expect(provider.options.signaling).toEqual(["wss://one.example", "wss://two.example"]);
     expect(provider.options.peerOpts.config.iceServers).toEqual([
@@ -732,17 +739,32 @@ describe("LocalProject collaboration", () => {
 
   it("omits TURN when it is not configured and replaces an earlier provider", async () => {
     const project = await openProject();
-    project.connect("room-a");
-    project.connect("room-b");
+    await project.connect("room-a");
+    await project.connect("room-b");
     expect(providers[0].destroyed).toBe(true);
     expect(providers[1].options.peerOpts.config.iceServers).toEqual([
       { urls: defaultConfig.stunUrl },
     ]);
   });
 
+  it("only opens the latest room when connects overlap or disconnect wins the race", async () => {
+    const project = await openProject();
+    const first = project.connect("room-a");
+    const second = project.connect("room-b");
+    await Promise.all([first, second]);
+    expect(providers).toHaveLength(1);
+    expect(providers[0].options.password).toBe("room-b");
+
+    const pending = project.connect("room-c");
+    project.disconnect();
+    await pending;
+    expect(providers).toHaveLength(1);
+    expect(project.snapshot().connected).toBe(false);
+  });
+
   it("tracks peers and remote presences", async () => {
     const project = await openProject();
-    project.connect("room");
+    await project.connect("room");
     const [provider] = providers;
     const author = { id: "peer", name: "Peer", color: "red" };
     provider.awareness.states.set(901, {
@@ -770,7 +792,7 @@ describe("LocalProject collaboration", () => {
     project.setCursor("scene-1", 0, 0);
     project.clearPointer();
 
-    project.connect("room");
+    await project.connect("room");
     const { awareness } = providers[0];
     project.setCursor("action-1", 2, 5);
     project.setPointer(10, 20);
@@ -811,7 +833,7 @@ describe("LocalProject collaboration", () => {
 
   it("disconnects and resets presence state", async () => {
     const project = await openProject();
-    project.connect("room");
+    await project.connect("room");
     const [provider] = providers;
     provider.awareness.states.set(5, { author: { id: "x", name: "X", color: "blue" } });
     provider.fire("peers");
