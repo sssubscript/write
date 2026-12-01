@@ -227,10 +227,10 @@ test.describe("presence", () => {
     await expect(stack.locator('i[title="Bea Writer"]')).toHaveText("B");
   });
 
-  test.fixme("renaming updates the name collaborators see (#138)", async ({ alice, bob }) => {
+  test("renaming updates the name collaborators see (#138)", async ({ alice, bob }) => {
     const { bobPage } = await namedBob(alice, bob);
     const stack = alice.page.getByLabel("1 collaborators present");
-    await expect(stack.locator('i[title="Bea Writer"]')).toBeVisible();
+    await expect(stack.locator('i[title="Bea Writer"]')).toHaveText("B");
 
     await rename(bobPage, "Zed Writer");
     await expect(stack.locator('i[title="Zed Writer"]')).toHaveText("Z");
@@ -264,7 +264,7 @@ test.describe("presence", () => {
   });
 });
 
-test.fixme("the invite link's secret never reaches the signaling server (#139)", async ({
+test("the invite link's secret never reaches the signaling server (#139)", async ({
   alice,
   bob,
   broker,
