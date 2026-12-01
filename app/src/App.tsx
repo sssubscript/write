@@ -18,8 +18,8 @@ import {
   TransferStatus,
 } from "./components/TopbarActions";
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
-import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
 import { useCursorPublisher } from "./hooks/useCursorPublisher";
+import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
 import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
