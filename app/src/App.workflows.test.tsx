@@ -1231,6 +1231,31 @@ describe("collaboration", () => {
     );
     expect(local().pointer).toBeNull();
   });
+
+  it("joins the room of an invite link pasted into the open tab", async () => {
+    const title = () => host.querySelector<HTMLInputElement>(".document-title__input")?.value;
+    const connection = () => host.querySelector(".connection")?.textContent;
+    await setup();
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Beta");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => title() === "Beta");
+    expect(connection()).toContain("Local only");
+
+    // Only the fragment changes, so the page doesn't reload; the app still joins the room.
+    location.hash = "room=pasted-room";
+    await waitFor(() => providers.at(-1)?.room === "pasted-room");
+    await waitFor(() => title() && title() !== "Beta");
+    await waitFor(() => !connection()?.includes("Local only"));
+    expect(providers).toHaveLength(1);
+
+    // Another invite link moves to that room.
+    location.hash = "room=next-room";
+    await waitFor(() => providers.at(-1)?.room === "next-room");
+    expect(providers).toHaveLength(2);
+  });
 });
 
 describe("identity", () => {
