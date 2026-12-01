@@ -54,6 +54,16 @@ async function openSession(
 
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
 
+// Another script must never join the shared script's room, so leaving the script leaves the room.
+const clearSharedRoomFragment = () => {
+  const parameters = new URLSearchParams(location.hash.slice(1));
+  if (!parameters.has("room")) return;
+  parameters.delete("room");
+  const rest = parameters.toString();
+  const hash = rest ? `#${rest}` : "";
+  history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+};
+
 const joinSharedRoom = (project: LocalProject, room: string | null, analytics: Analytics) => {
   if (room) void project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
@@ -123,8 +133,14 @@ export function useProjectSession(
     return () => removeEventListener("hashchange", joinLinkedRoom);
   });
 
+  const leaveSharedRoom = () => {
+    clearSharedRoomFragment();
+    setRoom(null);
+  };
+
   const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
+      leaveSharedRoom();
       setNewScriptOpen(false);
       setNewScriptTitle("");
       setPendingProjectTitle(title);
@@ -152,6 +168,7 @@ export function useProjectSession(
   const switchScript = (nextProjectId: string, onLeave: () => void) => {
     if (nextProjectId === projectId) return;
     onLeave();
+    leaveSharedRoom();
     focus.focusParagraph(null);
     setProject(null);
     setProjectId(nextProjectId);
