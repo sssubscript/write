@@ -1241,6 +1241,30 @@ describe("collaboration", () => {
   });
 });
 
+describe("collaboration carets", () => {
+  it("publishes the local caret as it moves and clears it when the editor loses focus", async () => {
+    history.replaceState(null, "", "/#room=caret-room");
+    await setup();
+    await waitFor(() => providers.length > 0);
+    const local = () => providers.at(-1)!.awareness.getLocalState()!;
+    await type(0, "INT. DINER - NIGHT");
+    const paragraphId = paragraphs()[0].dataset.paragraphId!;
+
+    editable().focus();
+    await waitFor(() => document.activeElement === editable());
+    placeCaret(paragraphs()[0], 4);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(local().cursor).toEqual({ paragraphId, anchor: 4, head: 4 });
+
+    placeCaret(paragraphs()[0], 4, 9);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(local().cursor).toEqual({ paragraphId, anchor: 4, head: 9 });
+
+    button("Share draft", host).focus();
+    await waitFor(() => local().cursor === null);
+  });
+});
+
 describe("identity", () => {
   it("renames the local device and offers sign-in when signed out", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>

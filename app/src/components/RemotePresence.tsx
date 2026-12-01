@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { caretRectIn, paragraphEditor } from "../lib/caret";
 import type { CollaboratorPresence } from "../lib/project";
 
 const caretMirrorStyle = (textarea: HTMLTextAreaElement) => {
@@ -23,19 +24,40 @@ const caretPosition = (textarea: HTMLTextAreaElement, textBefore: string) => {
   return position;
 };
 
+// Positions a caret over a contentEditable paragraph editor, relative to the caret's own
+// positioned ancestor. Divides by that ancestor's rendered scale so CSS zoom does not skew it.
+const editorCaretPosition = (editor: HTMLElement, origin: HTMLElement, offset: number) => {
+  const caret = caretRectIn(editor, offset);
+  const bounds = origin.getBoundingClientRect();
+  const scale = origin.offsetWidth ? bounds.width / origin.offsetWidth || 1 : 1;
+  return {
+    left: (caret.left - bounds.left) / scale - origin.clientLeft,
+    top: (caret.top - bounds.top) / scale - origin.clientTop,
+  };
+};
+
 export function RemoteCaret({ presence, text }: { presence: CollaboratorPresence; text: string }) {
   const [position, setPosition] = useState({ left: 0, top: 0 });
+  const caret = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
     if (!presence.cursor) return;
+    const head = Math.min(presence.cursor.head, text.length);
+    const editor = paragraphEditor(presence.cursor.paragraphId);
+    const origin = caret.current?.offsetParent;
+    if (editor && origin instanceof HTMLElement) {
+      setPosition(editorCaretPosition(editor, origin, head));
+      return;
+    }
     const textarea = document.querySelector<HTMLTextAreaElement>(
       `textarea[data-paragraph-id="${CSS.escape(presence.cursor.paragraphId)}"]`,
     );
-    if (textarea) setPosition(caretPosition(textarea, text.slice(0, presence.cursor.head)));
+    if (textarea) setPosition(caretPosition(textarea, text.slice(0, head)));
   }, [presence.cursor, text]);
 
   return (
     <span
+      ref={caret}
       className="remote-caret"
       contentEditable={false}
       style={{ left: position.left, top: position.top, background: presence.author.color }}

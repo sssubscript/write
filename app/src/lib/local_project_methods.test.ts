@@ -808,7 +808,7 @@ describe("LocalProject collaboration", () => {
   it("publishes a renamed identity to collaborators and signs later edits with it", async () => {
     const project = await openProject();
     project.setIdentity(identity);
-    project.connect("room");
+    await project.connect("room");
     const { awareness } = providers[0];
     expect(awareness.localState().author.name).toBe(identity.name);
 

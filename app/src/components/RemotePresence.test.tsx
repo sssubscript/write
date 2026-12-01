@@ -137,6 +137,78 @@ describe("RemoteCaret", () => {
   });
 });
 
+describe("RemoteCaret in a contentEditable paragraph", () => {
+  // jsdom does no layout: the caret's positioned ancestor is the rendering container, which
+  // sits at (100, 200) at 500px wide, and the browser puts the measured caret at (150, 240).
+  const stubEditorLayout = (renderedWidth = 500) => {
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("remote-caret") ? container : null;
+    });
+    vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 200, renderedWidth, 300),
+    );
+    vi.spyOn(container, "offsetWidth", "get").mockReturnValue(500);
+    const measured: number[] = [];
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value(this: Range) {
+        measured.push(this.startOffset);
+        return [{ left: 150, top: 240, height: 20 }];
+      },
+    });
+    return measured;
+  };
+
+  const addEditor = (paragraphId: string, text: string) => {
+    const editor = document.createElement("div");
+    editor.className = "paragraph-editor";
+    editor.dataset.paragraphId = paragraphId;
+    editor.textContent = text;
+    document.body.append(editor);
+    return editor;
+  };
+
+  afterEach(() => {
+    delete (Range.prototype as Partial<Range>).getClientRects;
+  });
+
+  it("places the caret at the measured offset relative to its positioned ancestor", () => {
+    addEditor("p-1", "Hello world");
+    addTextarea("p-1");
+    const measured = stubEditorLayout();
+
+    render(
+      <RemoteCaret
+        presence={presence({ cursor: { paragraphId: "p-1", anchor: 3, head: 5 } })}
+        text="Hello world"
+      />,
+    );
+
+    expect(measured).toEqual([5]);
+    expect(caret()?.style.left).toBe("50px");
+    expect(caret()?.style.top).toBe("40px");
+  });
+
+  it("undoes the ancestor's CSS zoom and clamps a head past the end of the text", () => {
+    addEditor("p-1", "Hi");
+    const measured = stubEditorLayout(400);
+
+    render(
+      <RemoteCaret
+        presence={presence({ cursor: { paragraphId: "p-1", anchor: 9, head: 9 } })}
+        text="Hi"
+      />,
+    );
+
+    expect(measured).toEqual([2]);
+    // (150 - 100) / 0.8 and (240 - 200) / 0.8
+    expect(caret()?.style.left).toBe("62.5px");
+    expect(caret()?.style.top).toBe("50px");
+  });
+});
+
 describe("RemotePointers", () => {
   it("renders a pointer only for presences that have one", () => {
     render(
