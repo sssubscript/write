@@ -1289,6 +1289,20 @@ describe("identity", () => {
     await click(button("Sign In", host));
   });
 
+  it("publishes a renamed device to collaborators already in the room", async () => {
+    history.replaceState(null, "", "/#room=writers-room");
+    await setup();
+    await waitFor(() => providers.length > 0);
+    const author = () => providers.at(-1)!.awareness.getLocalState()!.author as { name: string };
+    const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
+    expect(author().name).toBe(name.value);
+
+    name.value = "Bravo Writer";
+    name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await waitFor(() => author().name === "Bravo Writer");
+    expect(providers).toHaveLength(1);
+  });
+
   it("shows the verified account from the identity provider", async () => {
     const keys = await crypto.subtle.generateKey(
       {

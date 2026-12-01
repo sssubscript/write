@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { defaultConfig, type WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
-import { type DeviceIdentity, digest, loadIdentity, verify } from "./identity";
+import { type DeviceIdentity, digest, loadIdentity, renameIdentity, verify } from "./identity";
 import { ResilientIndexeddbPersistence } from "./persistence";
 import { type Annotation, checkpointVersion, LocalProject, nextVersionLabel } from "./project";
 import { orderedParagraphs } from "./project_paragraph_order";
@@ -781,6 +781,32 @@ describe("LocalProject collaboration", () => {
     project.clearCursor();
     project.clearPointer();
     expect(awareness.localState()).toMatchObject({ cursor: null, pointer: null });
+  });
+
+  it("publishes a renamed identity to collaborators and signs later edits with it", async () => {
+    const project = await openProject();
+    project.setIdentity(identity);
+    project.connect("room");
+    const { awareness } = providers[0];
+    expect(awareness.localState().author.name).toBe(identity.name);
+
+    const renamed = await renameIdentity(identity, "Bravo Writer", defaultConfig);
+    try {
+      project.setIdentity(renamed);
+      expect(awareness.localState().author).toEqual({
+        id: identity.id,
+        name: "Bravo Writer",
+        color: expect.stringMatching(/^hsl\(\d+ 68% 58%\)$/),
+      });
+
+      project.updateParagraph("action-1", "A kettle screams.");
+      await project.flushPendingEdits();
+      const operation = lastOperation(project);
+      expect(operation.author).toMatchObject({ id: identity.id, name: "Bravo Writer" });
+      expect(await verify(operation)).toBe(true);
+    } finally {
+      await renameIdentity(renamed, identity.name, defaultConfig);
+    }
   });
 
   it("disconnects and resets presence state", async () => {
