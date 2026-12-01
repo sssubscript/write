@@ -263,7 +263,7 @@ Without a bridge every call is a silent no-op. Write emits `document created`, `
 Everything Write depends on can be run by you:
 
 - **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from anywhere, or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
-- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
+- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Share links carry a room key in the URL fragment that never leaves the browser: relays only see a hash of it as the signaling topic, and the key encrypts every signaling message, so a relay can't join a room or read a draft. Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
 - **STUN** defaults to Google's free public STUN server, which is enough for most direct peer connections and requires no setup.
 - **TURN** is optional and only needed for peers behind especially restrictive NATs/firewalls that can't connect directly. Point `VITE_TURN_URL` (plus username/credential) at any standard TURN server (e.g. [coturn](https://github.com/coturn/coturn)) if you need it.
 
