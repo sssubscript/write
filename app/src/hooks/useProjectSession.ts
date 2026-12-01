@@ -56,7 +56,7 @@ const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room")
 
 const joinSharedRoom = (project: LocalProject, analytics: Analytics) => {
   const room = sharedRoom();
-  if (room) project.connect(room);
+  if (room) void project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
 };
 
