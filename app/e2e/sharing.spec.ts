@@ -83,20 +83,16 @@ async function rename(page: Page, name: string) {
 async function sharedPilot(alice: Writer, bob: Writer) {
   await openFreshDraft(alice.page);
   await setTitle(alice.page, "Shared Pilot");
-  await typeParagraphs(alice.page, ["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."]);
+  await typeParagraphs(alice.page, PILOT);
   const link = await share(alice.page);
   await closeShareDialog(alice.page);
   const bobPage = await join(bob, link);
-  // Until #135 is fixed, joining also merges Bob's own fresh draft (an empty Scene heading and a
-  // default title that can win over Alice's), so wait only for Alice's paragraphs to arrive.
-  await expect.poll(() => written(bobPage)).toEqual(PILOT);
+  await expect(title(bobPage)).toHaveValue("Shared Pilot");
+  await expect.poll(() => texts(bobPage)).toEqual(PILOT);
   return { link, bobPage };
 }
 
 const PILOT = ["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."];
-
-/** The non-empty paragraph texts, ignoring the empty heading #135 merges in. */
-const written = async (page: Page) => (await texts(page)).filter(Boolean);
 
 /** Clicks the end of the paragraph whose text is `text`. */
 async function clickEndOf(page: Page, text: string) {
@@ -115,12 +111,12 @@ test("a shared draft syncs title, paragraphs and typing both ways", async ({ ali
   await clickEndOf(bobPage, "Mara climbs the stairs.");
   await bobPage.keyboard.type(" Bob was here.");
   await expect
-    .poll(() => written(alice.page))
+    .poll(() => texts(alice.page))
     .toEqual(["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs. Bob was here."]);
 
   await clickEndOf(alice.page, "INT. LIGHTHOUSE - NIGHT");
   await alice.page.keyboard.type(" AGAIN");
-  await expect.poll(() => written(bobPage)).toContain("INT. LIGHTHOUSE - NIGHT AGAIN");
+  await expect.poll(() => texts(bobPage)).toContain("INT. LIGHTHOUSE - NIGHT AGAIN");
 
   await setTitle(alice.page, "Shared Pilot, Revised");
   await expect(title(bobPage)).toHaveValue("Shared Pilot, Revised");
@@ -128,7 +124,7 @@ test("a shared draft syncs title, paragraphs and typing both ways", async ({ ali
   await expect(title(alice.page)).toHaveValue("Shared Pilot, Bob's Cut");
 });
 
-test.fixme("joining keeps the recipient's own draft out of the shared script (#135)", async ({
+test("joining keeps the recipient's own draft out of the shared script (#135)", async ({
   alice,
   bob,
 }) => {
@@ -160,7 +156,7 @@ test.fixme("joining keeps the recipient's own draft out of the shared script (#1
   expect(found).toBe(true);
 });
 
-test.fixme("a sharer's reload reopens the shared script without leaking their draft (#135)", async ({
+test("a sharer's reload reopens the shared script without leaking their draft (#135)", async ({
   alice,
   bob,
 }) => {
@@ -195,7 +191,7 @@ test("switching scripts leaves the room and never syncs the other script (#136)"
   await expect(connection(bobPage)).toHaveText("1 in room");
 
   await bobPage.waitForTimeout(1000);
-  expect(await written(bobPage)).toEqual(PILOT);
+  expect(await texts(bobPage)).toEqual(PILOT);
   await expect(title(bobPage)).not.toHaveValue("Unshared");
 });
 
@@ -207,7 +203,7 @@ test("pasting an invite link into an open tab joins the room (#140)", async ({ a
   await openFreshDraft(bob.page);
   await bob.page.goto(link);
   await expect(connection(bob.page)).toHaveText("2 in room");
-  await expect.poll(() => written(bob.page)).toEqual(PILOT);
+  await expect.poll(() => texts(bob.page)).toEqual(PILOT);
 });
 
 test.describe("presence", () => {
