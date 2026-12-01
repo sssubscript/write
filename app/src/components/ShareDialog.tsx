@@ -49,9 +49,9 @@ export function ShareDialog({
       <div className="privacy-note">
         <span>◉</span>
         <p>
-          <strong>Peer-to-peer, not end-to-end</strong>The script syncs directly between browsers
-          in the room over connections encrypted in transit, and no server stores it. Anyone who
-          knows the link, including whoever runs the signaling relay, could join and read it.
+          <strong>Peer-to-peer, not end-to-end</strong>The script syncs directly between browsers in
+          the room over connections encrypted in transit, and no server stores it. Anyone who knows
+          the link, including whoever runs the signaling relay, could join and read it.
         </p>
       </div>
     </DialogShell>
