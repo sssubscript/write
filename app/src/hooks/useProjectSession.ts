@@ -138,9 +138,15 @@ export function useProjectSession(
     saveLastOpenedScript(nextProjectId);
   };
 
+  // A rename must reach the open project too, so collaborators and new edits see the new name.
+  const renameIdentity = (next: DeviceIdentity) => {
+    setIdentity(next);
+    project?.setIdentity(next);
+  };
+
   return {
     identity,
-    setIdentity,
+    setIdentity: renameIdentity,
     project,
     projectId,
     scripts,

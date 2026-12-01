@@ -99,7 +99,7 @@ export class LocalProject {
   private sign = <T>(payload: T) => signPayload(this.identity, payload, this.config);
 
   private constructor(
-    readonly identity: DeviceIdentity,
+    private identity: DeviceIdentity,
     projectId: string,
     private readonly config: WriteConfig,
   ) {
@@ -647,11 +647,7 @@ export class LocalProject {
       signaling,
       peerOpts: { config: { iceServers } },
     });
-    this.provider.awareness.setLocalStateField("author", {
-      id: this.identity.id,
-      name: this.identity.name,
-      color: presenceColor(this.identity.id),
-    });
+    this.publishAuthor();
     const refresh = () => {
       this.peerCount = Math.max(0, this.provider!.awareness.getStates().size - 1);
       this.emit();
@@ -660,6 +656,20 @@ export class LocalProject {
     this.provider.on("peers", refresh);
     this.provider.awareness.on("change", refresh);
     refresh();
+  }
+
+  /** Adopts a renamed device identity for collaborators' presence and newly signed edits. */
+  setIdentity(identity: DeviceIdentity) {
+    this.identity = identity;
+    this.publishAuthor();
+  }
+
+  private publishAuthor() {
+    this.provider?.awareness.setLocalStateField("author", {
+      id: this.identity.id,
+      name: this.identity.name,
+      color: presenceColor(this.identity.id),
+    });
   }
 
   private remotePresences(): CollaboratorPresence[] {
