@@ -8,7 +8,6 @@ import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
   initialScriptId,
   listScripts,
-  roomForScript,
   type ScriptRecord,
   saveLastOpenedScript,
   saveScript,
@@ -63,22 +62,21 @@ const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room")
 const joinedRoom = (room: string | null, projectId: string) =>
   room && scriptForRoom(room) === projectId ? room : null;
 
-/** Points the URL's share room at the given script's room, or drops it for a local script. */
-const showRoomOf = (projectId: string) => {
-  const parameters = new URLSearchParams(location.hash.slice(1));
-  const room = roomForScript(projectId) ?? null;
-  if (room) parameters.set("room", room);
-  else parameters.delete("room");
-  const hash = parameters.toString();
-  history.replaceState(null, "", `${location.pathname}${location.search}${hash ? `#${hash}` : ""}`);
-  return room;
-};
-
 /** The script a share link opens, remembered as the last-open script so a reload reopens it. */
 const openRoomScript = (room: string) => {
   const id = scriptIdForRoom(room);
   saveLastOpenedScript(id);
   return id;
+};
+
+// Another script must never join the shared script's room, so leaving the script leaves the room.
+const clearSharedRoomFragment = () => {
+  const parameters = new URLSearchParams(location.hash.slice(1));
+  if (!parameters.has("room")) return;
+  parameters.delete("room");
+  const rest = parameters.toString();
+  const hash = rest ? `#${rest}` : "";
+  history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
 };
 
 const joinSharedRoom = (project: LocalProject, room: string | null, analytics: Analytics) => {
@@ -137,8 +135,8 @@ export function useProjectSession(
 
   // Pasting an invite link into this tab only changes the URL fragment, which doesn't reload the
   // page, so join the link's room the same way opening it in a new tab would. Sharing updates the
-  // fragment with replaceState, which fires no hashchange.
-  // A link to the open script's own room changes nothing.
+  // fragment with replaceState, which fires no hashchange, and a link to the open script's own
+  // room changes nothing.
   const openScript = useRef(projectId);
   openScript.current = projectId;
   useEffect(() => {
@@ -155,8 +153,14 @@ export function useProjectSession(
     return () => removeEventListener("hashchange", joinLinkedRoom);
   });
 
+  const leaveSharedRoom = () => {
+    clearSharedRoomFragment();
+    setRoom(null);
+  };
+
   const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
+      leaveSharedRoom();
       setNewScriptOpen(false);
       setNewScriptTitle("");
       setPendingProjectTitle(title);
@@ -164,7 +168,6 @@ export function useProjectSession(
       setScenePanelTab("scripts");
       setProject(null);
       setProjectId(nextProjectId);
-      setRoom(showRoomOf(nextProjectId));
     });
     saveLastOpenedScript(nextProjectId);
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
@@ -185,9 +188,9 @@ export function useProjectSession(
   const switchScript = (nextProjectId: string, onLeave: () => void) => {
     if (nextProjectId === projectId) return;
     onLeave();
+    leaveSharedRoom();
     focus.focusParagraph(null);
     setProject(null);
-    setRoom(showRoomOf(nextProjectId));
     setProjectId(nextProjectId);
     saveLastOpenedScript(nextProjectId);
   };
