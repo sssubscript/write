@@ -199,18 +199,15 @@ test.fixme("switching scripts leaves the room and never syncs the other script (
   await expect(title(bobPage)).not.toHaveValue("Unshared");
 });
 
-test.fixme("pasting an invite link into an open tab joins the room (#140)", async ({
-  alice,
-  bob,
-}) => {
+test("pasting an invite link into an open tab joins the room (#140)", async ({ alice, bob }) => {
   await openFreshDraft(alice.page);
-  await setTitle(alice.page, "Shared Pilot");
+  await typeParagraphs(alice.page, PILOT);
   const link = await share(alice.page);
 
   await openFreshDraft(bob.page);
   await bob.page.goto(link);
   await expect(connection(bob.page)).toHaveText("2 in room");
-  await expect(title(bob.page)).toHaveValue("Shared Pilot");
+  await expect.poll(() => written(bob.page)).toEqual(PILOT);
 });
 
 test.describe("presence", () => {
@@ -236,7 +233,7 @@ test.describe("presence", () => {
     await expect(stack.locator('i[title="Zed Writer"]')).toHaveText("Z");
   });
 
-  test.fixme("a collaborator's caret appears in the paragraph they edit (#137)", async ({
+  test("a collaborator's caret appears in the paragraph they edit (#137)", async ({
     alice,
     bob,
   }) => {
