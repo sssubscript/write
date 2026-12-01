@@ -33,12 +33,15 @@ class FakeAwareness {
     for (const listener of this.listeners) listener();
   }
 }
-const providers = vi.hoisted(() => [] as Array<{ room: string; awareness: FakeAwareness }>);
+const providers = vi.hoisted(
+  () => [] as Array<{ room: string; awareness: FakeAwareness; destroyed: boolean }>,
+);
 vi.mock("y-webrtc", () => ({
   WebrtcProvider: class {
     awareness: FakeAwareness;
     room: string;
     connected = true;
+    destroyed = false;
     constructor(room: string, doc: { clientID: number }) {
       this.room = room;
       this.awareness = new FakeAwareness();
@@ -47,7 +50,9 @@ vi.mock("y-webrtc", () => ({
       providers.push(this);
     }
     on() {}
-    destroy() {}
+    destroy() {
+      this.destroyed = true;
+    }
   },
 }));
 
@@ -1201,6 +1206,46 @@ describe("collaboration", () => {
     await click(button("Annotate", host));
     await waitFor(() => host.querySelector('[aria-label="Peer 7\'s cursor"]'));
     expect(host.querySelector<HTMLElement>(".remote-caret")!.textContent).toBe("Peer 7");
+  });
+
+  it("leaves the shared room when creating or switching to another script", async () => {
+    const room = () => new URLSearchParams(location.hash.slice(1)).get("room");
+    const connection = () => host.querySelector(".connection")?.textContent;
+    await setup();
+    await type(0, "INT. SHARED - DAY");
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    const shared = providers.at(-1)!;
+    expect(room()).toBe(shared.room);
+
+    // Creating a script leaves the room: the fragment goes and the new script stays local.
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Private Script");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => paragraphs().length === 1 && texts()[0] === "");
+    expect(room()).toBeNull();
+    expect(shared.destroyed).toBe(true);
+    expect(providers.at(-1)).toBe(shared);
+    expect(connection()).toContain("Local only");
+
+    // Sharing again, then switching back to the first script, leaves that room too.
+    history.replaceState(null, "", `/#mode=edit`);
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    const second = providers.at(-1)!;
+    expect(second).not.toBe(shared);
+    await click(button(/^Scripts/, host));
+    await click(
+      [...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)")]
+        .find((script) => !script.classList.contains("is-active"))!,
+    );
+    await waitFor(() => texts()[0] === "INT. SHARED - DAY");
+    expect(location.hash).toBe("#mode=edit");
+    expect(second.destroyed).toBe(true);
+    expect(providers.at(-1)).toBe(second);
+    expect(connection()).toContain("Local only");
   });
 
   it("joins the room in the link and publishes the local pointer", async () => {
