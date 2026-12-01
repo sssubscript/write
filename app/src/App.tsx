@@ -19,6 +19,7 @@ import {
 } from "./components/TopbarActions";
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
 import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
+import { useCursorPublisher } from "./hooks/useCursorPublisher";
 import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
@@ -62,6 +63,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   useSavedScriptTitle(session, snapshot);
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
   const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
+  useCursorPublisher(project);
   useKeyboardShortcuts(project, mode, history.isHistoryPreview);
   useToolShortcuts(mode, setTool);
   const editing = useScreenplayEditing({
