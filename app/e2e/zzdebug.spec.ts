@@ -1,17 +1,36 @@
-import { test, expect } from "@playwright/test";
+import { test } from "@playwright/test";
+import { openFreshDraft, renderedParagraphs, typeParagraphs } from "./helpers";
 import { SignalingBroker } from "./signaling";
+
 test.use({ launchOptions: { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] } });
 test("dbg", async ({ browser, baseURL }) => {
   const broker = new SignalingBroker();
-  const a = await browser.newContext({ baseURL }); await broker.attach(a);
-  const b = await browser.newContext({ baseURL }); await broker.attach(b);
-  const pa = await a.newPage(); const pb = await b.newPage();
-  pa.on("console", m => console.log("A:", m.text().slice(0,200)));
-  pb.on("console", m => console.log("B:", m.text().slice(0,200)));
-  await pa.goto("/"); await pa.waitForTimeout(1500);
+  const a = await browser.newContext({ baseURL });
+  await broker.attach(a);
+  const b = await browser.newContext({ baseURL });
+  await broker.attach(b);
+  const pa = await a.newPage();
+  await openFreshDraft(pa);
+  await pa.getByLabel("Screenplay title").fill("Shared Pilot");
+  await pa.getByLabel("Screenplay title").press("Enter");
+  await typeParagraphs(pa, ["INT. X", "Mara."]);
   await pa.getByRole("button", { name: "Share draft" }).click();
   const link = await pa.getByRole("dialog").getByRole("textbox").inputValue();
-  await pb.goto(link); await pb.waitForTimeout(8000);
-  const s=new Set(broker.frames.map(f=>{try{const m=JSON.parse(f);return m.data?.type+":"+((m.data?.signal?.candidate?.candidate||"").slice(0,70)||m.data?.signal?.type||(m.data?.signal?.candidate?m.data.signal.candidate.candidate.slice(0,60):""))}catch{return "x"}}));console.log([...s].slice(0,30));
-  console.log("A conn", await pa.locator(".connection").textContent(), "B conn", await pb.locator(".connection").textContent());
+  await pa.getByRole("button", { name: "Done" }).click();
+  const pb = await b.newPage();
+  await pb.goto(link);
+  for (let i = 0; i < 6; i++) {
+    await pb.waitForTimeout(1500);
+    console.log(
+      i,
+      await pa.locator(".connection").textContent(),
+      "|",
+      await pb.locator(".connection").textContent(),
+      "|",
+      await pb.getByLabel("Screenplay title").inputValue(),
+      JSON.stringify(await renderedParagraphs(pb)),
+      "A:",
+      JSON.stringify(await renderedParagraphs(pa)),
+    );
+  }
 });

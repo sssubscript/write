@@ -10,7 +10,8 @@ type SignalMessage = { type?: string; topics?: unknown; topic?: unknown };
 export class SignalingBroker {
   /** Every text frame received from or sent to a browser, in order. */
   readonly frames: string[] = [];
-  private readonly topics = new Map<string, Set<WebSocketRoute>>();
+  /** Subscribers by relay URL, then topic: each configured relay is a separate server. */
+  private readonly relays = new Map<string, Map<string, Set<WebSocketRoute>>>();
 
   async attach(context: BrowserContext) {
     // Leave the dev server's own sockets (Vite HMR) alone.
@@ -18,6 +19,9 @@ export class SignalingBroker {
   }
 
   private accept(ws: WebSocketRoute) {
+    const relay = ws.url();
+    if (!this.relays.has(relay)) this.relays.set(relay, new Map());
+    const topics = this.relays.get(relay) as Map<string, Set<WebSocketRoute>>;
     const subscribed = new Set<string>();
     ws.onMessage((raw) => {
       const text = typeof raw === "string" ? raw : raw.toString("utf8");
@@ -28,31 +32,36 @@ export class SignalingBroker {
       } catch {
         return;
       }
-      this.handle(ws, subscribed, message);
+      this.handle(ws, topics, subscribed, message);
     });
     ws.onClose(() => {
-      for (const topic of subscribed) this.topics.get(topic)?.delete(ws);
+      for (const topic of subscribed) topics.get(topic)?.delete(ws);
     });
   }
 
-  private handle(ws: WebSocketRoute, subscribed: Set<string>, message: SignalMessage) {
+  private handle(
+    ws: WebSocketRoute,
+    registry: Map<string, Set<WebSocketRoute>>,
+    subscribed: Set<string>,
+    message: SignalMessage,
+  ) {
     const topics = Array.isArray(message.topics) ? message.topics.map(String) : [];
     switch (message.type) {
       case "subscribe":
         for (const topic of topics) {
           subscribed.add(topic);
-          if (!this.topics.has(topic)) this.topics.set(topic, new Set());
-          this.topics.get(topic)?.add(ws);
+          if (!registry.has(topic)) registry.set(topic, new Set());
+          registry.get(topic)?.add(ws);
         }
         break;
       case "unsubscribe":
         for (const topic of topics) {
           subscribed.delete(topic);
-          this.topics.get(topic)?.delete(ws);
+          registry.get(topic)?.delete(ws);
         }
         break;
       case "publish": {
-        const receivers = this.topics.get(String(message.topic)) ?? new Set();
+        const receivers = registry.get(String(message.topic)) ?? new Set();
         const outbound = JSON.stringify({ ...message, clients: receivers.size });
         for (const receiver of receivers) this.send(receiver, outbound);
         break;

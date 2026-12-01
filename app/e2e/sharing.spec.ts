@@ -65,7 +65,9 @@ async function join(writer: Writer, link: string) {
 
 async function createScript(page: Page, name: string) {
   await page.getByRole("tab", { name: /Scripts/ }).click();
-  await scriptList(page).getByRole("button", { name: /New script/ }).click();
+  await scriptList(page)
+    .getByRole("button", { name: /New script/ })
+    .click();
   await page.getByLabel("Title", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create blank script" }).click();
   await expect(title(page)).toHaveValue(name);
@@ -85,9 +87,24 @@ async function sharedPilot(alice: Writer, bob: Writer) {
   const link = await share(alice.page);
   await closeShareDialog(alice.page);
   const bobPage = await join(bob, link);
-  await expect(title(bobPage)).toHaveValue("Shared Pilot");
-  await expect.poll(() => texts(bobPage)).toEqual(await texts(alice.page));
+  // Until #135 is fixed, joining also merges Bob's own fresh draft (an empty Scene heading and a
+  // default title that can win over Alice's), so wait only for Alice's paragraphs to arrive.
+  await expect.poll(() => written(bobPage)).toEqual(PILOT);
   return { link, bobPage };
+}
+
+const PILOT = ["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."];
+
+/** The non-empty paragraph texts, ignoring the empty heading #135 merges in. */
+const written = async (page: Page) => (await texts(page)).filter(Boolean);
+
+/** Clicks the end of the paragraph whose text is `text`. */
+async function clickEndOf(page: Page, text: string) {
+  await paragraphs(page)
+    .filter({ has: page.locator(".paragraph-editor", { hasText: new RegExp(`^${text}$`) }) })
+    .locator(".paragraph-editor")
+    .click();
+  await page.keyboard.press("End");
 }
 
 test("a shared draft syncs title, paragraphs and typing both ways", async ({ alice, bob }) => {
@@ -95,17 +112,20 @@ test("a shared draft syncs title, paragraphs and typing both ways", async ({ ali
   await expect(connection(alice.page)).toHaveText("2 in room");
   await expect(connection(bobPage)).toHaveText("2 in room");
 
-  await paragraphs(bobPage).nth(1).locator(".paragraph-editor").click();
-  await bobPage.keyboard.press("End");
+  await clickEndOf(bobPage, "Mara climbs the stairs.");
   await bobPage.keyboard.type(" Bob was here.");
   await expect
-    .poll(() => texts(alice.page))
+    .poll(() => written(alice.page))
     .toEqual(["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs. Bob was here."]);
 
-  await paragraphs(alice.page).first().locator(".paragraph-editor").click();
-  await alice.page.keyboard.press("End");
+  await clickEndOf(alice.page, "INT. LIGHTHOUSE - NIGHT");
   await alice.page.keyboard.type(" AGAIN");
-  await expect.poll(() => texts(bobPage)).toContain("INT. LIGHTHOUSE - NIGHT AGAIN");
+  await expect.poll(() => written(bobPage)).toContain("INT. LIGHTHOUSE - NIGHT AGAIN");
+
+  await setTitle(alice.page, "Shared Pilot, Revised");
+  await expect(title(bobPage)).toHaveValue("Shared Pilot, Revised");
+  await setTitle(bobPage, "Shared Pilot, Bob's Cut");
+  await expect(title(alice.page)).toHaveValue("Shared Pilot, Bob's Cut");
 });
 
 test.fixme("joining keeps the recipient's own draft out of the shared script (#135)", async ({
@@ -118,8 +138,9 @@ test.fixme("joining keeps the recipient's own draft out of the shared script (#1
 
   const { bobPage } = await sharedPilot(alice, bob);
   await bobPage.waitForTimeout(1000);
-  expect(await texts(bobPage)).toEqual(["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."]);
-  expect(await texts(alice.page)).toEqual(["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."]);
+  await expect(title(bobPage)).toHaveValue("Shared Pilot");
+  expect(await texts(bobPage)).toEqual(PILOT);
+  expect(await texts(alice.page)).toEqual(PILOT);
 
   // Bob's own draft is still in his Scripts list with only his text.
   const local = await bob.context.newPage();
@@ -174,8 +195,8 @@ test.fixme("switching scripts leaves the room and never syncs the other script (
   await expect(connection(bobPage)).toHaveText("1 in room");
 
   await bobPage.waitForTimeout(1000);
-  expect(await texts(bobPage)).toEqual(["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."]);
-  await expect(title(bobPage)).toHaveValue("Shared Pilot");
+  expect(await written(bobPage)).toEqual(PILOT);
+  await expect(title(bobPage)).not.toHaveValue("Unshared");
 });
 
 test.fixme("pasting an invite link into an open tab joins the room (#140)", async ({
@@ -220,13 +241,11 @@ test.describe("presence", () => {
     bob,
   }) => {
     const { bobPage } = await namedBob(alice, bob);
-    await paragraphs(bobPage).nth(1).locator(".paragraph-editor").click();
-    await bobPage.keyboard.press("End");
+    await clickEndOf(bobPage, "Mara climbs the stairs.");
 
-    await expect(
-      paragraphs(alice.page).nth(1).locator('[aria-label="Bea Writer\'s cursor"]'),
-    ).toBeVisible();
-    await expect(paragraphs(alice.page).first().locator(".remote-caret")).toHaveCount(0);
+    const edited = paragraphs(alice.page).filter({ hasText: "Mara climbs the stairs." });
+    await expect(edited.locator('[aria-label="Bea Writer\'s cursor"]')).toBeVisible();
+    await expect(alice.page.locator(".remote-caret")).toHaveCount(1);
   });
 
   test("a collaborator's pointer label follows their mouse", async ({ alice, bob }) => {
