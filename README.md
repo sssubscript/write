@@ -12,7 +12,7 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 ## What it does
 
 - **Local-first**: your project is stored in IndexedDB in your own browser. Nothing is uploaded unless you choose to share it.
-- **Peer-to-peer collaboration**: share a link and collaborators sync directly with you over WebRTC ([Yjs](https://yjs.dev/) + [y-webrtc](https://github.com/yjs/y-webrtc)). There's no central server that stores your document.
+- **Peer-to-peer collaboration**: share a link and collaborators sync directly with you over WebRTC ([Yjs](https://yjs.dev/) + [y-webrtc](https://github.com/yjs/y-webrtc)). There's no central server that stores your document. See [Sharing and collaboration](#sharing-and-collaboration) for how a share link works and what it exposes.
 - **Signed provenance**: every edit and annotation is signed with a device-local Ed25519 key, so you can always verify who wrote or commented on a passage (see [Notes and annotations](#notes-and-annotations)).
 - **No account required**: a self-issued, device-bound identity is created automatically. Give your device a name and start writing.
 - **Screenplay-native editing**: scene headings, action, dialogue, and the rest of standard screenplay format, with Final Draft (FDX) import and export (see [Importing and exporting](#importing-and-exporting) for what carries over).
@@ -170,6 +170,60 @@ What an import keeps and what it drops:
 
 **Export FDX writes a minimal file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To keep notes and signed history, use **Export signed archive** instead.
 
+## Sharing and collaboration
+
+### Sharing a script
+
+**Share draft** in the top bar puts the open script in a collaboration room. It adds a `#room=…` fragment to the page URL, holding a random room name, and opens a dialog with the full link and **Copy invite link**. Send that link to your collaborators.
+
+Anyone with the link can join and edit. There are no roles, no read-only or comment-only links, and no way to remove one person: everyone in the room has the same full access, and the link can't be revoked.
+
+### Opening an invite link
+
+Opening an invite link always opens your own **local draft**, the device's default script, whichever script the sender shared. Write then merges your local draft with the shared script ([#135](https://github.com/sssubscript/write/issues/135)):
+
+- Any text already in your local draft is added to the shared script and sent to everyone in the room.
+- Your local draft takes the shared script's content and title.
+
+Until that's fixed, open invite links in a browser profile whose local draft is empty or that you've never used for Write. Even an empty local draft adds an empty Scene heading to the top of the shared script.
+
+The shared script is saved on your device like any other script, so it's still there, with its edits, after you leave the room.
+
+### Who's in the room
+
+The right side of the top bar shows the connection state:
+
+- **Local only**: the script isn't in a room.
+- **N in room**: the script is in a room, and N counts you plus every collaborator connected to it. It shows **1 in room** as soon as you share, before anyone has joined.
+
+Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name.
+
+On the page, each collaborator's mouse pointer appears as a marker in their color, labelled with their name. Their text carets are not shown yet ([#137](https://github.com/sssubscript/write/issues/137)).
+
+### Stopping sharing
+
+There is no **Stop sharing** control. To leave the room, remove the `#room=…` fragment from the address bar and reload, or close the tab. Edits that were already synced stay in every participant's copy, and anyone who still has the link can rejoin the room whenever another participant is in it.
+
+While the URL holds `#room=…`:
+
+- **Switching scripts** in the Scripts tab connects the newly opened script to the same room and merges it with the shared script ([#136](https://github.com/sssubscript/write/issues/136)). Leave the room before you switch.
+- **Reloading the page** reopens your local draft, not the script you shared, and joins the room with it, merging the two ([#135](https://github.com/sssubscript/write/issues/135)).
+
+### What the signaling relay can see
+
+Collaborators find each other through a signaling relay, by default the public y-webrtc relays listed under [Configuration](#configuration), which are run by third parties. The relay receives:
+
+- The room name. This is the whole secret in an invite link: Write adds no password or key beyond it.
+- The connection offers browsers exchange to set up WebRTC, which include their network addresses.
+
+The script itself syncs directly between browsers over WebRTC data channels, which are encrypted in transit, and the relay doesn't store or forward it. But it isn't end-to-end encrypted beyond the room: since the relay sees the room name, whoever runs it could join the room and receive the script like any invited collaborator. Treat an invite link like a password, and [run your own signaling worker](#self-hosting) if you don't want to trust a third-party relay. A TURN relay, when one is configured and needed, only forwards encrypted WebRTC traffic.
+
+### Your name
+
+The **Local device username** in the identity card, at the foot of the left panel, is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign, so it shows up in the Notes and History lists on every collaborator's copy. Click it to change it.
+
+Collaborators already in the room keep seeing your old name on your avatar and pointer until you reconnect ([#138](https://github.com/sssubscript/write/issues/138)). If you've signed in with an account, your account's name is used instead.
+
 ## Developing
 
 If you want to develop or run this locally, you can! This project uses TypeScript, React, Vite, and can be optionally deployed (for very cheap) to Cloudflare Workers.
@@ -263,7 +317,7 @@ Without a bridge every call is a silent no-op. Write emits `document created`, `
 Everything Write depends on can be run by you:
 
 - **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from anywhere, or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
-- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
+- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it doesn't store or relay your document, but it does see room names (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
 - **STUN** defaults to Google's free public STUN server, which is enough for most direct peer connections and requires no setup.
 - **TURN** is optional and only needed for peers behind especially restrictive NATs/firewalls that can't connect directly. Point `VITE_TURN_URL` (plus username/credential) at any standard TURN server (e.g. [coturn](https://github.com/coturn/coturn)) if you need it.
 

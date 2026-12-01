@@ -40,7 +40,7 @@ export function ShareDialog({
       portalRoot={portalRoot}
       className="dialog-content compact-dialog"
       title="Share this local draft"
-      description="The fragment below is the room secret. The signaling service coordinates peers but never receives the draft."
+      description="Anyone with this link can join and edit the script. The #room fragment is the only secret, and the signaling relay sees it, so share the link like a password."
       closeLabel="Done"
       actionLabel="Copy invite link"
       onAction={() => void navigator.clipboard.writeText(location.href)}
@@ -49,8 +49,9 @@ export function ShareDialog({
       <div className="privacy-note">
         <span>◉</span>
         <p>
-          <strong>No project upload</strong>Your browser sends encrypted Yjs updates directly to
-          invited peers. TURN may relay encrypted transport when direct connections fail.
+          <strong>Peer-to-peer, not end-to-end</strong>The script syncs directly between browsers
+          in the room over connections encrypted in transit, and no server stores it. Anyone who
+          knows the link, including whoever runs the signaling relay, could join and read it.
         </p>
       </div>
     </DialogShell>
