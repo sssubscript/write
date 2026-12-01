@@ -22,6 +22,24 @@ describe("LocalProject.open", () => {
     }
   });
 
+  it("leaves an empty project empty when it joins a share room", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const project = await LocalProject.open(
+      identity,
+      defaultConfig,
+      `joining-open-${crypto.randomUUID()}`,
+      undefined,
+      undefined,
+      false,
+    );
+    try {
+      expect(project.doc.getArray("paragraphs").length).toBe(0);
+      expect(project.doc.getMap("meta").size).toBe(0);
+    } finally {
+      project.destroy();
+    }
+  });
+
   it("opens an empty project with initial paragraphs as an import", async () => {
     const identity = await loadIdentity(defaultConfig);
     const projectId = `import-open-${crypto.randomUUID()}`;

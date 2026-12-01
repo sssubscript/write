@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initialScriptId, listScripts, saveLastOpenedScript, saveScript } from "./script_registry";
+import {
+  initialScriptId,
+  listScripts,
+  roomForScript,
+  saveLastOpenedScript,
+  saveScript,
+  saveSharedRoom,
+  scriptForRoom,
+  scriptIdForRoom,
+} from "./script_registry";
 
 const storage = new Map<string, string>();
 
@@ -51,5 +60,30 @@ describe("script registry", () => {
 
     expect(initialScriptId()).toBe("local-draft");
     expect(initialScriptId("welcome")).toBe("welcome");
+  });
+
+  it("gives a share room its own script and remembers which script shares each room", () => {
+    const joined = scriptIdForRoom("invite");
+    expect(joined).not.toBe("local-draft");
+    expect(scriptIdForRoom("invite")).toBe(joined);
+    expect(roomForScript(joined)).toBe("invite");
+
+    saveSharedRoom("mine", "beta");
+    expect(scriptIdForRoom("mine")).toBe("beta");
+    expect(roomForScript("beta")).toBe("mine");
+    expect(scriptForRoom("constructor")).toBeUndefined();
+    expect(roomForScript("local-draft")).toBeUndefined();
+  });
+
+  it("treats unreadable share rooms as none and tolerates storage that cannot be written", () => {
+    storage.set("subscript.editor.sharedRooms.v1", "[]");
+    expect(scriptForRoom("invite")).toBeUndefined();
+    storage.set("subscript.editor.sharedRooms.v1", "{not json");
+    expect(roomForScript("beta")).toBeUndefined();
+
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(() => saveSharedRoom("invite", "beta")).not.toThrow();
   });
 });
