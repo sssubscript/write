@@ -8,9 +8,12 @@ import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
   initialScriptId,
   listScripts,
+  roomForScript,
   type ScriptRecord,
   saveLastOpenedScript,
   saveScript,
+  scriptForRoom,
+  scriptIdForRoom,
 } from "../lib/script_registry";
 import type { FocusParagraph } from "./useEditorCaret";
 
@@ -21,6 +24,7 @@ type SessionGuard = { active: boolean; opened: LocalProject | null };
 type SessionOptions = {
   config: WriteConfig;
   projectId: string;
+  room: string | null;
   title: string;
   pendingImport: MutableRefObject<PendingImport | null>;
 };
@@ -45,6 +49,7 @@ async function openSession(
     options.projectId,
     options.title,
     importedParagraphs(options),
+    !options.room,
   );
   guard.opened = project;
   if (!guard.active) return project.destroy();
@@ -54,8 +59,23 @@ async function openSession(
 
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
 
-const joinSharedRoom = (project: LocalProject, analytics: Analytics) => {
+// Only the script a share room belongs to joins it; any other script stays local.
+const roomFor = (projectId: string) => {
   const room = sharedRoom();
+  return room && scriptForRoom(room) === projectId ? room : null;
+};
+
+/** Points the URL's share room at the given script's room, or drops it for a local script. */
+const showRoomOf = (projectId: string) => {
+  const parameters = new URLSearchParams(location.hash.slice(1));
+  const room = roomForScript(projectId);
+  if (room) parameters.set("room", room);
+  else parameters.delete("room");
+  const hash = parameters.toString();
+  history.replaceState(null, "", `${location.pathname}${location.search}${hash ? `#${hash}` : ""}`);
+};
+
+const joinSharedRoom = (project: LocalProject, room: string | null, analytics: Analytics) => {
   if (room) project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
 };
@@ -76,10 +96,15 @@ export function useProjectSession(
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
-  // A share link joins its room from the default draft; otherwise reopen the last-open script.
-  const [projectId, setProjectId] = useState(() =>
-    sharedRoom() ? "local-draft" : initialScriptId(),
-  );
+  // A share link opens the script that room belongs to (a new one the first time this device
+  // joins it); otherwise reopen the last-open script.
+  const [projectId, setProjectId] = useState(() => {
+    const room = sharedRoom();
+    if (!room) return initialScriptId();
+    const id = scriptIdForRoom(room);
+    saveLastOpenedScript(id);
+    return id;
+  });
   const [scripts, setScripts] = useState<ScriptRecord[]>(() => listScripts());
   const [scenePanelTab, setScenePanelTab] = useState<"scenes" | "scripts">("scenes");
   const [newScriptOpen, setNewScriptOpen] = useState(false);
@@ -90,12 +115,13 @@ export function useProjectSession(
 
   useEffect(() => {
     const guard: SessionGuard = { active: true, opened: null };
-    const options = { config, projectId, title: pendingProjectTitle, pendingImport };
+    const room = roomFor(projectId);
+    const options = { config, projectId, room, title: pendingProjectTitle, pendingImport };
     void openSession(guard, options, (loadedIdentity, loadedProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
-      joinSharedRoom(loadedProject, analytics);
+      joinSharedRoom(loadedProject, room, analytics);
     });
     return () => {
       guard.active = false;
@@ -113,6 +139,7 @@ export function useProjectSession(
       setProject(null);
       setProjectId(nextProjectId);
     });
+    showRoomOf(nextProjectId);
     saveLastOpenedScript(nextProjectId);
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
     focus.focusParagraph(null);
@@ -134,6 +161,7 @@ export function useProjectSession(
     onLeave();
     focus.focusParagraph(null);
     setProject(null);
+    showRoomOf(nextProjectId);
     setProjectId(nextProjectId);
     saveLastOpenedScript(nextProjectId);
   };

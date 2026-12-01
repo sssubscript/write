@@ -117,6 +117,9 @@ export class LocalProject {
     projectId = "local-draft",
     initialTitle = "Untitled screenplay",
     initialParagraphs?: ScreenplayParagraph[],
+    // A script joining a share room starts empty and takes the room's document, instead of a
+    // blank document of its own that would merge into the shared one.
+    seedEmpty = true,
   ) {
     // Opening the same empty project twice (e.g. a StrictMode double effect) would create two
     // blank documents that merge in IndexedDB, so each open waits for the previous one to finish.
@@ -126,7 +129,7 @@ export class LocalProject {
       await project.persistence.whenSynced;
       project.migrateParagraphText();
       project.migrateParagraphOrder();
-      if (project.paragraphStore.length === 0) {
+      if (project.paragraphStore.length === 0 && seedEmpty) {
         if (initialParagraphs?.length)
           await project.replaceDocument(initialTitle, initialParagraphs);
         else project.createDocument(initialTitle);
