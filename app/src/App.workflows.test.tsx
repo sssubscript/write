@@ -2,6 +2,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type WriteConfig } from "./embed";
 import { formatScreenplayClipboardHtml } from "./lib/screenplay_clipboard";
+import { signalingTopicFor } from "./lib/share_room";
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -33,14 +34,18 @@ class FakeAwareness {
     for (const listener of this.listeners) listener();
   }
 }
-const providers = vi.hoisted(() => [] as Array<{ room: string; awareness: FakeAwareness }>);
+const providers = vi.hoisted(
+  () => [] as Array<{ room: string; password?: string; awareness: FakeAwareness }>,
+);
 vi.mock("y-webrtc", () => ({
   WebrtcProvider: class {
     awareness: FakeAwareness;
     room: string;
+    password?: string;
     connected = true;
-    constructor(room: string, doc: { clientID: number }) {
+    constructor(room: string, doc: { clientID: number }, options?: { password?: string }) {
       this.room = room;
+      this.password = options?.password;
       this.awareness = new FakeAwareness();
       this.awareness.clientID = doc.clientID;
       this.awareness.states = new Map([[doc.clientID, {}]]);
@@ -1176,7 +1181,9 @@ describe("collaboration", () => {
     const shareDialog = await dialog();
     const room = new URLSearchParams(location.hash.slice(1)).get("room")!;
     expect(room).toMatch(/^[\w-]{32}$/);
-    expect(providers.at(-1)!.room).toBe(room);
+    // Relays only see a hash of the secret; the secret itself is the encryption password.
+    await waitFor(() => providers.at(-1)?.password === room);
+    expect(providers.at(-1)!.room).toBe(await signalingTopicFor(room));
     expect(shareDialog.querySelector<HTMLInputElement>("input")!.value).toContain(`#room=${room}`);
     await click(button("Copy invite link", shareDialog));
     expect(writeText).toHaveBeenCalledWith(location.href);
@@ -1185,7 +1192,7 @@ describe("collaboration", () => {
 
     // Sharing again keeps the same room.
     await click(button("Share draft", host));
-    expect(providers.at(-1)!.room).toBe(room);
+    expect(providers.at(-1)!.room).toBe(await signalingTopicFor(room));
     await click(button("Done", await dialog()));
 
     const paragraphId = paragraphs()[0].dataset.paragraphId!;
@@ -1211,7 +1218,8 @@ describe("collaboration", () => {
     });
     await setup();
     await waitFor(() => providers.length > 0);
-    expect(providers.at(-1)!.room).toBe("writers-room");
+    expect(providers.at(-1)!.room).toBe(await signalingTopicFor("writers-room"));
+    expect(providers.at(-1)!.password).toBe("writers-room");
     const local = () => providers.at(-1)!.awareness.getLocalState()!;
     expect(local().author).toMatchObject({ name: expect.any(String) });
 
@@ -1246,14 +1254,14 @@ describe("collaboration", () => {
 
     // Only the fragment changes, so the page doesn't reload; the app still joins the room.
     location.hash = "room=pasted-room";
-    await waitFor(() => providers.at(-1)?.room === "pasted-room");
+    await waitFor(() => providers.at(-1)?.password === "pasted-room");
     await waitFor(() => title() && title() !== "Beta");
     await waitFor(() => !connection()?.includes("Local only"));
     expect(providers).toHaveLength(1);
 
     // Another invite link moves to that room.
     location.hash = "room=next-room";
-    await waitFor(() => providers.at(-1)?.room === "next-room");
+    await waitFor(() => providers.at(-1)?.password === "next-room");
     expect(providers).toHaveLength(2);
   });
 });
@@ -1288,6 +1296,20 @@ describe("identity", () => {
     // jsdom can't follow the sign-in navigation, so check the button the signed-out state offers.
     expect(button("Sign In", host).className).toBe("identity-sign-in-cta");
     await click(button("Sign In", host));
+  });
+
+  it("publishes a renamed device to collaborators already in the room", async () => {
+    history.replaceState(null, "", "/#room=writers-room");
+    await setup();
+    await waitFor(() => providers.length > 0);
+    const author = () => providers.at(-1)!.awareness.getLocalState()!.author as { name: string };
+    const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
+    expect(author().name).toBe(name.value);
+
+    name.value = "Bravo Writer";
+    name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await waitFor(() => author().name === "Bravo Writer");
+    expect(providers).toHaveLength(1);
   });
 
   it("shows the verified account from the identity provider", async () => {

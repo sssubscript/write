@@ -45,6 +45,7 @@ import {
   newCheckpoint,
   shouldCreateVersion,
 } from "./project_versions";
+import { signalingTopicFor } from "./share_room";
 
 export { canDeleteAnnotation } from "./project_annotations";
 export {
@@ -89,6 +90,7 @@ export class LocalProject {
   });
   private listeners = new Set<() => void>();
   private provider: WebrtcProvider | null = null;
+  private connectAttempt = 0;
   private peerCount = 0;
   private snapshotCache: ProjectSnapshot | null = null;
   private pendingEdits = new PendingEdits();
@@ -99,7 +101,7 @@ export class LocalProject {
   private sign = <T>(payload: T) => signPayload(this.identity, payload, this.config);
 
   private constructor(
-    readonly identity: DeviceIdentity,
+    private identity: DeviceIdentity,
     projectId: string,
     private readonly config: WriteConfig,
   ) {
@@ -639,19 +641,25 @@ export class LocalProject {
     };
   }
 
-  connect(room: string) {
+  /**
+   * Joins the collaboration room for an invite secret. The secret never leaves the browser: the
+   * signaling topic is a hash of it and it is the y-webrtc password that encrypts signaling and
+   * BroadcastChannel messages, so relays can't join the room or read the draft.
+   */
+  async connect(secret: string) {
+    const attempt = ++this.connectAttempt;
     this.provider?.destroy();
+    this.provider = null;
+    const topic = await signalingTopicFor(secret);
+    if (attempt !== this.connectAttempt) return;
     const signaling = signalingUrls(this.config.signalingUrl);
     const iceServers = iceServersFor(this.config);
-    this.provider = new WebrtcProvider(room, this.doc, {
+    this.provider = new WebrtcProvider(topic, this.doc, {
       signaling,
+      password: secret,
       peerOpts: { config: { iceServers } },
     });
-    this.provider.awareness.setLocalStateField("author", {
-      id: this.identity.id,
-      name: this.identity.name,
-      color: presenceColor(this.identity.id),
-    });
+    this.publishAuthor();
     const refresh = () => {
       this.peerCount = Math.max(0, this.provider!.awareness.getStates().size - 1);
       this.emit();
@@ -660,6 +668,20 @@ export class LocalProject {
     this.provider.on("peers", refresh);
     this.provider.awareness.on("change", refresh);
     refresh();
+  }
+
+  /** Adopts a renamed device identity for collaborators' presence and newly signed edits. */
+  setIdentity(identity: DeviceIdentity) {
+    this.identity = identity;
+    this.publishAuthor();
+  }
+
+  private publishAuthor() {
+    this.provider?.awareness.setLocalStateField("author", {
+      id: this.identity.id,
+      name: this.identity.name,
+      color: presenceColor(this.identity.id),
+    });
   }
 
   private remotePresences(): CollaboratorPresence[] {
@@ -684,6 +706,7 @@ export class LocalProject {
   }
 
   disconnect() {
+    this.connectAttempt++;
     this.provider?.destroy();
     this.provider = null;
     this.peerCount = 0;
@@ -693,6 +716,7 @@ export class LocalProject {
   destroy() {
     this.discardPendingEdits();
     this.clearIdleCommitTimer();
+    this.connectAttempt++;
     this.provider?.destroy();
     this.persistence.destroy();
     this.doc.destroy();
