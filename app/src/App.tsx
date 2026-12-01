@@ -18,6 +18,7 @@ import {
   TransferStatus,
 } from "./components/TopbarActions";
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
+import { useCursorPublisher } from "./hooks/useCursorPublisher";
 import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
 import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
@@ -56,12 +57,15 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     analytics.recordFirstTouch();
   }, [analytics]);
 
-  const session = useProjectSession(config, analytics, focusRequest);
+  const session = useProjectSession(config, analytics, focusRequest, () =>
+    setPreviewCommitId(null),
+  );
   const { project, identity } = session;
   const snapshot = useProjectSnapshot(project);
   useSavedScriptTitle(session, snapshot);
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
   const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
+  useCursorPublisher(project);
   useKeyboardShortcuts(project, mode, history.isHistoryPreview);
   useToolShortcuts(mode, setTool);
   const editing = useScreenplayEditing({
