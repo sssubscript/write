@@ -1259,6 +1259,23 @@ describe("collaboration", () => {
     expect(connection()).toContain("Local only");
   });
 
+  it("leaves a room joined from an invite link when switching to another script", async () => {
+    history.replaceState(null, "", "/#room=writers-room");
+    await setup();
+    const joined = await waitFor(() => providers.find((p) => p.password === "writers-room"));
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Solo Script");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => paragraphs().length === 1 && texts()[0] === "");
+    await sleep(100);
+    expect(location.hash).toBe("");
+    expect(joined.destroyed).toBe(true);
+    expect(providers.at(-1)).toBe(joined);
+    expect(host.querySelector(".connection")?.textContent).toContain("Local only");
+  });
+
   it("joins the room in the link and publishes the local pointer", async () => {
     history.replaceState(null, "", "/#room=writers-room");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
@@ -1287,6 +1304,55 @@ describe("collaboration", () => {
       new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
     );
     expect(local().pointer).toBeNull();
+  });
+
+  it("joins the room of an invite link pasted into the open tab", async () => {
+    const title = () => host.querySelector<HTMLInputElement>(".document-title__input")?.value;
+    const connection = () => host.querySelector(".connection")?.textContent;
+    await setup();
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Beta");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => title() === "Beta");
+    expect(connection()).toContain("Local only");
+
+    // Only the fragment changes, so the page doesn't reload; the app still joins the room.
+    location.hash = "room=pasted-room";
+    await waitFor(() => providers.at(-1)?.password === "pasted-room");
+    await waitFor(() => title() && title() !== "Beta");
+    await waitFor(() => !connection()?.includes("Local only"));
+    expect(providers).toHaveLength(1);
+
+    // Another invite link moves to that room.
+    location.hash = "room=next-room";
+    await waitFor(() => providers.at(-1)?.password === "next-room");
+    expect(providers).toHaveLength(2);
+  });
+});
+
+describe("collaboration carets", () => {
+  it("publishes the local caret as it moves and clears it when the editor loses focus", async () => {
+    history.replaceState(null, "", "/#room=caret-room");
+    await setup();
+    await waitFor(() => providers.length > 0);
+    const local = () => providers.at(-1)!.awareness.getLocalState()!;
+    await type(0, "INT. DINER - NIGHT");
+    const paragraphId = paragraphs()[0].dataset.paragraphId!;
+
+    editable().focus();
+    await waitFor(() => document.activeElement === editable());
+    placeCaret(paragraphs()[0], 4);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(local().cursor).toEqual({ paragraphId, anchor: 4, head: 4 });
+
+    placeCaret(paragraphs()[0], 4, 9);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(local().cursor).toEqual({ paragraphId, anchor: 4, head: 9 });
+
+    button("Share draft", host).focus();
+    await waitFor(() => local().cursor === null);
   });
 });
 
