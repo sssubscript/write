@@ -182,7 +182,7 @@ test.fixme("a sharer's reload reopens the shared script without leaking their dr
   expect(await texts(bobPage)).not.toContain("ALICE LOCAL ONLY");
 });
 
-test.fixme("switching scripts leaves the room and never syncs the other script (#136)", async ({
+test("switching scripts leaves the room and never syncs the other script (#136)", async ({
   alice,
   bob,
 }) => {
