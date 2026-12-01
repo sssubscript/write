@@ -60,23 +60,29 @@ async function openSession(
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
 
 // Only the script a share room belongs to joins it; any other script stays local.
-const roomFor = (projectId: string) => {
-  const room = sharedRoom();
-  return room && scriptForRoom(room) === projectId ? room : null;
-};
+const joinedRoom = (room: string | null, projectId: string) =>
+  room && scriptForRoom(room) === projectId ? room : null;
 
 /** Points the URL's share room at the given script's room, or drops it for a local script. */
 const showRoomOf = (projectId: string) => {
   const parameters = new URLSearchParams(location.hash.slice(1));
-  const room = roomForScript(projectId);
+  const room = roomForScript(projectId) ?? null;
   if (room) parameters.set("room", room);
   else parameters.delete("room");
   const hash = parameters.toString();
   history.replaceState(null, "", `${location.pathname}${location.search}${hash ? `#${hash}` : ""}`);
+  return room;
+};
+
+/** The script a share link opens, remembered as the last-open script so a reload reopens it. */
+const openRoomScript = (room: string) => {
+  const id = scriptIdForRoom(room);
+  saveLastOpenedScript(id);
+  return id;
 };
 
 const joinSharedRoom = (project: LocalProject, room: string | null, analytics: Analytics) => {
-  if (room) project.connect(room);
+  if (room) void project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
 };
 
@@ -84,7 +90,8 @@ const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Openi
 
 /**
  * The open script: the device identity, the local project for the selected script, the list of
- * scripts on this device, and switching or creating scripts.
+ * scripts on this device, and switching or creating scripts. `onLeave` runs before an invite link
+ * pasted into the open tab swaps the open script for the link's room.
  */
 export function useProjectSession(
   config: WriteConfig,
@@ -93,18 +100,17 @@ export function useProjectSession(
     setFocusParagraphId: (paragraphId: string | null) => void;
     focusParagraph: FocusParagraph;
   },
+  onLeave: () => void = () => {},
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
+  // The share room in the URL, if any.
+  const [room, setRoom] = useState(sharedRoom);
   // A share link opens the script that room belongs to (a new one the first time this device
   // joins it); otherwise reopen the last-open script.
-  const [projectId, setProjectId] = useState(() => {
-    const room = sharedRoom();
-    if (!room) return initialScriptId();
-    const id = scriptIdForRoom(room);
-    saveLastOpenedScript(id);
-    return id;
-  });
+  const [projectId, setProjectId] = useState(() =>
+    room ? openRoomScript(room) : initialScriptId(),
+  );
   const [scripts, setScripts] = useState<ScriptRecord[]>(() => listScripts());
   const [scenePanelTab, setScenePanelTab] = useState<"scenes" | "scripts">("scenes");
   const [newScriptOpen, setNewScriptOpen] = useState(false);
@@ -115,19 +121,39 @@ export function useProjectSession(
 
   useEffect(() => {
     const guard: SessionGuard = { active: true, opened: null };
-    const room = roomFor(projectId);
-    const options = { config, projectId, room, title: pendingProjectTitle, pendingImport };
+    const joined = joinedRoom(room, projectId);
+    const options = { config, projectId, room: joined, title: pendingProjectTitle, pendingImport };
     void openSession(guard, options, (loadedIdentity, loadedProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
-      joinSharedRoom(loadedProject, room, analytics);
+      joinSharedRoom(loadedProject, joined, analytics);
     });
     return () => {
       guard.active = false;
       guard.opened?.destroy();
     };
-  }, [analytics, config, pendingProjectTitle, projectId]);
+  }, [analytics, config, pendingProjectTitle, projectId, room]);
+
+  // Pasting an invite link into this tab only changes the URL fragment, which doesn't reload the
+  // page, so join the link's room the same way opening it in a new tab would. Sharing updates the
+  // fragment with replaceState, which fires no hashchange.
+  // A link to the open script's own room changes nothing.
+  const openScript = useRef(projectId);
+  openScript.current = projectId;
+  useEffect(() => {
+    const joinLinkedRoom = () => {
+      const linked = sharedRoom();
+      if (!linked || scriptForRoom(linked) === openScript.current) return;
+      onLeave();
+      focus.focusParagraph(null);
+      setProject(null);
+      setRoom(linked);
+      setProjectId(openRoomScript(linked));
+    };
+    addEventListener("hashchange", joinLinkedRoom);
+    return () => removeEventListener("hashchange", joinLinkedRoom);
+  });
 
   const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
@@ -138,8 +164,8 @@ export function useProjectSession(
       setScenePanelTab("scripts");
       setProject(null);
       setProjectId(nextProjectId);
+      setRoom(showRoomOf(nextProjectId));
     });
-    showRoomOf(nextProjectId);
     saveLastOpenedScript(nextProjectId);
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
     focus.focusParagraph(null);
@@ -161,14 +187,20 @@ export function useProjectSession(
     onLeave();
     focus.focusParagraph(null);
     setProject(null);
-    showRoomOf(nextProjectId);
+    setRoom(showRoomOf(nextProjectId));
     setProjectId(nextProjectId);
     saveLastOpenedScript(nextProjectId);
   };
 
+  // A rename must reach the open project too, so collaborators and new edits see the new name.
+  const renameIdentity = (next: DeviceIdentity) => {
+    setIdentity(next);
+    project?.setIdentity(next);
+  };
+
   return {
     identity,
-    setIdentity,
+    setIdentity: renameIdentity,
     project,
     projectId,
     scripts,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
+import { caretRectIn, editorCursor, selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
 import { crossParagraphSelection } from "./dom_selection";
 import type { ScreenplayParagraph } from "./fdx";
 
@@ -136,5 +136,93 @@ describe("selectAllParagraphs", () => {
   it("does nothing in a host without paragraphs", () => {
     const root = renderPages([[]]);
     expect(selectAllParagraphs(root)).toBe(false);
+  });
+});
+
+describe("editorCursor", () => {
+  const focusedPages = (pages: string[][]) => {
+    const root = renderPages(pages);
+    root.classList.add("screenplay-editable");
+    root.tabIndex = 0;
+    root.focus();
+    return root;
+  };
+
+  it("reports the paragraph and offsets of a caret in a focused editor", () => {
+    const root = focusedPages([["Action 1", "Action 2"]]);
+    select(editor(root, "Action 2").firstChild!, 3);
+    expect(editorCursor()).toEqual({ paragraphId: "p0-1", anchor: 3, head: 3 });
+  });
+
+  it("reports both ends of a selection within one paragraph", () => {
+    const root = focusedPages([["Action 1"]]);
+    const text = editor(root, "Action 1").firstChild!;
+    select(text, 6, text, 2);
+    expect(editorCursor()).toEqual({ paragraphId: "p0-0", anchor: 6, head: 2 });
+  });
+
+  it("collapses to the focus paragraph when the selection spans paragraphs", () => {
+    const root = focusedPages([["Action 1"], ["Action 2"]]);
+    select(editor(root, "Action 1").firstChild!, 2, editor(root, "Action 2").firstChild!, 5);
+    expect(editorCursor()).toEqual({ paragraphId: "p1-0", anchor: 5, head: 5 });
+  });
+
+  it("is null when the editor is not focused", () => {
+    const root = focusedPages([["Action 1"]]);
+    select(editor(root, "Action 1").firstChild!, 3);
+    root.blur();
+    expect(editorCursor()).toBeNull();
+  });
+
+  it("is null when the focus is outside any paragraph editor", () => {
+    const root = focusedPages([["Action 1"]]);
+    select(root.querySelector("span")!.firstChild!, 2);
+    expect(editorCursor()).toBeNull();
+  });
+});
+
+describe("caretRectIn", () => {
+  const stubRect = (target: object, rect: Partial<DOMRect>) =>
+    Object.defineProperty(target, "getBoundingClientRect", {
+      configurable: true,
+      value: () => rect,
+    });
+
+  afterEach(() => {
+    delete (Range.prototype as Partial<Range>).getClientRects;
+  });
+
+  it("measures a collapsed range at the text offset", () => {
+    const root = renderPages([["Action 1"]]);
+    const target = editor(root, "Action 1");
+    stubRect(target, { left: 10, top: 20 });
+    let measured: [string | null, number] | null = null;
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value(this: Range) {
+        measured = [this.startContainer.textContent, this.startOffset];
+        return [{ left: 70, top: 25, height: 20 }];
+      },
+    });
+    expect(caretRectIn(target, 4)).toEqual({ left: 70, top: 25 });
+    expect(measured).toEqual(["Action 1", 4]);
+  });
+
+  it("falls back to the editor's corner for an empty paragraph", () => {
+    const root = renderPages([[""]]);
+    const target = root.querySelector<HTMLElement>(".paragraph-editor")!;
+    stubRect(target, { left: 10, top: 20 });
+    expect(caretRectIn(target, 0)).toEqual({ left: 10, top: 20 });
+  });
+
+  it("falls back to the editor's corner when the browser gives the range no box", () => {
+    const root = renderPages([["Action 1"]]);
+    const target = editor(root, "Action 1");
+    stubRect(target, { left: 10, top: 20 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => [{ left: 0, top: 0, height: 0 }],
+    });
+    expect(caretRectIn(target, 2)).toEqual({ left: 10, top: 20 });
   });
 });
