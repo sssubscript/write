@@ -57,7 +57,9 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     analytics.recordFirstTouch();
   }, [analytics]);
 
-  const session = useProjectSession(config, analytics, focusRequest);
+  const session = useProjectSession(config, analytics, focusRequest, () =>
+    setPreviewCommitId(null),
+  );
   const { project, identity } = session;
   const snapshot = useProjectSnapshot(project);
   useSavedScriptTitle(session, snapshot);
