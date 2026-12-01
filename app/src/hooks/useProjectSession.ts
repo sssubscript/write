@@ -11,6 +11,8 @@ import {
   type ScriptRecord,
   saveLastOpenedScript,
   saveScript,
+  scriptForRoom,
+  scriptIdForRoom,
 } from "../lib/script_registry";
 import type { FocusParagraph } from "./useEditorCaret";
 
@@ -21,6 +23,7 @@ type SessionGuard = { active: boolean; opened: LocalProject | null };
 type SessionOptions = {
   config: WriteConfig;
   projectId: string;
+  room: string | null;
   title: string;
   pendingImport: MutableRefObject<PendingImport | null>;
 };
@@ -45,6 +48,7 @@ async function openSession(
     options.projectId,
     options.title,
     importedParagraphs(options),
+    !options.room,
   );
   guard.opened = project;
   if (!guard.active) return project.destroy();
@@ -53,6 +57,17 @@ async function openSession(
 }
 
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
+
+// Only the script a share room belongs to joins it; any other script stays local.
+const joinedRoom = (room: string | null, projectId: string) =>
+  room && scriptForRoom(room) === projectId ? room : null;
+
+/** The script a share link opens, remembered as the last-open script so a reload reopens it. */
+const openRoomScript = (room: string) => {
+  const id = scriptIdForRoom(room);
+  saveLastOpenedScript(id);
+  return id;
+};
 
 // Another script must never join the shared script's room, so leaving the script leaves the room.
 const clearSharedRoomFragment = () => {
@@ -87,10 +102,13 @@ export function useProjectSession(
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
-  // The room the open script joined from a share link, if any.
+  // The share room in the URL, if any.
   const [room, setRoom] = useState(sharedRoom);
-  // A share link joins its room from the default draft; otherwise reopen the last-open script.
-  const [projectId, setProjectId] = useState(() => (room ? "local-draft" : initialScriptId()));
+  // A share link opens the script that room belongs to (a new one the first time this device
+  // joins it); otherwise reopen the last-open script.
+  const [projectId, setProjectId] = useState(() =>
+    room ? openRoomScript(room) : initialScriptId(),
+  );
   const [scripts, setScripts] = useState<ScriptRecord[]>(() => listScripts());
   const [scenePanelTab, setScenePanelTab] = useState<"scenes" | "scripts">("scenes");
   const [newScriptOpen, setNewScriptOpen] = useState(false);
@@ -101,12 +119,13 @@ export function useProjectSession(
 
   useEffect(() => {
     const guard: SessionGuard = { active: true, opened: null };
-    const options = { config, projectId, title: pendingProjectTitle, pendingImport };
+    const joined = joinedRoom(room, projectId);
+    const options = { config, projectId, room: joined, title: pendingProjectTitle, pendingImport };
     void openSession(guard, options, (loadedIdentity, loadedProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
-      joinSharedRoom(loadedProject, room, analytics);
+      joinSharedRoom(loadedProject, joined, analytics);
     });
     return () => {
       guard.active = false;
@@ -116,18 +135,19 @@ export function useProjectSession(
 
   // Pasting an invite link into this tab only changes the URL fragment, which doesn't reload the
   // page, so join the link's room the same way opening it in a new tab would. Sharing updates the
-  // fragment with replaceState, which fires no hashchange.
-  const currentRoom = useRef(room);
-  currentRoom.current = room;
+  // fragment with replaceState, which fires no hashchange, and a link to the open script's own
+  // room changes nothing.
+  const openScript = useRef(projectId);
+  openScript.current = projectId;
   useEffect(() => {
     const joinLinkedRoom = () => {
       const linked = sharedRoom();
-      if (!linked || linked === currentRoom.current) return;
+      if (!linked || scriptForRoom(linked) === openScript.current) return;
       onLeave();
       focus.focusParagraph(null);
       setProject(null);
       setRoom(linked);
-      setProjectId("local-draft");
+      setProjectId(openRoomScript(linked));
     };
     addEventListener("hashchange", joinLinkedRoom);
     return () => removeEventListener("hashchange", joinLinkedRoom);

@@ -85,7 +85,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
     openImportedScript: session.openImportedScript,
   });
   const details = useDetailsDraft(snapshot);
-  const sharing = useShareDraft(project);
+  const sharing = useShareDraft(project, session.projectId);
   const { pages, pageWrap } = usePages(history.viewedParagraphs, singlePageMode);
   const scenes = useMemo(
     () => history.viewedParagraphs.filter((paragraph) => paragraph.type === "scene-heading"),

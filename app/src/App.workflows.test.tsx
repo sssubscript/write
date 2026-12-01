@@ -40,6 +40,7 @@ const providers = vi.hoisted(
       room: string;
       password?: string;
       awareness: FakeAwareness;
+      doc: { getArray: (name: string) => { length: number } };
       destroyed: boolean;
     }>,
 );
@@ -48,10 +49,16 @@ vi.mock("y-webrtc", () => ({
     awareness: FakeAwareness;
     room: string;
     password?: string;
+    doc: { clientID: number; getArray: (name: string) => { length: number } };
     connected = true;
     destroyed = false;
-    constructor(room: string, doc: { clientID: number }, options?: { password?: string }) {
+    constructor(
+      room: string,
+      doc: { clientID: number; getArray: (name: string) => { length: number } },
+      options?: { password?: string },
+    ) {
       this.room = room;
+      this.doc = doc;
       this.password = options?.password;
       this.awareness = new FakeAwareness();
       this.awareness.clientID = doc.clientID;
@@ -87,11 +94,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let host: HTMLElement;
 let handle: { unmount: () => void } | null = null;
 
-const setup = async (config?: Partial<WriteConfig>) => {
+// A script joining a share room has no paragraphs until a peer sends the room's document.
+const setup = async (config?: Partial<WriteConfig>, { joining = false } = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   handle = mount(host, config);
-  await waitFor(() => paragraphs()[0]);
+  if (!joining) await waitFor(() => paragraphs()[0]);
   // Wait for the identity, which loads alongside the project.
   await waitFor(() => host.querySelector(".identity-name-input, .identity-name a"));
 };
@@ -1078,7 +1086,10 @@ describe("document details and scripts", () => {
     await reload();
     await waitFor(() => title() === "Beta");
 
-    await reload("room=shared-room");
+    handle?.unmount();
+    host.remove();
+    location.hash = "room=shared-room";
+    await setup(undefined, { joining: true });
     await waitFor(() => title() && title() !== "Beta");
   });
 });
@@ -1219,6 +1230,87 @@ describe("collaboration", () => {
     expect(host.querySelector<HTMLElement>(".remote-caret")!.textContent).toBe("Peer 7");
   });
 
+  const scriptButtons = () => [
+    ...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)"),
+  ];
+  const linkedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
+  const openOtherScript = async () => {
+    if (!host.querySelector(".script-list")) await click(button(/^Scripts/, host));
+    await waitFor(() => scriptButtons().length === 2);
+    await click(scriptButtons().find((script) => !script.classList.contains("is-active"))!);
+  };
+
+  it("opens a share link as its own script without merging the local draft into it", async () => {
+    await setup();
+    await type(0, "EXT. BRAVO OWN DRAFT - NIGHT");
+    handle?.unmount();
+    host.remove();
+    history.replaceState(null, "", "/#room=invite-room");
+    await setup(undefined, { joining: true });
+    await waitFor(() => providers.length > 0);
+    const joined = providers.at(-1)!;
+    expect(joined.password).toBe("invite-room");
+    // The joined script starts empty, so nothing of the local draft reaches the room.
+    await sleep(100);
+    expect(joined.doc.getArray("paragraphs").length).toBe(0);
+    expect(paragraphs()).toHaveLength(0);
+
+    // The local draft is untouched, and opening it leaves the room.
+    await openOtherScript();
+    await waitFor(() => texts()[0] === "EXT. BRAVO OWN DRAFT - NIGHT");
+    expect(linkedRoom()).toBeNull();
+    expect(providers).toHaveLength(1);
+  });
+
+  it("reopens the shared script in its room after the sharer reloads", async () => {
+    const title = () => host.querySelector<HTMLInputElement>(".document-title__input")?.value;
+    await setup();
+    await type(0, "INT. PRIVATE DRAFT - DAY");
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Shared One");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => title() === "Shared One" && texts()[0] === "");
+    await type(0, "INT. SHARED - DAY");
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    await noDialog();
+    const room = linkedRoom()!;
+    expect(providers.at(-1)!.password).toBe(room);
+
+    const sharedProviders = providers.length;
+    handle?.unmount();
+    host.remove();
+    await setup();
+    await waitFor(() => title() === "Shared One");
+    expect(texts()).toEqual(["INT. SHARED - DAY"]);
+    await waitFor(() => providers.length === sharedProviders + 1);
+    expect(providers.at(-1)!.password).toBe(room);
+
+    // Another script stays local, and sharing it uses a room of its own.
+    const joinedProviders = providers.length;
+    await openOtherScript();
+    await waitFor(() => texts()[0] === "INT. PRIVATE DRAFT - DAY");
+    expect(linkedRoom()).toBeNull();
+    expect(providers).toHaveLength(joinedProviders);
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    await noDialog();
+    expect(linkedRoom()).not.toBe(room);
+    expect(providers.at(-1)!.password).toBe(linkedRoom());
+
+    // Switching back stays local; sharing it again reuses its own room.
+    await openOtherScript();
+    await waitFor(() => texts()[0] === "INT. SHARED - DAY");
+    expect(linkedRoom()).toBeNull();
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    await noDialog();
+    expect(linkedRoom()).toBe(room);
+    await waitFor(() => providers.at(-1)!.password === room);
+  });
+
   it("leaves the shared room when creating or switching to another script", async () => {
     const room = () => new URLSearchParams(location.hash.slice(1)).get("room");
     const connection = () => host.querySelector(".connection")?.textContent;
@@ -1261,7 +1353,7 @@ describe("collaboration", () => {
 
   it("leaves a room joined from an invite link when switching to another script", async () => {
     history.replaceState(null, "", "/#room=writers-room");
-    await setup();
+    await setup(undefined, { joining: true });
     const joined = await waitFor(() => providers.find((p) => p.password === "writers-room"));
     await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
     const created = await dialog();
@@ -1282,7 +1374,7 @@ describe("collaboration", () => {
       callback(0);
       return 1;
     });
-    await setup();
+    await setup(undefined, { joining: true });
     await waitFor(() => providers.length > 0);
     expect(providers.at(-1)!.room).toBe(await signalingTopicFor("writers-room"));
     expect(providers.at(-1)!.password).toBe("writers-room");
@@ -1334,8 +1426,10 @@ describe("collaboration", () => {
 
 describe("collaboration carets", () => {
   it("publishes the local caret as it moves and clears it when the editor loses focus", async () => {
-    history.replaceState(null, "", "/#room=caret-room");
     await setup();
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    await noDialog();
     await waitFor(() => providers.length > 0);
     const local = () => providers.at(-1)!.awareness.getLocalState()!;
     await type(0, "INT. DINER - NIGHT");
@@ -1390,7 +1484,7 @@ describe("identity", () => {
 
   it("publishes a renamed device to collaborators already in the room", async () => {
     history.replaceState(null, "", "/#room=writers-room");
-    await setup();
+    await setup(undefined, { joining: true });
     await waitFor(() => providers.length > 0);
     const author = () => providers.at(-1)!.awareness.getLocalState()!.author as { name: string };
     const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;

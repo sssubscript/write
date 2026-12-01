@@ -180,12 +180,7 @@ Anyone with the link can join and edit. There are no roles, no read-only or comm
 
 ### Opening an invite link
 
-Opening an invite link always opens your own **local draft**, the device's default script, whichever script the sender shared. Write then merges your local draft with the shared script ([#135](https://github.com/sssubscript/write/issues/135)):
-
-- Any text already in your local draft is added to the shared script and sent to everyone in the room.
-- Your local draft takes the shared script's content and title.
-
-Until that's fixed, open invite links in a browser profile whose local draft is empty or that you've never used for Write. Even an empty local draft adds an empty Scene heading to the top of the shared script.
+Opening an invite link opens the shared script as a new entry in your **Scripts** list. Your other scripts, including your local draft, are never merged into the room. The new script starts empty and fills in once a collaborator who has the script is in the room. Opening the same link again on this device reopens that script.
 
 The shared script is saved on your device like any other script, so it's still there, with its edits, after you leave the room.
 
@@ -206,8 +201,8 @@ There is no **Stop sharing** control. To leave the room, remove the `#room=…` 
 
 While the URL holds `#room=…`:
 
-- **Switching scripts** in the Scripts tab silently ends the collaboration: your collaborators stop receiving your edits, and the newly opened script connects to the same room instead ([#136](https://github.com/sssubscript/write/issues/136)). Leave the room before you switch.
-- **Reloading the page** reopens your local draft, not the script you shared, and joins the room with it, merging the two ([#135](https://github.com/sssubscript/write/issues/135)).
+- **Switching scripts** or creating one leaves the room, and the newly opened script stays local. **Share draft** on the shared script later rejoins its original room.
+- **Reloading the page** reopens the shared script in its room.
 
 ### What the signaling relay can see
 
