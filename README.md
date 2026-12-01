@@ -174,7 +174,7 @@ What an import keeps and what it drops:
 
 ### Sharing a script
 
-**Share draft** in the top bar puts the open script in a collaboration room. It adds a `#room=…` fragment to the page URL, holding a random room name, and opens a dialog with the full link and **Copy invite link**. Send that link to your collaborators.
+**Share draft** in the top bar puts the open script in a collaboration room. It adds a `#room=…` fragment to the page URL, holding a random room key, and opens a dialog with the full link and **Copy invite link**. Send that link to your collaborators.
 
 Anyone with the link can join and edit. There are no roles, no read-only or comment-only links, and no way to remove one person: everyone in the room has the same full access, and the link can't be revoked.
 
@@ -206,23 +206,22 @@ There is no **Stop sharing** control. To leave the room, remove the `#room=…` 
 
 While the URL holds `#room=…`:
 
-- **Switching scripts** in the Scripts tab connects the newly opened script to the same room and merges it with the shared script ([#136](https://github.com/sssubscript/write/issues/136)). Leave the room before you switch.
+- **Switching scripts** in the Scripts tab silently ends the collaboration: your collaborators stop receiving your edits, and the newly opened script connects to the same room instead ([#136](https://github.com/sssubscript/write/issues/136)). Leave the room before you switch.
 - **Reloading the page** reopens your local draft, not the script you shared, and joins the room with it, merging the two ([#135](https://github.com/sssubscript/write/issues/135)).
 
 ### What the signaling relay can see
 
-Collaborators find each other through a signaling relay, by default the public y-webrtc relays listed under [Configuration](#configuration), which are run by third parties. The relay receives:
+Collaborators find each other through a signaling relay, by default the public y-webrtc relays listed under [Configuration](#configuration), which are run by third parties. The part of an invite link after `#room=` is the room key, and it never leaves your browser:
 
-- The room name. This is the whole secret in an invite link: Write adds no password or key beyond it.
-- The connection offers browsers exchange to set up WebRTC, which include their network addresses.
+- The relay only sees a hash of the key, which it uses to match up browsers in the same room. It can't work the key back out from that.
+- Every signaling message, including the connection offers browsers exchange to set up WebRTC, is encrypted with the key. The relay can't read them, join the room, or read the script.
+- The relay does see which network addresses connect to the same room, and when.
 
-The script itself syncs directly between browsers over WebRTC data channels, which are encrypted in transit, and the relay doesn't store or forward it. But it isn't end-to-end encrypted beyond the room: since the relay sees the room name, whoever runs it could join the room and receive the script like any invited collaborator. Treat an invite link like a password, and [run your own signaling worker](#self-hosting) if you don't want to trust a third-party relay. A TURN relay, when one is configured and needed, only forwards encrypted WebRTC traffic.
+The script itself syncs directly between browsers over encrypted WebRTC connections, and no server stores it. A TURN relay, when one is configured and needed, only forwards that encrypted traffic. Anyone who has the link can still join and read the script, so share it like a password. Links shared before this protection was added in [#143](https://github.com/sssubscript/write/pull/143) sent the key to the relays, so start a new share for sensitive scripts. [Run your own signaling worker](#self-hosting) if you don't want to depend on a third-party relay.
 
 ### Your name
 
-The **Local device username** in the identity card, at the foot of the left panel, is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign, so it shows up in the Notes and History lists on every collaborator's copy. Click it to change it.
-
-Collaborators already in the room keep seeing your old name on your avatar and pointer until you reconnect ([#138](https://github.com/sssubscript/write/issues/138)). If you've signed in with an account, your account's name is used instead.
+The **Local device username** in the identity card, at the foot of the left panel, is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign, so it shows up in the Notes and History lists on every collaborator's copy. Click it to change it: collaborators already in the room see the new name right away, and edits you sign from then on carry it. Edits and notes you signed earlier keep the name they were signed with. If you've signed in with an account, your account's name is used instead.
 
 ## Developing
 
@@ -317,7 +316,7 @@ Without a bridge every call is a silent no-op. Write emits `document created`, `
 Everything Write depends on can be run by you:
 
 - **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from anywhere, or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
-- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it doesn't store or relay your document, but it does see room names (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
+- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Share links carry a room key in the URL fragment that never leaves the browser: relays only see a hash of it as the signaling topic, and the key encrypts every signaling message, so a relay can't join a room or read a draft (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
 - **STUN** defaults to Google's free public STUN server, which is enough for most direct peer connections and requires no setup.
 - **TURN** is optional and only needed for peers behind especially restrictive NATs/firewalls that can't connect directly. Point `VITE_TURN_URL` (plus username/credential) at any standard TURN server (e.g. [coturn](https://github.com/coturn/coturn)) if you need it.
 
