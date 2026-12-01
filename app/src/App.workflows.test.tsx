@@ -45,9 +45,12 @@ vi.mock("y-webrtc", () => ({
   WebrtcProvider: class {
     awareness: FakeAwareness;
     room: string;
-    doc: { clientID: number };
+    doc: { clientID: number; getArray: (name: string) => { length: number } };
     connected = true;
-    constructor(room: string, doc: { clientID: number }) {
+    constructor(
+      room: string,
+      doc: { clientID: number; getArray: (name: string) => { length: number } },
+    ) {
       this.room = room;
       this.doc = doc;
       this.awareness = new FakeAwareness();
