@@ -1238,8 +1238,9 @@ describe("collaboration", () => {
     expect(second).not.toBe(shared);
     await click(button(/^Scripts/, host));
     await click(
-      [...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)")]
-        .find((script) => !script.classList.contains("is-active"))!,
+      [
+        ...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)"),
+      ].find((script) => !script.classList.contains("is-active"))!,
     );
     await waitFor(() => texts()[0] === "INT. SHARED - DAY");
     expect(location.hash).toBe("#mode=edit");
