@@ -1,6 +1,9 @@
 import type * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
 import { mapParagraph } from "./project_document";
+import { assignFreshKeys, fitOrderKeys, orderOf } from "./project_order_keys";
+
+export { ORDER_FIELD, orderKeyBetween, orderKeysBetween } from "./project_order_keys";
 
 /**
  * Paragraph order. Paragraphs are ordered scene by scene, so a scene moves as a whole by changing one
@@ -20,53 +23,7 @@ import { mapParagraph } from "./project_document";
 
 export type ParagraphStore = Y.Array<Y.Map<unknown>>;
 
-export const ORDER_FIELD = "order";
 export const SCENE_FIELD = "scene";
-
-// Digits in ASCII order, so plain string comparison orders keys.
-const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-
-const orderOf = (paragraph: Y.Map<unknown>) => {
-  const value = paragraph.get(ORDER_FIELD);
-  return typeof value === "string" && value ? value : null;
-};
-
-// The midpoint of two digit strings read as fractions (`lower` < `upper`, no trailing "0").
-const midpoint = (lower: string, upper: string | null): string => {
-  if (upper !== null) {
-    let shared = 0;
-    while ((lower[shared] ?? DIGITS[0]) === upper[shared]) shared++;
-    if (shared > 0)
-      return upper.slice(0, shared) + midpoint(lower.slice(shared), upper.slice(shared));
-  }
-  const low = lower ? DIGITS.indexOf(lower[0]) : 0;
-  const high = upper !== null ? DIGITS.indexOf(upper[0]) : DIGITS.length;
-  if (high - low > 1) return DIGITS[Math.round((low + high) / 2)];
-  if (upper && upper.length > 1) return upper.slice(0, 1);
-  return DIGITS[low] + midpoint(lower.slice(1), null);
-};
-
-/** A key that sorts strictly between `lower` and `upper` (either may be null for an open end). */
-export const orderKeyBetween = (lower: string | null, upper: string | null) => {
-  if (upper !== null && lower !== null && lower >= upper) return midpoint(lower, null);
-  return midpoint(lower ?? "", upper);
-};
-
-/** `count` increasing keys strictly between `lower` and `upper`, kept short by bisecting. */
-export const orderKeysBetween = (
-  lower: string | null,
-  upper: string | null,
-  count: number,
-): string[] => {
-  if (count <= 0) return [];
-  const half = Math.floor(count / 2);
-  const middle = orderKeyBetween(lower, upper);
-  return [
-    ...orderKeysBetween(lower, middle, half),
-    middle,
-    ...orderKeysBetween(middle, upper, count - half - 1),
-  ];
-};
 
 const isHeading = (paragraph: Y.Map<unknown>) => paragraph.get("type") === "scene-heading";
 
@@ -116,37 +73,6 @@ export const orderedParagraphs = (store: ParagraphStore) => {
   return entries.map((entry) => entry.paragraph);
 };
 
-// Gives `items` strictly increasing keys, keeping every key that already fits where it is.
-const fitOrderKeys = (items: Y.Map<unknown>[]) => {
-  let changed = 0;
-  let lower: string | null = null;
-  let runStart = 0;
-  const fill = (end: number, upper: string | null) => {
-    const keys = orderKeysBetween(lower, upper, end - runStart);
-    keys.forEach((key, offset) => {
-      const item = items[runStart + offset];
-      if (orderOf(item) === key) return;
-      item.set(ORDER_FIELD, key);
-      changed++;
-    });
-  };
-  items.forEach((item, index) => {
-    const key = orderOf(item);
-    const next = index + 1 < items.length ? orderOf(items[index + 1]) : null;
-    const fits =
-      key !== null &&
-      (lower === null || key > lower) &&
-      // A next key that is in order but not above this one means this key is the misplaced one.
-      !(next !== null && (lower === null || next > lower) && next <= key);
-    if (!fits) return;
-    if (runStart < index) fill(index, key);
-    lower = key;
-    runStart = index + 1;
-  });
-  if (runStart < items.length) fill(items.length, null);
-  return changed;
-};
-
 /**
  * Sets scenes and keys so the paragraphs read in the order given, changing as few as possible.
  * Returns how many fields changed.
@@ -181,32 +107,23 @@ export const repairParagraphOrder = (store: ParagraphStore) =>
 
 /** New paragraph maps, keyed and scoped in the order given, for an empty store. */
 export const withOrderKeys = (paragraphs: ScreenplayParagraph[]) => {
-  const headingCount = paragraphs.filter((paragraph) => paragraph.type === "scene-heading").length;
-  const headingKeys = orderKeysBetween(null, null, headingCount);
-  let headingIndex = 0;
-  const maps: Y.Map<unknown>[] = [];
+  const maps = paragraphs.map(mapParagraph);
+  const headings: Y.Map<unknown>[] = [];
   let scene = "";
   let members: Y.Map<unknown>[] = [];
-  const keyMembers = () => {
-    const keys = orderKeysBetween(null, null, members.length);
-    members.forEach((map, index) => {
-      map.set(ORDER_FIELD, keys[index]);
-    });
-    members = [];
-  };
-  for (const paragraph of paragraphs) {
-    const map = mapParagraph(paragraph);
-    maps.push(map);
-    if (paragraph.type === "scene-heading") {
-      keyMembers();
-      map.set(ORDER_FIELD, headingKeys[headingIndex++]);
-      scene = paragraph.id;
-      continue;
+  paragraphs.forEach((paragraph, index) => {
+    if (paragraph.type !== "scene-heading") {
+      maps[index].set(SCENE_FIELD, scene);
+      members.push(maps[index]);
+      return;
     }
-    map.set(SCENE_FIELD, scene);
-    members.push(map);
-  }
-  keyMembers();
+    assignFreshKeys(members);
+    members = [];
+    headings.push(maps[index]);
+    scene = paragraph.id;
+  });
+  assignFreshKeys(members);
+  assignFreshKeys(headings);
   return maps;
 };
 

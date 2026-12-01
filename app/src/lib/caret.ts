@@ -72,6 +72,21 @@ const editorsIn = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLElement>(".paragraph-editor[data-paragraph-id]"),
 ];
 
+// The paragraph editor in `root` holding the selection's focus, when the focus sits at its end
+// (`forward`) or start; null otherwise.
+const editorWithFocusAtEdge = (selection: Selection, root: HTMLElement, forward: boolean) => {
+  const focusNode = selection.focusNode;
+  const editor = closestFromNode(focusNode, ".paragraph-editor[data-paragraph-id]");
+  if (!focusNode || !editor || !root.contains(editor)) return null;
+  const offset = textOffsetIn(editor, focusNode, selection.focusOffset);
+  return offset === (forward ? editor.textContent!.length : 0) ? editor : null;
+};
+
+const neighbouringEditor = (root: HTMLElement, editor: HTMLElement, forward: boolean) => {
+  const editors = editorsIn(root);
+  return editors[editors.indexOf(editor) + (forward ? 1 : -1)] ?? null;
+};
+
 /**
  * Moves the caret (or, with `extend`, the selection's focus) past the start or end of its
  * paragraph into the neighbouring paragraph within `root`. Browsers stop at a paragraph edge
@@ -84,15 +99,10 @@ export const stepAcrossParagraphEdge = (
   extend: boolean,
 ) => {
   const selection = window.getSelection();
-  const focusNode = selection?.focusNode;
-  if (!selection || !focusNode || (!extend && !selection.isCollapsed)) return false;
-  const editor = closestFromNode(focusNode, ".paragraph-editor[data-paragraph-id]");
-  if (!editor || !root.contains(editor)) return false;
-  const offset = textOffsetIn(editor, focusNode, selection.focusOffset);
+  if (!selection || (!extend && !selection.isCollapsed)) return false;
   const forward = direction === "forward";
-  if (offset !== (forward ? editor.textContent!.length : 0)) return false;
-  const editors = editorsIn(root);
-  const neighbour = editors[editors.indexOf(editor) + (forward ? 1 : -1)];
+  const editor = editorWithFocusAtEdge(selection, root, forward);
+  const neighbour = editor && neighbouringEditor(root, editor, forward);
   if (!neighbour) return false;
   const target = paragraphBoundary(neighbour, !forward);
   if (extend) selection.extend(target.startContainer, target.startOffset);
