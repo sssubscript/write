@@ -37,11 +37,13 @@
 
 /*
  * @scope keeps each selector's specificity unchanged (unlike a descendant
- * .subscript-write prefix) and also matches the scoping root itself, which
- * carries .app-shell alongside .subscript-write.
+ * .subscript-write prefix). Selectors inside it only match descendants of the
+ * scoping root unless they name :scope, so the root element itself (the
+ * .app-shell, which carries .subscript-write) is written as :scope, which has
+ * the same specificity as .app-shell or .subscript-write.
  */
 @scope (.subscript-write) {
-.app-shell {
+:scope {
   --scene-panel-width: 224px;
   --notes-panel-width: 320px;
   display: grid;
@@ -52,10 +54,10 @@
   background: var(--chrome);
 }
 
-.app-shell.is-scenes-collapsed { --scene-panel-width: 42px; }
-.app-shell.is-notes-collapsed { --notes-panel-width: 42px; }
-.app-shell.is-scenes-collapsed .wordmark { justify-content: center; padding: 0; overflow: hidden; }
-.app-shell.is-scenes-collapsed .wordmark-logo, .app-shell.is-scenes-collapsed .wordmark-product { display: none; }
+:scope.is-scenes-collapsed { --scene-panel-width: 42px; }
+:scope.is-notes-collapsed { --notes-panel-width: 42px; }
+:scope.is-scenes-collapsed .wordmark { justify-content: center; padding: 0; overflow: hidden; }
+:scope.is-scenes-collapsed .wordmark-logo, :scope.is-scenes-collapsed .wordmark-product { display: none; }
 
 .topbar {
   position: relative;
@@ -80,7 +82,7 @@
 .document-title__input:hover { border-color: #3b4858; background: #1b2430; }
 .document-title__input:focus { border-color: #67cdb8; background: #101720; }
 .document-genre { flex: 0 0 auto; padding: 3px 10px; border: 1px solid #49736d; border-radius: 999px; background: #203834; color: #9ce3d6; font: 750 11px/1.4 ui-monospace, monospace; cursor: pointer; }
-.subscript-write button.document-genre { font: 750 11px/1.4 ui-monospace, monospace; }
+:scope button.document-genre { font: 750 11px/1.4 ui-monospace, monospace; }
 .document-genre:hover { border-color: #70c8b8; background: #294943; color: #c4f2e9; }
 .document-details-button { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #8190a1; cursor: pointer; }
 .document-details-button:hover { background: #253140; color: #b9d9d2; }
@@ -89,7 +91,7 @@
 .document-logline:hover { color: #b3c0cc; text-decoration: underline; text-decoration-color: #4c5c6c; text-underline-offset: 2px; }
 .topbar-actions { position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; }
 .quiet-button, .share-button, .feedback-button { height: 34px; border-radius: 7px; padding: 0 13px; border: 1px solid var(--line); background: var(--chrome-raised); font-size: 12px; font-weight: 650; cursor: pointer; }
-.subscript-write button.quiet-button, .subscript-write button.share-button, .subscript-write button.feedback-button { font-size: 12px; font-weight: 650; }
+:scope button.quiet-button, :scope button.share-button, :scope button.feedback-button { font-size: 12px; font-weight: 650; }
 .quiet-button:hover { background: var(--chrome-soft); }
 .panel-visibility-button { position: fixed; z-index: 12; top: 9px; display: grid; place-items: center; width: 30px; min-width: 30px; padding: 0; color: #c7d2da; }
 .panel-visibility-button:not(.panel-visibility-button-right) { left: calc(var(--scene-panel-width) - 38px); }
@@ -97,9 +99,9 @@
 .panel-visibility-button svg { width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .panel-visibility-button:focus-visible { outline-color: #7e8b99; }
 .new-script-button { border-color: #496172; color: #dce5eb; }
-.subscript-write .share-button { border-color: #76cdbc; background: #75cdbb; color: #0e2522; }
+:scope .share-button { border-color: #76cdbc; background: #75cdbb; color: #0e2522; }
 .share-button:hover { background: #8cdac9; }
-.subscript-write .feedback-button { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-width: 144px; height: 36px; overflow: hidden; padding: 0 18px; border-color: #edae37; border-radius: 10px; background: linear-gradient(118deg, #ffe98b 0%, #ffc943 55%, #efa22d 100%); color: #241300; box-shadow: inset 0 1px 0 #fff8c8, inset 0 -1px 0 #b8661766, 0 5px 15px #00000038; transition: border-color 180ms ease, box-shadow 220ms ease, transform 180ms ease; }
+:scope .feedback-button { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-width: 144px; height: 36px; overflow: hidden; padding: 0 18px; border-color: #edae37; border-radius: 10px; background: linear-gradient(118deg, #ffe98b 0%, #ffc943 55%, #efa22d 100%); color: #241300; box-shadow: inset 0 1px 0 #fff8c8, inset 0 -1px 0 #b8661766, 0 5px 15px #00000038; transition: border-color 180ms ease, box-shadow 220ms ease, transform 180ms ease; }
 .feedback-button::before { content: ""; position: absolute; z-index: 1; top: -34px; right: -6px; width: 92px; height: 92px; border-radius: 42% 58% 63% 37%; background: radial-gradient(circle at 35% 40%, #fffbd8 0 12%, #ffc35d99 35%, #f06e4580 58%, transparent 72%); filter: blur(5px); transform: rotate(-18deg); opacity: .7; transition: transform 260ms ease, filter 260ms ease; }
 .feedback-button::after { content: ""; position: absolute; z-index: 2; inset: -80% -55%; pointer-events: none; background: linear-gradient(108deg, transparent 28%, #fffbd1cc 38%, #ff9d5e9e 47%, #f0724fa6 57%, #fff2a0b8 65%, transparent 75%); mix-blend-mode: screen; opacity: .26; transform: translate3d(-48%, 0, 0); }
 .feedback-button:hover { border-color: #ffe59c; background: linear-gradient(118deg, #fff0a5 0%, #ffd45d 52%, #f4aa32 100%); box-shadow: inset 0 1px 0 #fffbe0, 0 0 12px #ffd45f8f, 0 0 26px #f07a4f6e, 0 8px 20px #00000042; transform: translateY(-1px); }
@@ -123,7 +125,7 @@
 
 .scene-panel, .provenance-panel { position: relative; min-height: 0; background: #171e29; }
 .scene-panel { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-.app-shell.is-scenes-collapsed .scene-panel > *, .app-shell.is-notes-collapsed .provenance-panel > * { display: none; }
+:scope.is-scenes-collapsed .scene-panel > *, :scope.is-notes-collapsed .provenance-panel > * { display: none; }
 .panel-heading { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; color: var(--muted); font: 14px ui-monospace, monospace; letter-spacing: .1em; border-bottom: 1px solid #27313f; }
 .scene-panel .panel-heading { padding-right: 44px; }
 .panel-heading b { display: grid; place-items: center; min-width: 24px; height: 24px; border-radius: 12px; background: #27313e; color: #b7c0cc; font-size: 11px; }
@@ -240,7 +242,7 @@
 .paragraph.is-active .element-type-placeholder { opacity: .65; }
 .paragraph.is-hovered .element-type-placeholder { opacity: 0; }
 .page-add-element { display: flex; align-items: center; gap: 7px; margin: 28px auto 0; padding: 7px 11px; border: 1px dashed #c5c4bd; border-radius: 5px; background: transparent; color: #868780; font: 11px ui-monospace, monospace; cursor: pointer; }
-.subscript-write button.page-add-element { font: 11px ui-monospace, monospace; }
+:scope button.page-add-element { font: 11px ui-monospace, monospace; }
 .page-add-element:hover { border-color: #8aaea6; color: #557c74; }
 .page-add-element span { color: #5f9b90; font-size: 12px; }
 .writing-hint { margin: 9px 0 0; color: #aaa9a3; font: 11px ui-monospace, monospace; text-align: center; }
@@ -303,7 +305,7 @@
 .history-card small { margin-top: 5px; color: #5fbead; font: 8px ui-monospace, monospace; }
 .history-card code { margin-top: 8px; color: #59687a; font-size: 9px; }
 .checkpoint-button { height: 50px; margin: 12px; border: 1px dashed #415064; border-radius: 7px; background: transparent; color: #94a0af; font-size: 12px; cursor: pointer; }
-.subscript-write button.checkpoint-button { font-size: 12px; }
+:scope button.checkpoint-button { font-size: 12px; }
 .checkpoint-button:hover { border-color: #6b7d90; color: white; }
 
 .menu, .dialog-content { border: 1px solid #3a4656; border-radius: 9px; background: #1c2531; box-shadow: 0 22px 70px #070b11aa; color: #edf1f5; }
@@ -334,8 +336,8 @@
 .privacy-note strong { margin-bottom: 2px; color: #a6d8cf; font-size: 10px; }
 
 @media (min-width: 761px) {
-  .app-shell.is-scenes-collapsed .panel-visibility-button:not(.panel-visibility-button-right) { left: 50px; }
-  .app-shell.is-scenes-collapsed .document-title { padding-left: 48px; }
+  :scope.is-scenes-collapsed .panel-visibility-button:not(.panel-visibility-button-right) { left: 50px; }
+  :scope.is-scenes-collapsed .document-title { padding-left: 48px; }
 }
 
 @media (max-width: 1400px) {
@@ -346,14 +348,14 @@
 }
 
 @media (max-width: 1180px) {
-  .app-shell { --notes-panel-width: 280px; }
-  .app-shell.is-scenes-collapsed { --scene-panel-width: 42px; }
-  .app-shell.is-notes-collapsed { --notes-panel-width: 42px; }
+  :scope { --notes-panel-width: 280px; }
+  :scope.is-scenes-collapsed { --scene-panel-width: 42px; }
+  :scope.is-notes-collapsed { --notes-panel-width: 42px; }
   .wordmark-logo { display: none; }
 }
 
 @media (max-width: 760px) {
-  .app-shell {
+  :scope {
     grid-template: 52px minmax(0, 1fr) / minmax(0, 1fr);
     width: 100%;
     min-width: 0;
@@ -375,7 +377,7 @@
     transform: translateX(0);
     transition: transform 180ms ease;
   }
-  .app-shell.is-scenes-collapsed .scene-panel { pointer-events: none; transform: translateX(-100%); }
+  :scope.is-scenes-collapsed .scene-panel { pointer-events: none; transform: translateX(-100%); }
   .panel-visibility-button:not(.panel-visibility-button-right) { left: 8px; display: grid; }
   .document-title { padding: 0 10px 0 50px; }
   .document-title__input { max-width: calc(100vw - 76px); font-size: 17px; }
