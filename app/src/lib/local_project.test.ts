@@ -9,12 +9,12 @@ describe("LocalProject.open", () => {
     const projectId = `concurrent-open-${crypto.randomUUID()}`;
 
     const opened = await Promise.all([
-      LocalProject.open(identity, defaultConfig, projectId),
-      LocalProject.open(identity, defaultConfig, projectId),
+      LocalProject.open(identity, defaultConfig, { projectId }),
+      LocalProject.open(identity, defaultConfig, { projectId }),
     ]);
     for (const project of opened) project.destroy();
 
-    const reopened = await LocalProject.open(identity, defaultConfig, projectId);
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
     try {
       expect(reopened.snapshot().paragraphs).toHaveLength(1);
     } finally {
@@ -24,14 +24,10 @@ describe("LocalProject.open", () => {
 
   it("leaves an empty project empty when it joins a share room", async () => {
     const identity = await loadIdentity(defaultConfig);
-    const project = await LocalProject.open(
-      identity,
-      defaultConfig,
-      `joining-open-${crypto.randomUUID()}`,
-      undefined,
-      undefined,
-      false,
-    );
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId: `joining-open-${crypto.randomUUID()}`,
+      seedEmpty: false,
+    });
     try {
       expect(project.doc.getArray("paragraphs").length).toBe(0);
       expect(project.doc.getMap("meta").size).toBe(0);
@@ -48,13 +44,11 @@ describe("LocalProject.open", () => {
       { id: "action-1", type: "action" as const, text: "Wind." },
     ];
 
-    const project = await LocalProject.open(
-      identity,
-      defaultConfig,
+    const project = await LocalProject.open(identity, defaultConfig, {
       projectId,
-      "Pilot",
-      paragraphs,
-    );
+      initialTitle: "Pilot",
+      initialParagraphs: paragraphs,
+    });
     try {
       const snapshot = project.snapshot();
       expect(snapshot.title).toBe("Pilot");
@@ -89,13 +83,11 @@ describe("LocalProject.deleteParagraph", () => {
   it("removes the deleted paragraph's notes and keeps the rest, across a reopen", async () => {
     const identity = await loadIdentity(defaultConfig);
     const projectId = `delete-paragraph-notes-${crypto.randomUUID()}`;
-    const project = await LocalProject.open(
-      identity,
-      defaultConfig,
+    const project = await LocalProject.open(identity, defaultConfig, {
       projectId,
-      "Pilot",
-      paragraphs,
-    );
+      initialTitle: "Pilot",
+      initialParagraphs: paragraphs,
+    });
     await annotate(project, "dialogue-1", "We need");
     await annotate(project, "action-1", "coffee");
 
@@ -108,7 +100,7 @@ describe("LocalProject.deleteParagraph", () => {
     await project.persistence.whenSynced;
     project.destroy();
 
-    const reopened = await LocalProject.open(identity, defaultConfig, projectId);
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
     try {
       expect(quotes(reopened.snapshot())).toEqual(["coffee"]);
     } finally {
@@ -119,13 +111,11 @@ describe("LocalProject.deleteParagraph", () => {
   it("restores the paragraph's notes when the deletion is undone", async () => {
     const identity = await loadIdentity(defaultConfig);
     const projectId = `undo-delete-paragraph-notes-${crypto.randomUUID()}`;
-    const project = await LocalProject.open(
-      identity,
-      defaultConfig,
+    const project = await LocalProject.open(identity, defaultConfig, {
       projectId,
-      "Pilot",
-      paragraphs,
-    );
+      initialTitle: "Pilot",
+      initialParagraphs: paragraphs,
+    });
     try {
       await annotate(project, "dialogue-1", "We need");
       // Let the annotation settle into its own undo step before deleting.

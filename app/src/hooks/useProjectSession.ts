@@ -42,14 +42,12 @@ async function openSession(
     return null;
   });
   if (!guard.active || !identity) return;
-  const project = await LocalProject.open(
-    identity,
-    options.config,
-    options.projectId,
-    options.title,
-    importedParagraphs(options),
-    !options.room,
-  );
+  const project = await LocalProject.open(identity, options.config, {
+    projectId: options.projectId,
+    initialTitle: options.title,
+    initialParagraphs: importedParagraphs(options),
+    seedEmpty: !options.room,
+  });
   guard.opened = project;
   if (!guard.active) return project.destroy();
   if (importedParagraphs(options)) options.pendingImport.current = null;

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { editorCursor } from "../lib/caret";
+import { editorCursor } from "../lib/caret_geometry";
 import type { LocalProject } from "../lib/project";
 
 /**

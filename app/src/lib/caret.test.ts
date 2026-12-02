@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { caretRectIn, editorCursor, selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
+import { selectAllParagraphs, stepAcrossParagraphEdge } from "./caret";
+import { caretRectIn, editorCursor } from "./caret_geometry";
 import { crossParagraphSelection } from "./dom_selection";
 import type { ScreenplayParagraph } from "./fdx";
 

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { caretRectIn, paragraphEditor } from "../lib/caret";
+import { paragraphEditor } from "../lib/caret";
+import { caretRectIn } from "../lib/caret_geometry";
 import type { CollaboratorPresence } from "../lib/project";
 
 const caretMirrorStyle = (textarea: HTMLTextAreaElement) => {
