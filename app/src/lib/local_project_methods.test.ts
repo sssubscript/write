@@ -105,13 +105,11 @@ const openProject = async (
   paragraphs: ScreenplayParagraph[] | undefined = script,
   config = defaultConfig,
 ) => {
-  const project = await LocalProject.open(
-    identity,
-    config,
-    `methods-${crypto.randomUUID()}`,
-    "Pilot",
-    paragraphs,
-  );
+  const project = await LocalProject.open(identity, config, {
+    projectId: `methods-${crypto.randomUUID()}`,
+    initialTitle: "Pilot",
+    initialParagraphs: paragraphs,
+  });
   opened.push(project);
   return project;
 };
@@ -688,7 +686,7 @@ describe("LocalProject opening", () => {
     });
     await persistence.destroy();
 
-    const project = await LocalProject.open(identity, defaultConfig, projectId);
+    const project = await LocalProject.open(identity, defaultConfig, { projectId });
     opened.push(project);
     const shared = project.doc.getArray<Y.Map<unknown>>("paragraphs").toArray();
     expect(shared.every((entry) => entry.get("text") instanceof Y.Text)).toBe(true);

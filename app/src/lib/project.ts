@@ -1,6 +1,5 @@
-import { WebrtcProvider } from "y-webrtc";
 import * as Y from "yjs";
-import { signalingUrls, type WriteConfig } from "./config";
+import type { WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, Signed } from "./identity";
@@ -11,6 +10,7 @@ import {
   canDeleteAnnotation,
   removeParagraphAnnotations,
 } from "./project_annotations";
+import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
   migrateParagraphTextToYText,
@@ -30,11 +30,9 @@ import {
   withOrderKeys,
 } from "./project_paragraph_order";
 import { PendingEdits } from "./project_pending_edits";
-import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
 import type {
   Annotation,
   Checkpoint,
-  CollaboratorPresence,
   EditOperation,
   ProjectSnapshot,
   TextDelta,
@@ -45,7 +43,6 @@ import {
   newCheckpoint,
   shouldCreateVersion,
 } from "./project_versions";
-import { signalingTopicFor } from "./share_room";
 
 export { canDeleteAnnotation } from "./project_annotations";
 export {
@@ -74,6 +71,20 @@ const localOrigin = Symbol("signed-local-edit");
 const repairOrigin = Symbol("duplicate-paragraph-repair");
 const migrationOrigin = Symbol("paragraph-migration");
 
+/** Optional settings for `LocalProject.open`. */
+export interface OpenOptions {
+  projectId?: string;
+  initialTitle?: string;
+  /** Paragraphs an empty project starts with, recorded as an import. */
+  initialParagraphs?: ScreenplayParagraph[];
+  /**
+   * Whether an empty project gets a document of its own (default true). A script joining a share
+   * room starts empty and takes the room's document, instead of a blank document of its own that
+   * would merge into the shared one.
+   */
+  seedEmpty?: boolean;
+}
+
 const openingProjects = new Map<string, Promise<LocalProject>>();
 
 export class LocalProject {
@@ -89,9 +100,7 @@ export class LocalProject {
     captureTimeout: 500,
   });
   private listeners = new Set<() => void>();
-  private provider: WebrtcProvider | null = null;
-  private connectAttempt = 0;
-  private peerCount = 0;
+  private readonly collaboration: ProjectCollaboration;
   private snapshotCache: ProjectSnapshot | null = null;
   private pendingEdits = new PendingEdits();
   private committingEdits = new Map<string, Promise<void>>();
@@ -105,6 +114,12 @@ export class LocalProject {
     projectId: string,
     private readonly config: WriteConfig,
   ) {
+    this.collaboration = new ProjectCollaboration(
+      this.doc,
+      config,
+      () => this.identity,
+      () => this.emit(),
+    );
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
@@ -116,12 +131,12 @@ export class LocalProject {
   static async open(
     identity: DeviceIdentity,
     config: WriteConfig,
-    projectId = "local-draft",
-    initialTitle = "Untitled screenplay",
-    initialParagraphs?: ScreenplayParagraph[],
-    // A script joining a share room starts empty and takes the room's document, instead of a
-    // blank document of its own that would merge into the shared one.
-    seedEmpty = true,
+    {
+      projectId = "local-draft",
+      initialTitle = "Untitled screenplay",
+      initialParagraphs,
+      seedEmpty = true,
+    }: OpenOptions = {},
   ) {
     // Opening the same empty project twice (e.g. a StrictMode double effect) would create two
     // blank documents that merge in IndexedDB, so each open waits for the previous one to finish.
@@ -191,9 +206,9 @@ export class LocalProject {
         checkpoints: this.checkpointStore.toArray(),
         currentVersionId: currentVersionIdOf(this.meta),
         hasUnsavedChanges: this.hasUnsavedChanges || this.checkpointStore.length === 0,
-        peers: this.peerCount,
-        connected: Boolean(this.provider?.connected),
-        presences: this.remotePresences(),
+        peers: this.collaboration.peers,
+        connected: this.collaboration.connected,
+        presences: this.collaboration.presences(),
         canUndo: this.undoManager.undoStack.length > 0,
         canRedo: this.undoManager.redoStack.length > 0,
       };
@@ -644,83 +659,41 @@ export class LocalProject {
     };
   }
 
-  /**
-   * Joins the collaboration room for an invite secret. The secret never leaves the browser: the
-   * signaling topic is a hash of it and it is the y-webrtc password that encrypts signaling and
-   * BroadcastChannel messages, so relays can't join the room or read the draft.
-   */
-  async connect(secret: string) {
-    const attempt = ++this.connectAttempt;
-    this.provider?.destroy();
-    this.provider = null;
-    const topic = await signalingTopicFor(secret);
-    if (attempt !== this.connectAttempt) return;
-    const signaling = signalingUrls(this.config.signalingUrl);
-    const iceServers = iceServersFor(this.config);
-    this.provider = new WebrtcProvider(topic, this.doc, {
-      signaling,
-      password: secret,
-      peerOpts: { config: { iceServers } },
-    });
-    this.publishAuthor();
-    const refresh = () => {
-      this.peerCount = Math.max(0, this.provider!.awareness.getStates().size - 1);
-      this.emit();
-    };
-    this.provider.on("status", refresh);
-    this.provider.on("peers", refresh);
-    this.provider.awareness.on("change", refresh);
-    refresh();
+  /** Joins the collaboration room for an invite secret; see `ProjectCollaboration.connect`. */
+  connect(secret: string) {
+    return this.collaboration.connect(secret);
   }
 
   /** Adopts a renamed device identity for collaborators' presence and newly signed edits. */
   setIdentity(identity: DeviceIdentity) {
     this.identity = identity;
-    this.publishAuthor();
-  }
-
-  private publishAuthor() {
-    this.provider?.awareness.setLocalStateField("author", {
-      id: this.identity.id,
-      name: this.identity.name,
-      color: presenceColor(this.identity.id),
-    });
-  }
-
-  private remotePresences(): CollaboratorPresence[] {
-    if (!this.provider) return [];
-    return remotePresencesFrom(this.provider.awareness.getStates(), this.doc.clientID);
+    this.collaboration.publishAuthor();
   }
 
   setCursor(paragraphId: string, anchor: number, head: number) {
-    this.provider?.awareness.setLocalStateField("cursor", { paragraphId, anchor, head });
+    this.collaboration.setCursor(paragraphId, anchor, head);
   }
 
   clearCursor() {
-    this.provider?.awareness.setLocalStateField("cursor", null);
+    this.collaboration.clearCursor();
   }
 
   setPointer(x: number, y: number) {
-    this.provider?.awareness.setLocalStateField("pointer", { x, y });
+    this.collaboration.setPointer(x, y);
   }
 
   clearPointer() {
-    this.provider?.awareness.setLocalStateField("pointer", null);
+    this.collaboration.clearPointer();
   }
 
   disconnect() {
-    this.connectAttempt++;
-    this.provider?.destroy();
-    this.provider = null;
-    this.peerCount = 0;
-    this.emit();
+    this.collaboration.disconnect();
   }
 
   destroy() {
     this.discardPendingEdits();
     this.clearIdleCommitTimer();
-    this.connectAttempt++;
-    this.provider?.destroy();
+    this.collaboration.destroy();
     this.persistence.destroy();
     this.doc.destroy();
   }
