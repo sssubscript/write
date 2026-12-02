@@ -81,9 +81,14 @@ const assembleIdentity = async (
   };
 };
 
+export const insecureContextMessage =
+  "Write needs HTTPS (or localhost) to create your device identity. Open this page over https:// or from localhost.";
+
 export async function loadIdentity(
   config: Pick<WriteConfig, "idpConfigUrl">,
 ): Promise<DeviceIdentity> {
+  // Browsers only expose Web Crypto's subtle API in secure contexts (https or localhost).
+  if (!globalThis.crypto?.subtle) throw new Error(insecureContextMessage);
   return assembleIdentity(await loadStoredDevice(), config);
 }
 
