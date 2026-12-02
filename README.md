@@ -274,7 +274,9 @@ This produces a single dependency-free ES module at `app/dist-embed/subscript-wr
 ></subscript-write>
 ```
 
-Attributes map to the config options below (kebab-case); the element mounts on connect and unmounts on disconnect.
+Attributes map to the config options below (kebab-case): `homepage`, `signaling-url`, `stun-url`, `turn-url`, `turn-username`, `turn-credential`, `idp-config-url`, and `subscript-enabled` (`"true"` or `"false"`). The `analytics` option has no attribute form; give the custom element a bridge through `window.subscriptWriteAnalytics` instead (see [Analytics bridge](#analytics-bridge)).
+
+The element reads its attributes once, when it connects: it mounts on connect and unmounts on disconnect. Changing an attribute afterwards, for example `el.setAttribute("homepage", …)`, has no effect. To apply new config, remove the element and add it again, which remounts the editor and reopens the script.
 
 **Programmatically**, from your own script:
 
@@ -293,6 +295,18 @@ editor.unmount();
 
 `mount(element, config?)` returns `{ unmount }`. All config is optional and falls back to the same defaults as the standalone build (public STUN, subscript.to homepage, no IDP). See [`app/src/lib/config.ts`](./app/src/lib/config.ts) for the full `WriteConfig` shape — it's the same options as the `VITE_*` env vars below, just provided at runtime instead of build time, since an embedded bundle has no build-time env vars of its own.
 
+### Host page requirements and behavior
+
+The editor shares the host page's window, document, and URL, so a host page should know the following:
+
+- **Secure context required.** Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts) because it creates its device identity with Web Crypto. Serve the host page over HTTPS, or from `localhost` during development. On a plain-`http` origin with any other hostname, the editor currently stays on "Opening local draft…" with no error message ([#155](https://github.com/sssubscript/write/issues/155)).
+- **Moving the element remounts it.** Re-parenting `<subscript-write>` in the DOM fires disconnect and then connect, so the editor unmounts and fully reopens: it loads the identity again, reopens the script, and reconnects to any share room. Don't move the element casually; place it once where it should stay.
+- **Global keyboard shortcuts.** Write listens for `keydown` on `window`, not only inside the editor. Ctrl/Cmd+S signs a version of the screenplay (except inside dialogs), and in Write mode Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y undo and redo the screenplay (except inside dialogs, `<input>`, and `<textarea>`). In Annotate mode, plain H, S, R, and C pick a markup tool unless focus is in a text field. These handlers call `preventDefault`, so until [#153](https://github.com/sssubscript/write/issues/153) is fixed, the host page's own Ctrl/Cmd+S in its inputs, and its Ctrl/Cmd+Z in a `contenteditable` element, go to Write instead.
+- **Styles.** The stylesheet injected into the host `<head>` (as `<style id="subscript-write-styles">`) is not fully scoped yet: besides rules under `.subscript-write`, it has unscoped class rules such as `.topbar`, `.paragraph`, `.app-shell`, and `.icon-button` that restyle host elements using the same class names ([#154](https://github.com/sssubscript/write/issues/154)). Avoid those class names on the host page until that is fixed.
+- **Shared URL fragment.** The editor reads and rewrites the host page's `location.hash`. A `#room=…` parameter opens and joins that share room, a `hashchange` that adds one switches the editor to it, and sharing or leaving a shared script sets or removes `room` with `history.replaceState` (other fragment parameters are kept). Hosts that route on the fragment should leave the `room` parameter alone and expect these rewrites.
+- **One editor per page.** Mount a single editor per page. Several editors on one page all open the same last-open local script as separate in-memory documents: edits in one don't appear in the others until reload, and one Ctrl/Cmd+S signs a version in each.
+
+
 ### Analytics bridge
 
 Write sends no analytics on its own: it loads no analytics SDK, holds no keys, and makes no analytics requests. A host page that embeds Write can inject a bridge, either as the `analytics` option to `mount()` or, for the custom element, as `window.subscriptWriteAnalytics` (set before or after the editor mounts), and forward what it receives to its own analytics:
@@ -310,7 +324,7 @@ Without a bridge every call is a silent no-op. Write emits `document created`, `
 
 Everything Write depends on can be run by you:
 
-- **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from anywhere, or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
+- **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from any HTTPS origin (Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts); plain `http` only works on `localhost`), or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
 - **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Share links carry a room key in the URL fragment that never leaves the browser: relays only see a hash of it as the signaling topic, and the key encrypts every signaling message, so a relay can't join a room or read a draft (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
 - **STUN** defaults to Google's free public STUN server, which is enough for most direct peer connections and requires no setup.
 - **TURN** is optional and only needed for peers behind especially restrictive NATs/firewalls that can't connect directly. Point `VITE_TURN_URL` (plus username/credential) at any standard TURN server (e.g. [coturn](https://github.com/coturn/coturn)) if you need it.
