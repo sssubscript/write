@@ -263,6 +263,9 @@
 .audit-stamp strong { color: #b8d9d2; font-size: 13px; }
 .audit-stamp small { margin-top: 3px; color: #6f8d89; font: 11px ui-monospace, monospace; }
 .provenance-feed { flex: 1; min-height: 0; padding: 0 12px 12px; overflow: auto; }
+.session-error { position: relative; max-width: 460px; margin: 80px auto 0; padding: 18px 22px; border: 1px solid #69342c; border-radius: 8px; background: #311f21; color: #ffd8cf; text-align: center; }
+.session-error strong { display: block; margin-bottom: 6px; font-size: 15px; }
+.session-error p { margin: 0; font-size: 13px; line-height: 1.5; }
 .empty-notes { padding: 70px 24px; color: #687588; text-align: center; }
 .empty-notes > span { display: block; margin-bottom: 12px; color: #536274; font-size: 30px; }
 .empty-notes strong { color: #9ba6b5; font-size: 15px; }

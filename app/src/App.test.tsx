@@ -55,6 +55,26 @@ describe("screenplay editing", () => {
   }, 15000);
 });
 
+describe("opening on a non-secure origin", () => {
+  it("shows why the draft can't open instead of loading forever", async () => {
+    // Browsers leave crypto.subtle undefined on plain-http origins other than localhost.
+    const subtle = vi.spyOn(globalThis.crypto, "subtle", "get").mockReturnValue(undefined as never);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const handle = mount(host);
+    try {
+      const alert = await waitFor(() => host.querySelector(".session-error[role=alert]"));
+      expect(alert.textContent).toContain("Write needs HTTPS (or localhost)");
+      expect(firstParagraph(host)).toBeNull();
+    } finally {
+      handle.unmount();
+      subtle.mockRestore();
+      logged.mockRestore();
+    }
+  });
+});
+
 describe("FDX import", () => {
   it("opens the import as a new script and keeps the open draft", async () => {
     // jsdom does not implement scrolling, which opening a new script uses.

@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import type { ScreenplayParagraph } from "../lib/fdx";
-import { type DeviceIdentity, loadIdentity } from "../lib/identity";
+import { type DeviceIdentity, insecureContextMessage, loadIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
   initialScriptId,
@@ -82,6 +82,11 @@ const joinSharedRoom = (project: LocalProject, room: string | null, analytics: A
   analytics.track("document opened", { shared: Boolean(room) });
 };
 
+const openErrorMessage = (error: unknown) =>
+  error instanceof Error && error.message === insecureContextMessage
+    ? insecureContextMessage
+    : "Write could not open your local draft. Reload the page to try again.";
+
 const isOpenedDraftTitle = (title: string) => Boolean(title) && title !== "Opening local draft…";
 
 /**
@@ -114,16 +119,23 @@ export function useProjectSession(
   const [pendingProjectTitle, setPendingProjectTitle] = useState("Untitled screenplay");
   // Paragraphs an import opens into a brand-new script, keyed by that script's id.
   const pendingImport = useRef<PendingImport | null>(null);
+  // Why the open script failed to open, shown instead of leaving the editor loading forever.
+  const [openError, setOpenError] = useState<string | null>(null);
 
   useEffect(() => {
     const guard: SessionGuard = { active: true, opened: null };
     const joined = joinedRoom(room, projectId);
     const options = { config, projectId, room: joined, title: pendingProjectTitle, pendingImport };
-    void openSession(guard, options, (loadedIdentity, loadedProject) => {
+    setOpenError(null);
+    openSession(guard, options, (loadedIdentity, loadedProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
       joinSharedRoom(loadedProject, joined, analytics);
+    }).catch((error: unknown) => {
+      if (!guard.active) return;
+      console.error(error);
+      setOpenError(openErrorMessage(error));
     });
     return () => {
       guard.active = false;
@@ -203,6 +215,7 @@ export function useProjectSession(
     identity,
     setIdentity: renameIdentity,
     project,
+    openError,
     projectId,
     scripts,
     setScripts,

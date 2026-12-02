@@ -181,6 +181,12 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             tool={tool}
             setTool={setTool}
           />
+          {session.openError ? (
+            <div className="session-error" role="alert">
+              <strong>Write couldn't open your draft</strong>
+              <p>{session.openError}</p>
+            </div>
+          ) : null}
           <ScreenplayPages
             pages={pages}
             pageWrap={pageWrap}

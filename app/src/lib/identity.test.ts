@@ -1,6 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WriteConfig } from "./config";
-import { digest, loadIdentity, samePublicJwk, sign, trustedIdpUrl, verify } from "./identity";
+import {
+  digest,
+  insecureContextMessage,
+  loadIdentity,
+  samePublicJwk,
+  sign,
+  trustedIdpUrl,
+  verify,
+} from "./identity";
 
 const idpConfig: Pick<WriteConfig, "idpConfigUrl"> = { idpConfigUrl: "/write/identity/config" };
 
@@ -55,6 +63,16 @@ describe("signed authorship", () => {
       );
     } finally {
       globalThis.fetch = fetchImplementation;
+    }
+  });
+
+  it("explains the secure-context requirement when Web Crypto is unavailable", async () => {
+    // Browsers leave crypto.subtle undefined on plain-http origins other than localhost.
+    const subtle = vi.spyOn(globalThis.crypto, "subtle", "get").mockReturnValue(undefined as never);
+    try {
+      await expect(loadIdentity(idpConfig)).rejects.toThrow(insecureContextMessage);
+    } finally {
+      subtle.mockRestore();
     }
   });
 
