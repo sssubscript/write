@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { createEditorScope } from "../lib/editor_scope";
 import type { EditorMode } from "../lib/editor_mode";
+import { createEditorScope } from "../lib/editor_scope";
 import type { LocalProject } from "../lib/project";
 
 const hasCommandModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;

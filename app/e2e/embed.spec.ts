@@ -149,8 +149,8 @@ test.describe("embed host isolation", () => {
     expect(await hostComputedStyles()).toEqual(before);
   });
 
-  // Write's document-level shortcuts act on keys typed into the host page's own fields.
-  test.fixme("Ctrl/Cmd+S in a host textarea is left to the host and saves no version (#153)", async ({
+  // Write's shortcuts leave keys typed into the host page's own fields to the host.
+  test("Ctrl/Cmd+S in a host textarea is left to the host and saves no version (#153)", async ({
     page,
   }) => {
     await openHost(page);
@@ -159,9 +159,10 @@ test.describe("embed host isolation", () => {
     // Registered after mount, so it sees the event after any window listener Write added.
     await page.evaluate(() => {
       window.hostKeydowns = [];
-      window.addEventListener("keydown", (event) =>
-        window.hostKeydowns.push({ key: event.key, defaultPrevented: event.defaultPrevented }),
-      );
+      window.addEventListener("keydown", (event) => {
+        if (!(event.ctrlKey || event.metaKey)) return;
+        window.hostKeydowns.push({ key: event.key, defaultPrevented: event.defaultPrevented });
+      });
     });
     await page.getByLabel("Host notes").click();
     await page.keyboard.type("Host draft");
@@ -173,7 +174,7 @@ test.describe("embed host isolation", () => {
     await expect(savedCards(page)).toHaveCount(0);
   });
 
-  test.fixme("Ctrl/Cmd+Z in a host contenteditable leaves the screenplay unchanged (#153)", async ({
+  test("Ctrl/Cmd+Z in a host contenteditable leaves the screenplay unchanged (#153)", async ({
     page,
   }) => {
     await openHost(page);
