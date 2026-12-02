@@ -9,8 +9,12 @@ import { fileURLToPath } from "node:url";
  */
 export default function globalSetup() {
   if (process.env.E2E_SKIP_EMBED_BUILD) return;
-  execFileSync("pnpm", ["exec", "vite", "build", "--config", "vite.embed.config.ts", "--logLevel", "warn"], {
-    cwd: dirname(dirname(fileURLToPath(import.meta.url))),
-    stdio: "inherit",
-  });
+  execFileSync(
+    "pnpm",
+    ["exec", "vite", "build", "--config", "vite.embed.config.ts", "--logLevel", "warn"],
+    {
+      cwd: dirname(dirname(fileURLToPath(import.meta.url))),
+      stdio: "inherit",
+    },
+  );
 }
