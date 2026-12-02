@@ -4,7 +4,11 @@ import {
   digest,
   insecureContextMessage,
   loadIdentity,
-  samePublicJwk, sign, trustedIdpUrl, verify } from "./identity";
+  samePublicJwk,
+  sign,
+  trustedIdpUrl,
+  verify,
+} from "./identity";
 
 const idpConfig: Pick<WriteConfig, "idpConfigUrl"> = { idpConfigUrl: "/write/identity/config" };
 
