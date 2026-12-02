@@ -20,6 +20,7 @@ import {
   reorderSceneParagraphs,
   updateYText,
 } from "./project_document";
+import { openSerially } from "./project_opening";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import {
   insertParagraphAt,
@@ -85,8 +86,6 @@ export interface OpenOptions {
   seedEmpty?: boolean;
 }
 
-const openingProjects = new Map<string, Promise<LocalProject>>();
-
 export class LocalProject {
   readonly doc = new Y.Doc();
   readonly persistence: ResilientIndexeddbPersistence;
@@ -138,10 +137,7 @@ export class LocalProject {
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
-    // Opening the same empty project twice (e.g. a StrictMode double effect) would create two
-    // blank documents that merge in IndexedDB, so each open waits for the previous one to finish.
-    const previous = openingProjects.get(projectId);
-    const opening = (previous?.catch(() => undefined) ?? Promise.resolve()).then(async () => {
+    return openSerially(projectId, async () => {
       const project = new LocalProject(identity, projectId, config);
       await project.persistence.whenSynced;
       project.migrateParagraphText();
@@ -153,12 +149,6 @@ export class LocalProject {
       }
       return project;
     });
-    openingProjects.set(projectId, opening);
-    try {
-      return await opening;
-    } finally {
-      if (openingProjects.get(projectId) === opening) openingProjects.delete(projectId);
-    }
   }
 
   // Two peers moving the same scene concurrently each re-insert a copy of it; keep one copy.
