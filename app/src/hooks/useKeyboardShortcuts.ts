@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createEditorScope } from "../lib/editor_scope";
 import type { EditorMode } from "../lib/editor_mode";
 import type { LocalProject } from "../lib/project";
 
@@ -37,23 +38,30 @@ const createSaveHandler = (project: LocalProject) => {
   };
 };
 
-/** Global Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y and Ctrl/Cmd+S editor shortcuts. */
+/**
+ * Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y and Ctrl/Cmd+S editor shortcuts, scoped to the editor
+ * `shell` so an embedding host page keeps its own shortcuts.
+ */
 export function useKeyboardShortcuts(
+  shell: HTMLElement | null,
   project: LocalProject | null,
   mode: EditorMode,
   isHistoryPreview: boolean,
 ) {
   useEffect(() => {
-    if (!project || mode !== "write" || isHistoryPreview) return;
-    const onKeyDown = (event: KeyboardEvent) => handleUndoRedo(event, project);
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isHistoryPreview, mode, project]);
-
-  useEffect(() => {
-    if (!project || isHistoryPreview) return;
+    if (!shell || !project || isHistoryPreview) return;
+    const scope = createEditorScope(shell);
     const handleSave = createSaveHandler(project);
-    window.addEventListener("keydown", handleSave);
-    return () => window.removeEventListener("keydown", handleSave);
-  }, [isHistoryPreview, project]);
+    const undoRedoEnabled = mode === "write";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!scope.owns(event)) return;
+      if (undoRedoEnabled) handleUndoRedo(event, project);
+      handleSave(event);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      scope.dispose();
+    };
+  }, [isHistoryPreview, mode, project, shell]);
 }

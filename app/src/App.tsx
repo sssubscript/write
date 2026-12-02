@@ -50,6 +50,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const focusRequest = useFocusRequest();
   const [previewCommitId, setPreviewCommitId] = useState<string | null>(null);
   const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+  const [shell, setShell] = useState<HTMLDivElement | null>(null);
   const panels = usePanelCollapse();
 
   useEffect(() => {
@@ -66,8 +67,8 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
   const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
   useCursorPublisher(project);
-  useKeyboardShortcuts(project, mode, history.isHistoryPreview);
-  useToolShortcuts(mode, setTool);
+  useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);
+  useToolShortcuts(shell, mode, setTool);
   const editing = useScreenplayEditing({
     project,
     mode,
@@ -96,6 +97,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   return (
     <Tooltip.Provider delayDuration={350}>
       <div
+        ref={setShell}
         className={shellClassName(panels.scenesCollapsed, panels.notesCollapsed, snapshot.logline)}
       >
         <header className="topbar">
