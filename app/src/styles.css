@@ -1,7 +1,9 @@
 /*
- * Scoped to .subscript-write (the app-shell root and its portal-rendered
- * dialogs/menus/tooltips) instead of :root/html/body so this stylesheet is
- * safe to load on a host page that embeds Write as a component.
+ * Every rule is scoped to .subscript-write (the app-shell root, which also
+ * contains the portal root for dialogs/menus/tooltips) instead of
+ * :root/html/body or bare class names, so this stylesheet is safe to load on
+ * a host page that embeds Write as a component: host elements that happen to
+ * share a class name such as .topbar or .paragraph are left alone.
  */
 .subscript-write {
   color: #e7eaf0;
@@ -26,6 +28,19 @@
 .subscript-write button { color: inherit; }
 .subscript-write button:focus-visible, .subscript-write input:focus-visible, .subscript-write textarea:focus-visible { outline: 2px solid #8edbc9; outline-offset: 2px; }
 
+/* Keyframe names are global; they are referenced only from scoped rules below. */
+@keyframes feedback-color-wave {
+  0% { transform: translate3d(-48%, 0, 0); }
+  52%, 100% { transform: translate3d(48%, 0, 0); }
+}
+@keyframes remote-caret-pulse { 50% { opacity: .35; } }
+
+/*
+ * @scope keeps each selector's specificity unchanged (unlike a descendant
+ * .subscript-write prefix) and also matches the scoping root itself, which
+ * carries .app-shell alongside .subscript-write.
+ */
+@scope (.subscript-write) {
 .app-shell {
   --scene-panel-width: 224px;
   --notes-panel-width: 320px;
@@ -93,10 +108,6 @@
 .feedback-button:active { transform: translateY(0) scale(.985); }
 .feedback-button:disabled { cursor: wait; opacity: .7; transform: none; }
 .feedback-button-label { position: relative; z-index: 4; display: block; font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1; letter-spacing: -.022em; text-shadow: 0 1px 0 #fff4b4; white-space: nowrap; }
-@keyframes feedback-color-wave {
-  0% { transform: translate3d(-48%, 0, 0); }
-  52%, 100% { transform: translate3d(48%, 0, 0); }
-}
 @media (prefers-reduced-motion: reduce) {
   .feedback-button, .feedback-button::before { transition: none; }
   .feedback-button:hover::after { animation: none; transform: translate3d(0, 0, 0); }
@@ -248,8 +259,6 @@
 .remote-pointer { position: absolute; z-index: 8; width: 16px; height: 21px; transform: translate(-2px, -2px); filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 2px 3px #1116); pointer-events: none; }
 .remote-pointer::before { content: ""; position: absolute; inset: 0; background: currentColor; clip-path: polygon(0 0, 100% 72%, 58% 77%, 77% 100%, 60% 100%, 42% 78%, 15% 100%); }
 .remote-pointer > span { position: absolute; top: 17px; left: 12px; max-width: 150px; padding: 3px 6px; border-radius: 3px; color: #101720; font: 8px/1.4 ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-@keyframes remote-caret-pulse { 50% { opacity: .35; } }
 
 .provenance-panel { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
 .panel-tabs { display: flex; height: 52px; border-bottom: 1px solid #27313f; }
@@ -416,4 +425,5 @@
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
   .remote-caret { animation: none; }
+}
 }
