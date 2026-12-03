@@ -160,3 +160,35 @@ export async function moveCaretInParagraph(page: Page, edge: "start" | "end") {
     selection.addRange(range);
   }, edge === "end");
 }
+
+/** Saves a manual version through the Save signed version dialog. */
+export async function saveWithMessage(page: Page, message: string) {
+  await page.getByRole("button", { name: "Save signed version" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("What changed?").fill(message);
+  await dialog.getByRole("button", { name: "Save version" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Adds a highlight note on the first characters of the first paragraph in Annotate mode. */
+export async function addNote(page: Page, body: string) {
+  const modes = page.getByRole("tablist", { name: "Mode" });
+  await modes.getByRole("tab", { name: "Annotate" }).click();
+  await page
+    .locator(".annotation-selectable")
+    .first()
+    .evaluate((root) => {
+      const range = document.createRange();
+      range.setStart(root.firstChild as Node, 0);
+      range.setEnd(root.firstChild as Node, 3);
+      const selection = window.getSelection() as Selection;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Add context for collaborators…").fill(body);
+  await dialog.getByRole("button", { name: "Sign and add" }).click();
+  await expect(dialog).toBeHidden();
+  await modes.getByRole("tab", { name: "Write" }).click();
+}
