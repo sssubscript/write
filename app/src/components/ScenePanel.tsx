@@ -54,7 +54,7 @@ export function ScenePanel(props: {
   onSwitchScript: (projectId: string) => void;
   onNewScript: () => void;
   identity: DeviceIdentity | null;
-  setIdentity: (identity: DeviceIdentity) => void;
+  onRenameIdentity: (pending: Promise<DeviceIdentity>) => void;
   config: WriteConfig;
 }) {
   return (
@@ -98,7 +98,7 @@ export function ScenePanel(props: {
       )}
       <IdentityCard
         identity={props.identity}
-        setIdentity={props.setIdentity}
+        onRenameIdentity={props.onRenameIdentity}
         config={props.config}
       />
     </aside>

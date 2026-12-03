@@ -106,7 +106,13 @@ export class LocalProject {
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
 
-  private sign = <T>(payload: T) => signPayload(this.identity, payload, this.config);
+  // A rename still being saved; signing waits for it so nothing is signed with the old name.
+  private identityUpdate: Promise<void> = Promise.resolve();
+
+  private sign = async <T>(payload: T) => {
+    await this.identityUpdate;
+    return signPayload(this.identity, payload, this.config);
+  };
 
   private constructor(
     private identity: DeviceIdentity,
@@ -658,6 +664,14 @@ export class LocalProject {
   setIdentity(identity: DeviceIdentity) {
     this.identity = identity;
     this.collaboration.publishAuthor();
+  }
+
+  /** Adopts a rename that is still being saved; anything signed meanwhile waits for it. */
+  adoptIdentity(pending: Promise<DeviceIdentity>) {
+    this.identityUpdate = pending.then(
+      (identity) => this.setIdentity(identity),
+      () => undefined,
+    );
   }
 
   setCursor(paragraphId: string, anchor: number, head: number) {

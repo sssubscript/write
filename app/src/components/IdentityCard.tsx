@@ -1,23 +1,77 @@
 import { ComputerDesktopIcon } from "@heroicons/react/24/outline";
 import { CheckBadgeIcon } from "@heroicons/react/24/solid";
+import { useEffect, useRef, useState } from "react";
 import type { WriteConfig } from "../lib/config";
 import { type DeviceIdentity, type IdentityProfile, renameIdentity } from "../lib/identity";
 import { avatarUrlFor } from "./avatar";
 
 type IdentityProps = {
   identity: DeviceIdentity | null;
-  setIdentity: (identity: DeviceIdentity) => void;
+  onRenameIdentity: (pending: Promise<DeviceIdentity>) => void;
   config: WriteConfig;
 };
 
 const authoritativeProfile = (identity: DeviceIdentity | null) =>
   identity?.identity?.assurance === "authoritative" ? identity.identity : null;
 
+const isSaveShortcut = (event: React.KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s";
+
+function NameInput({
+  identity,
+  onRenameIdentity,
+  config,
+}: IdentityProps & { identity: DeviceIdentity }) {
+  const [nameDraft, setNameDraft] = useState(identity.name);
+  // Set by Escape so the blur it triggers discards the draft instead of saving it.
+  const cancelEdit = useRef(false);
+
+  useEffect(() => {
+    setNameDraft(identity.name);
+  }, [identity.name]);
+
+  const handleBlur = () => {
+    const cancelled = cancelEdit.current;
+    cancelEdit.current = false;
+    const name = nameDraft.trim();
+    // A blank name keeps the current one, so show the name actually in use.
+    if (cancelled || !name || name === identity.name) {
+      setNameDraft(identity.name);
+      return;
+    }
+    setNameDraft(name);
+    onRenameIdentity(renameIdentity(identity, name, config));
+  };
+
+  const handleKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Blurring saves the rename before Ctrl/Cmd+S reaches the editor, so the version is signed with it.
+    if (event.key === "Enter" || isSaveShortcut(event)) event.currentTarget.blur();
+    if (event.key === "Escape") {
+      cancelEdit.current = true;
+      setNameDraft(identity.name);
+      event.currentTarget.blur();
+    }
+  };
+
+  return (
+    <input
+      aria-label="Local device username"
+      className="identity-name-input"
+      value={nameDraft}
+      onChange={(event) => {
+        cancelEdit.current = false;
+        setNameDraft(event.currentTarget.value);
+      }}
+      onBlur={handleBlur}
+      onKeyDown={handleKey}
+    />
+  );
+}
+
 function IdentityName({
   identity,
-  setIdentity,
-  config,
   profile,
+  ...props
 }: IdentityProps & { profile: IdentityProfile | null }) {
   if (profile?.profileUrl)
     return (
@@ -26,16 +80,7 @@ function IdentityName({
       </a>
     );
   if (!identity) return <strong>Creating identity…</strong>;
-  return (
-    <input
-      aria-label="Local device username"
-      className="identity-name-input"
-      defaultValue={identity.name}
-      onBlur={async (event) =>
-        setIdentity(await renameIdentity(identity, event.currentTarget.value, config))
-      }
-    />
-  );
+  return <NameInput {...props} identity={identity} />;
 }
 
 function IdentityBadge({
