@@ -139,7 +139,7 @@ While previewing, the toolbar shows which version you're viewing and two buttons
 
 ### Signatures
 
-Every version is signed with your device key, like every edit and note. The audit stamp above the Notes and History lists, "N/N signatures verified", checks the signatures on all of the script's edits, notes, and versions together. Its check mark turns red when any signature fails to verify.
+Every version is signed with your device key, like every edit and note. The audit stamp above the Notes and History lists, "N/N signatures verified", checks the signatures on all of the script's edits, notes, and versions together. Its check mark turns red when any signature fails to verify. Each signature covers the author's name and device id as well as the content, and must carry the author's identity assertion, so an entry whose author was relabelled or whose identity was removed fails verification.
 
 Cards marked **Legacy Version · Not Previewable** are versions saved by an older release of Write without their content. They stay in the signed history, but you can't preview or restore them.
 

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WriteConfig } from "./config";
-import { bytesToBase64, canonical } from "./identity_encoding";
 import {
   digest,
   insecureContextMessage,
@@ -10,6 +9,7 @@ import {
   trustedIdpUrl,
   verify,
 } from "./identity";
+import { bytesToBase64, canonical } from "./identity_encoding";
 
 const idpConfig: Pick<WriteConfig, "idpConfigUrl"> = { idpConfigUrl: "/write/identity/config" };
 
