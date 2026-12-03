@@ -633,7 +633,9 @@ export class LocalProject {
     return { valid: results.filter(Boolean).length, total: results.length };
   }
 
-  archive() {
+  /** Builds the signed archive, first signing any pending edits so it matches the text on screen. */
+  async archive() {
+    await this.flushPendingEdits();
     const snapshot = this.snapshot();
     return {
       schema: "org.subscript.signed-draft/v1",

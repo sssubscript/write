@@ -139,7 +139,7 @@ describe("LocalProject metadata", () => {
     const snapshot = project.snapshot();
     expect(snapshot.logline).toBe("A cook hides a secret.");
     expect(snapshot.genres).toEqual(["Drama", "Thriller"]);
-    expect(project.archive()).toMatchObject({
+    expect(await project.archive()).toMatchObject({
       schema: "org.subscript.signed-draft/v1",
       owner: identity.id,
       title: "Pilot",
@@ -160,6 +160,20 @@ describe("LocalProject metadata", () => {
 });
 
 describe("LocalProject text edits and history", () => {
+  it("signs pending text edits before building the archive", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-1", "A kettle screams.");
+
+    const archive = await project.archive();
+
+    expect(archive.paragraphs[1].text).toBe("A kettle screams.");
+    expect(archive.operations.at(-1)?.payload).toMatchObject({
+      kind: "edit",
+      paragraphId: "action-1",
+      after: await digest("A kettle screams."),
+    });
+  });
+
   it("commits pending text as one signed edit when flushed", async () => {
     const project = await openProject();
     project.updateParagraph("action-1", "A kettle screams.");
