@@ -42,7 +42,11 @@ const renderCard = (name: string) => {
   });
   const render = () =>
     root.render(
-      <IdentityCard identity={identity} onRenameIdentity={onRenameIdentity} config={defaultConfig} />,
+      <IdentityCard
+        identity={identity}
+        onRenameIdentity={onRenameIdentity}
+        config={defaultConfig}
+      />,
     );
   act(render);
   const input = container.querySelector<HTMLInputElement>(
