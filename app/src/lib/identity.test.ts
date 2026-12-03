@@ -95,7 +95,11 @@ describe("signed authorship", () => {
   });
 
   it("canonicalizes a value to the same bytes before and after a JSON round trip", () => {
-    const value = { body: "Tighten", replacement: undefined, nested: [1, undefined, { a: undefined }] };
+    const value = {
+      body: "Tighten",
+      replacement: undefined,
+      nested: [1, undefined, { a: undefined }],
+    };
     expect(canonical(value)).toBe(canonical(JSON.parse(JSON.stringify(value))));
     expect(canonical(value)).toBe('{"body":"Tighten","nested":[1,null,{}]}');
   });
@@ -108,7 +112,9 @@ describe("signed authorship", () => {
 
     expect(await verify(entry)).toBe(true);
     expect(await verify(exported)).toBe(true);
-    expect(await verify({ ...exported, payload: { ...exported.payload, body: "Cut" } })).toBe(false);
+    expect(await verify({ ...exported, payload: { ...exported.payload, body: "Cut" } })).toBe(
+      false,
+    );
   });
 
   it("keeps notes, and versions holding notes, signed in the legacy form verifiable", async () => {
