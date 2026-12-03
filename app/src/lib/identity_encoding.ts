@@ -17,14 +17,32 @@ export const base64ToBytes = (value: string) => {
 export const asArrayBuffer = (value: Uint8Array) =>
   value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
 
-export const canonical = (value: unknown): string => {
+const serialize = (value: unknown, keepUndefined: boolean): string => {
+  if (value === undefined) return keepUndefined ? "undefined" : "null";
   if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (Array.isArray(value))
+    return `[${value
+      .map((entry) => (keepUndefined && entry === undefined ? "" : serialize(entry, keepUndefined)))
+      .join(",")}]`;
   return `{${Object.entries(value as Record<string, unknown>)
+    .filter(([, entry]) => keepUndefined || entry !== undefined)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`)
+    .map(([key, entry]) => `${JSON.stringify(key)}:${serialize(entry, keepUndefined)}`)
     .join(",")}}`;
 };
+
+/**
+ * Sorted-key JSON that drops `undefined` object values (and writes `undefined` array items as
+ * `null`) the way `JSON.stringify` does, so a value canonicalizes to the same bytes before and
+ * after a JSON round trip such as the signed archive export.
+ */
+export const canonical = (value: unknown): string => serialize(value, false);
+
+/**
+ * The canonical form used before #174, which wrote `undefined` object values as
+ * `"key":undefined`. Only verification uses it, so signatures made with it stay valid.
+ */
+export const legacyCanonical = (value: unknown): string => serialize(value, true);
 
 export const jsonBase64 = (value: unknown) =>
   bytesToBase64(new TextEncoder().encode(JSON.stringify(value)));

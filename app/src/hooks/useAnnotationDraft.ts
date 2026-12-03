@@ -54,7 +54,7 @@ export function useAnnotationDraft(
           end: range.end,
           quote: range.paragraph.text.slice(range.start, range.end),
           body: note,
-          replacement: tool === "replace" ? replacement : undefined,
+          ...(tool === "replace" ? { replacement } : {}),
         }),
       ),
     );

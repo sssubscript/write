@@ -109,11 +109,8 @@ test.describe("signed archive export", () => {
     );
   });
 
-  // #174: a note's `replacement: undefined` is part of the signed bytes but is dropped from
-  // the exported JSON, so the note and any version holding it fail verification after export.
-  test.fixme("signatures on notes, and versions holding notes, verify after export", async ({
-    page,
-  }) => {
+  // #174: a note's signed bytes must survive the exported JSON dropping `undefined` fields.
+  test("signatures on notes, and versions holding notes, verify after export", async ({ page }) => {
     await typeParagraphs(page, ["INT. HALL - DAY"]);
     await addNote(page, "Tighten this");
     await saveWithMessage(page, "Opening");

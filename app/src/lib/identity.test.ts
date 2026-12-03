@@ -9,7 +9,18 @@ import {
   trustedIdpUrl,
   verify,
 } from "./identity";
-import { bytesToBase64, canonical } from "./identity_encoding";
+import { bytesToBase64, canonical, legacyCanonical } from "./identity_encoding";
+
+const noteFields = {
+  id: "note-1",
+  paragraphId: "paragraph-1",
+  kind: "comment",
+  start: 0,
+  end: 7,
+  quote: "FADE IN",
+  body: "Tighten",
+  createdAt: new Date().toISOString(),
+};
 
 const idpConfig: Pick<WriteConfig, "idpConfigUrl"> = { idpConfigUrl: "/write/identity/config" };
 
@@ -121,6 +132,62 @@ describe("signed authorship", () => {
     expect(await digest({ scene: 2, author: "Mara" })).toBe(
       await digest({ author: "Mara", scene: 2 }),
     );
+  });
+
+  it("canonicalizes a value to the same bytes before and after a JSON round trip", () => {
+    const value = {
+      body: "Tighten",
+      replacement: undefined,
+      nested: [1, undefined, { a: undefined }],
+    };
+    expect(canonical(value)).toBe(canonical(JSON.parse(JSON.stringify(value))));
+    expect(canonical(value)).toBe('{"body":"Tighten","nested":[1,null,{}]}');
+  });
+
+  it("verifies a note signed with an undefined field after a JSON round trip", async () => {
+    const identity = await loadIdentity(idpConfig);
+    const note = { ...noteFields, replacement: undefined };
+    const entry = await sign(identity, note, idpConfig);
+    const exported = JSON.parse(JSON.stringify(entry));
+
+    expect(await verify(entry)).toBe(true);
+    expect(await verify(exported)).toBe(true);
+    expect(await verify({ ...exported, payload: { ...exported.payload, body: "Cut" } })).toBe(
+      false,
+    );
+  });
+
+  it("keeps notes, and versions holding notes, signed in the legacy form verifiable", async () => {
+    const identity = await loadIdentity(idpConfig);
+    // Signed over the payload alone (before #175) or over the author block and payload.
+    const legacySign = async <T>(payload: T, withAuthor = false) => {
+      const entry = await sign(identity, payload, idpConfig);
+      const author = { id: identity.id, name: identity.name };
+      const signature = await crypto.subtle.sign(
+        { name: "Ed25519" },
+        identity.privateKey,
+        new TextEncoder().encode(legacyCanonical(withAuthor ? { author, payload } : payload)),
+      );
+      return { ...entry, signature: bytesToBase64(signature) };
+    };
+    const note = await legacySign({ ...noteFields, replacement: undefined });
+    const version = await legacySign({
+      id: "version-1",
+      stateHash: "hash",
+      state: { paragraphs: [], annotations: [note] },
+      createdAt: noteFields.createdAt,
+    });
+    const authoredNote = await legacySign({ ...noteFields, replacement: undefined }, true);
+    const roundTrip = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+    expect(await verify(authoredNote)).toBe(true);
+    expect(await verify(roundTrip(authoredNote))).toBe(true);
+    expect(await verify(note)).toBe(true);
+    expect(await verify(roundTrip(note))).toBe(true);
+    expect(await verify(roundTrip(version))).toBe(true);
+    const tampered = roundTrip(version);
+    tampered.payload.state.annotations[0].payload.body = "Cut";
+    expect(await verify(tampered)).toBe(false);
   });
 
   it("labels a failed provider handoff instead of silently presenting it as signed out", async () => {
