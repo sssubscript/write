@@ -77,6 +77,22 @@ const clearSharedRoomFragment = () => {
   history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
 };
 
+/**
+ * Calls `onLinked` with the room of an invite link pasted into this tab, unless that room belongs
+ * to the open script. Returns the unsubscribe function.
+ */
+const listenForLinkedRooms = (
+  openScript: MutableRefObject<string>,
+  onLinked: (room: string) => void,
+) => {
+  const joinLinkedRoom = () => {
+    const linked = sharedRoom();
+    if (linked && scriptForRoom(linked) !== openScript.current) onLinked(linked);
+  };
+  addEventListener("hashchange", joinLinkedRoom);
+  return () => removeEventListener("hashchange", joinLinkedRoom);
+};
+
 const joinSharedRoom = (project: LocalProject, room: string | null, analytics: Analytics) => {
   if (room) void project.connect(room);
   analytics.track("document opened", { shared: Boolean(room) });
@@ -149,19 +165,15 @@ export function useProjectSession(
   // room changes nothing.
   const openScript = useRef(projectId);
   openScript.current = projectId;
-  useEffect(() => {
-    const joinLinkedRoom = () => {
-      const linked = sharedRoom();
-      if (!linked || scriptForRoom(linked) === openScript.current) return;
+  useEffect(() =>
+    listenForLinkedRooms(openScript, (linked) => {
       onLeave();
       focus.focusParagraph(null);
       setProject(null);
       setRoom(linked);
       setProjectId(openRoomScript(linked));
-    };
-    addEventListener("hashchange", joinLinkedRoom);
-    return () => removeEventListener("hashchange", joinLinkedRoom);
-  });
+    }),
+  );
 
   const leaveSharedRoom = () => {
     clearSharedRoomFragment();
