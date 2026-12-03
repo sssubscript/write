@@ -9,6 +9,7 @@ import {
   trustedIdpUrl,
   verify,
 } from "./identity";
+import { bytesToBase64, canonical } from "./identity_encoding";
 
 const idpConfig: Pick<WriteConfig, "idpConfigUrl"> = { idpConfigUrl: "/write/identity/config" };
 
@@ -40,6 +41,46 @@ describe("signed authorship", () => {
     expect(localStorage.getItem("subscript.editor.identity.v1") || "").not.toContain("privateKey");
     expect(await verify(entry)).toBe(true);
     expect(await verify({ ...entry, payload: { ...entry.payload, text: "CUT TO:" } })).toBe(false);
+  });
+
+  it("fails verification when a signed entry's author is relabelled or its identity removed", async () => {
+    const identity = await loadIdentity(idpConfig);
+    const entry = await sign(identity, { kind: "note", text: "Tighten this." }, idpConfig);
+
+    expect(await verify(entry)).toBe(true);
+    expect(await verify({ ...entry, author: { ...entry.author, name: "Mallory" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, id: "fake" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
+      false,
+    );
+  });
+
+  it("still verifies payload-only legacy signatures but holds their author to the assertion", async () => {
+    const identity = await loadIdentity(idpConfig);
+    const payload = { kind: "edit", text: "INT. KITCHEN - NIGHT" };
+    const signature = await crypto.subtle.sign(
+      { name: "Ed25519" },
+      identity.privateKey,
+      new TextEncoder().encode(canonical(payload)),
+    );
+    const legacy = {
+      payload,
+      author: {
+        id: identity.id,
+        name: identity.name,
+        publicKey: identity.publicKey,
+        identity: identity.identity,
+      },
+      signature: bytesToBase64(signature),
+      algorithm: "Ed25519" as const,
+    };
+
+    expect(await verify(legacy)).toBe(true);
+    expect(await verify({ ...legacy, author: { ...legacy.author, name: "Mallory" } })).toBe(false);
+    expect(await verify({ ...legacy, author: { ...legacy.author, id: "fake" } })).toBe(false);
+    expect(await verify({ ...legacy, author: { ...legacy.author, identity: undefined } })).toBe(
+      false,
+    );
   });
 
   it("uses the configured well-known sign-in endpoint for a signed-out provider", async () => {
