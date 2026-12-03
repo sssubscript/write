@@ -168,7 +168,33 @@ What an import keeps and what it drops:
 | Revisions (revision marks, colors, and sets) | Dropped. Only the current text is imported. |
 | Script notes, page layout, headers and footers, SmartType lists | Dropped. |
 
-**Export FDX writes a minimal file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To keep notes and signed history, use **Export signed archive** instead.
+**Export FDX writes a minimal file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+
+### Signed archive
+
+**Export signed archive**, in the **•••** menu, saves the open script as a `<title>.subscript` file. It is a record of the script and its signed history for keeping or handing to someone else to check. It is export-only: Write has no way to import a `.subscript` file, so you can't use it to move a script to another device or browser. To move a script, share it (see [Sharing a script](#sharing-a-script)) or use **Export FDX**, which keeps only the text.
+
+The file is JSON with these fields:
+
+| Field | What it holds |
+| --- | --- |
+| `schema` | Always `org.subscript.signed-draft/v1`. |
+| `exportedAt` | When the file was exported. |
+| `owner` | The device ID of whoever created the script. |
+| `title`, `logline`, `genres` | The script's title and details. |
+| `paragraphs` | The script's current text: each paragraph's ID, type, and text. |
+| `annotations` | Every note, as a signed entry. |
+| `operations` | Every signed edit to the text and notes. |
+| `checkpoints` | Every saved version, as a signed entry. Versions saved by current releases include the paragraphs and notes they were saved with. |
+
+Each signed entry has a `payload`, an `author` block, a base64 `signature`, and `algorithm` (always `Ed25519`). The `author` block holds the signer's device ID, name, public key (an Ed25519 JWK), and, when they were signed in, their account's identity assertion. The archive holds only public keys. Your device's private key never leaves the browser and is never written to the file.
+
+Only part of the file is signed:
+
+- `paragraphs`, `title`, `logline`, and `genres` are an unsigned convenience snapshot of the script as it was when you exported it. Edit them and nothing fails to verify.
+- In each entry under `operations`, `annotations`, and `checkpoints`, the signature covers the `payload` only. The `author` block, including the name, is not signed, so a changed author name still verifies ([#167](https://github.com/sssubscript/write/issues/167)).
+
+Write doesn't provide a verifier for archives. The app checks the same signatures for the open script (see [Signatures](#signatures)), but not for an exported file. To check an entry yourself, import `author.publicKey` as an Ed25519 public key and verify the base64-decoded `signature` against the UTF-8 bytes of the payload serialized as canonical JSON: object keys sorted, compared with JavaScript's `localeCompare`, and no whitespace. The canonical form is built by `canonical` in [`app/src/lib/identity_encoding.ts`](./app/src/lib/identity_encoding.ts), and the app's own check is `verify` in [`app/src/lib/identity_verify.ts`](./app/src/lib/identity_verify.ts), which also checks the account assertion when one is present (see [Identity assertions](#identity-assertions)).
 
 ## Sharing and collaboration
 
@@ -216,7 +242,18 @@ The script itself syncs directly between browsers over encrypted WebRTC connecti
 
 ### Your name
 
-The **Local device username** in the identity card, at the foot of the left panel, is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign, so it shows up in the Notes and History lists on every collaborator's copy. Click it to change it: collaborators already in the room see the new name right away, and edits you sign from then on carry it. Edits and notes you signed earlier keep the name they were signed with. If you've signed in with an account, your account's name is used instead.
+The identity card, at the foot of the left panel, shows who you are signing as.
+
+The **Local device username** is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign. Note cards show it on every collaborator's copy. History cards don't show who saved a version. Collaborators already in the room see a new name right away, and edits you sign from then on carry it. Edits and notes you signed earlier keep the name they were signed with.
+
+Click the name to edit it. The new name is saved when you click away from the field. Pressing Enter or Escape does nothing, so an edit you meant to cancel is still saved when the field loses focus ([#168](https://github.com/sssubscript/write/issues/168)). A blank name keeps your previous name, though the field stays blank until you reload.
+
+The badge next to the name shows which kind of identity you have:
+
+- **Local device** (a computer icon): you're signing with this browser's device key under the name you chose. Nobody has confirmed who you are.
+- **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, so renaming the device doesn't change it, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
+
+A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page. A default local build has no identity provider, so it never shows the button. It also stays hidden when Write can't reach the provider.
 
 ## Developing
 
