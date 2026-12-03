@@ -1466,7 +1466,7 @@ describe("identity", () => {
     expect(fetch).toHaveBeenCalled();
     expect(host.querySelector('[aria-label="Local device"]')).not.toBeNull();
     const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
-    name.value = "Night Writer";
+    await change(name, "Night Writer");
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     // Renaming re-signs the device identity in the background.
     await sleep(500);
@@ -1490,7 +1490,7 @@ describe("identity", () => {
     const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
     expect(author().name).toBe(name.value);
 
-    name.value = "Bravo Writer";
+    await change(name, "Bravo Writer");
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     await waitFor(() => author().name === "Bravo Writer");
     expect(providers).toHaveLength(1);
