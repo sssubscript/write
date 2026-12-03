@@ -65,3 +65,17 @@ export async function digest(value: unknown) {
   const bytes = new TextEncoder().encode(canonical(value));
   return bytesToBase64(await crypto.subtle.digest("SHA-256", bytes));
 }
+
+/**
+ * Bytes an entry's signature covers. Current entries sign the payload together with the
+ * author's id and display name, so relabelling an entry breaks its signature. Entries signed
+ * before that change covered the payload alone (`legacy`).
+ */
+export const signedBytes = (
+  payload: unknown,
+  author: { id: string; name: string },
+  legacy = false,
+) =>
+  new TextEncoder().encode(
+    canonical(legacy ? payload : { author: { id: author.id, name: author.name }, payload }),
+  );

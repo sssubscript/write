@@ -158,7 +158,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
           onSwitchScript={(projectId) => session.switchScript(projectId, exitPreview)}
           onNewScript={() => session.setNewScriptOpen(true)}
           identity={identity}
-          setIdentity={session.setIdentity}
+          onRenameIdentity={session.onRenameIdentity}
           config={config}
         />
 

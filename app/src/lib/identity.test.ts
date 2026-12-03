@@ -54,6 +54,46 @@ describe("signed authorship", () => {
     expect(await verify({ ...entry, payload: { ...entry.payload, text: "CUT TO:" } })).toBe(false);
   });
 
+  it("fails verification when a signed entry's author is relabelled or its identity removed", async () => {
+    const identity = await loadIdentity(idpConfig);
+    const entry = await sign(identity, { kind: "note", text: "Tighten this." }, idpConfig);
+
+    expect(await verify(entry)).toBe(true);
+    expect(await verify({ ...entry, author: { ...entry.author, name: "Mallory" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, id: "fake" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
+      false,
+    );
+  });
+
+  it("still verifies payload-only legacy signatures but holds their author to the assertion", async () => {
+    const identity = await loadIdentity(idpConfig);
+    const payload = { kind: "edit", text: "INT. KITCHEN - NIGHT" };
+    const signature = await crypto.subtle.sign(
+      { name: "Ed25519" },
+      identity.privateKey,
+      new TextEncoder().encode(canonical(payload)),
+    );
+    const legacy = {
+      payload,
+      author: {
+        id: identity.id,
+        name: identity.name,
+        publicKey: identity.publicKey,
+        identity: identity.identity,
+      },
+      signature: bytesToBase64(signature),
+      algorithm: "Ed25519" as const,
+    };
+
+    expect(await verify(legacy)).toBe(true);
+    expect(await verify({ ...legacy, author: { ...legacy.author, name: "Mallory" } })).toBe(false);
+    expect(await verify({ ...legacy, author: { ...legacy.author, id: "fake" } })).toBe(false);
+    expect(await verify({ ...legacy, author: { ...legacy.author, identity: undefined } })).toBe(
+      false,
+    );
+  });
+
   it("uses the configured well-known sign-in endpoint for a signed-out provider", async () => {
     const fetchImplementation = globalThis.fetch;
     globalThis.fetch = async () =>
@@ -119,12 +159,14 @@ describe("signed authorship", () => {
 
   it("keeps notes, and versions holding notes, signed in the legacy form verifiable", async () => {
     const identity = await loadIdentity(idpConfig);
-    const legacySign = async <T>(payload: T) => {
+    // Signed over the payload alone (before #175) or over the author block and payload.
+    const legacySign = async <T>(payload: T, withAuthor = false) => {
       const entry = await sign(identity, payload, idpConfig);
+      const author = { id: identity.id, name: identity.name };
       const signature = await crypto.subtle.sign(
         { name: "Ed25519" },
         identity.privateKey,
-        new TextEncoder().encode(legacyCanonical(payload)),
+        new TextEncoder().encode(legacyCanonical(withAuthor ? { author, payload } : payload)),
       );
       return { ...entry, signature: bytesToBase64(signature) };
     };
@@ -135,8 +177,11 @@ describe("signed authorship", () => {
       state: { paragraphs: [], annotations: [note] },
       createdAt: noteFields.createdAt,
     });
+    const authoredNote = await legacySign({ ...noteFields, replacement: undefined }, true);
     const roundTrip = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
+    expect(await verify(authoredNote)).toBe(true);
+    expect(await verify(roundTrip(authoredNote))).toBe(true);
     expect(await verify(note)).toBe(true);
     expect(await verify(roundTrip(note))).toBe(true);
     expect(await verify(roundTrip(version))).toBe(true);

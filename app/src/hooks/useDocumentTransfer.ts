@@ -50,9 +50,9 @@ export function useDocumentTransfer(options: {
     analytics.track("document exported", { format: "fdx" });
   };
 
-  const exportArchive = () => {
+  const exportArchive = async () => {
     if (!project) return;
-    const blob = new Blob([JSON.stringify(project.archive(), null, 2)], {
+    const blob = new Blob([JSON.stringify(await project.archive(), null, 2)], {
       type: "application/vnd.subscript.signed-draft+json",
     });
     downloadBlob(blob, exportFilename(snapshot.title, "subscript"));

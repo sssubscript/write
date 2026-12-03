@@ -160,3 +160,83 @@ export async function moveCaretInParagraph(page: Page, edge: "start" | "end") {
     selection.addRange(range);
   }, edge === "end");
 }
+
+/** Saves a manual version through the Save signed version dialog. */
+export async function saveWithMessage(page: Page, message: string) {
+  await page.getByRole("button", { name: "Save signed version" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("What changed?").fill(message);
+  await dialog.getByRole("button", { name: "Save version" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Adds a note on the first three characters of a paragraph, the first by default, in Annotate mode. */
+export async function addNote(page: Page, body: string, paragraphIndex = 0) {
+  const modes = page.getByRole("tablist", { name: "Mode" });
+  await modes.getByRole("tab", { name: "Annotate" }).click();
+  await page
+    .locator(".annotation-selectable")
+    .nth(paragraphIndex)
+    .evaluate((root) => {
+      const range = document.createRange();
+      range.setStart(root.firstChild as Node, 0);
+      range.setEnd(root.firstChild as Node, 3);
+      const selection = window.getSelection() as Selection;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Add context for collaborators…").fill(body);
+  await dialog.getByRole("button", { name: "Sign and add" }).click();
+  await expect(dialog).toBeHidden();
+  await modes.getByRole("tab", { name: "Write" }).click();
+}
+
+export type SignedEntry = {
+  payload: Record<string, unknown>;
+  author: { id: string; name: string; [key: string]: unknown };
+  signature: string;
+  algorithm: string;
+};
+
+export type SignedArchive = {
+  schema: string;
+  exportedAt: string;
+  owner: unknown;
+  title: string;
+  logline: string;
+  genres: string[];
+  paragraphs: { id: string; type: string; text: string }[];
+  annotations: SignedEntry[];
+  operations: SignedEntry[];
+  checkpoints: SignedEntry[];
+};
+
+/** Exports the signed archive through the document menu and returns its filename, text, and JSON. */
+export async function exportArchive(page: Page) {
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Document menu" }).click();
+  await page.getByRole("menuitem", { name: "Export signed archive" }).click();
+  const file = await download;
+  const text = await readFile(await file.path(), "utf8");
+  return { filename: file.suggestedFilename(), text, archive: JSON.parse(text) as SignedArchive };
+}
+
+/** Runs the app's own `verify()` from the Vite dev server over each signed entry. */
+export function verifyEntries(page: Page, entries: SignedEntry[]) {
+  return page.evaluate(async (signed) => {
+    const modulePath = "/src/lib/identity_verify.ts";
+    const { verify } = await import(/* @vite-ignore */ modulePath);
+    return Promise.all(signed.map((entry: unknown) => verify(entry) as Promise<boolean>));
+  }, entries);
+}
+
+/** Computes the app's base64url SHA-256 digest of a value, as signed edit operations record it. */
+export function digestText(page: Page, value: string) {
+  return page.evaluate(async (text) => {
+    const modulePath = "/src/lib/identity_encoding.ts";
+    const { digest } = await import(/* @vite-ignore */ modulePath);
+    return digest(text) as Promise<string>;
+  }, value);
+}

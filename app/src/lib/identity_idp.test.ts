@@ -367,10 +367,22 @@ describe("verify", () => {
     return { identity, entry };
   };
 
-  it("accepts an author without an identity assertion", async () => {
+  it("rejects an author whose identity assertion was removed", async () => {
     const identity = await loadIdentity({});
     const entry = await sign(identity, { text: "V.O." }, {});
-    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(true);
+    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
+      false,
+    );
+  });
+
+  it("rejects an authoritative record whose author was relabelled or downgraded", async () => {
+    const { entry } = await authoritativeEntry();
+    expect(await verify(entry)).toBe(true);
+    expect(await verify({ ...entry, author: { ...entry.author, name: "Mallory" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, id: "fake" } })).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
+      false,
+    );
   });
 
   it("rejects a record whose timestamp cannot be parsed", async () => {

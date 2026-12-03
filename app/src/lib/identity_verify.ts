@@ -8,8 +8,14 @@ import {
 import { unpackJwt, validateClaims, verifyJwt } from "./identity_jwt";
 import type { Author, Signed } from "./identity_types";
 
+// The identity assertion is signed by the device (self-issued) or the identity provider, so its
+// claims fix the author's display name, and for a self-issued assertion the device id as well.
+const claimsNameAuthor = (claims: Record<string, unknown>, author: Author) =>
+  claims.name === author.name && author.identity?.fullName === author.name;
+
 const verifyIdentity = async (author: Author, at: string | undefined) => {
-  if (!author.identity) return true;
+  // Every entry the editor signs carries an identity assertion; one without it was stripped.
+  if (!author.identity) return false;
   const parts = unpackJwt(author.identity.assertion);
   const signedAt = at ? Date.parse(at) : Date.now();
   if (Number.isNaN(signedAt)) return false;
@@ -17,6 +23,11 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
     if (
       parts.header.alg !== "EdDSA" ||
       !samePublicJwk(parts.header.jwk as JsonWebKey, author.publicKey)
+    )
+      return false;
+    if (
+      !claimsNameAuthor(parts.claims, author) ||
+      parts.claims.sub !== `urn:subscript:device:${author.id}`
     )
       return false;
     validateClaims(
@@ -46,7 +57,8 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
   return Boolean(
     binding?.jwk &&
       samePublicJwk(binding.jwk, author.publicKey) &&
-      claims.sub === author.identity.subject,
+      claims.sub === author.identity.subject &&
+      claimsNameAuthor(claims, author),
   );
 };
 
@@ -74,14 +86,20 @@ const withLegacyReplacement = (value: unknown): unknown => {
   return record;
 };
 
-/** Every byte form this payload may have been signed as, newest first and without repeats. */
-const signedForms = (payload: unknown) => [
-  ...new Set([
-    canonical(payload),
-    legacyCanonical(payload),
-    legacyCanonical(withLegacyReplacement(payload)),
-  ]),
-];
+/** Every byte form this entry may have been signed as, newest first and without repeats. */
+const signedForms = <T>(entry: Signed<T>) => {
+  const { id, name } = entry.author;
+  const messages = [{ author: { id, name }, payload: entry.payload }, entry.payload];
+  return [
+    ...new Set(
+      messages.flatMap((message) => [
+        canonical(message),
+        legacyCanonical(message),
+        legacyCanonical(withLegacyReplacement(message)),
+      ]),
+    ),
+  ];
+};
 
 export async function verify<T>(entry: Signed<T>) {
   try {
@@ -93,8 +111,10 @@ export async function verify<T>(entry: Signed<T>) {
       ["verify"],
     );
     const signature = asArrayBuffer(base64ToBytes(entry.signature));
+    // Entries signed before the author block was covered (#175) were signed over the payload
+    // alone; their name and id are then held to the identity assertion's signed claims.
     let deviceValid = false;
-    for (const form of signedForms(entry.payload)) {
+    for (const form of signedForms(entry)) {
       deviceValid = await crypto.subtle.verify(
         { name: "Ed25519" },
         key,

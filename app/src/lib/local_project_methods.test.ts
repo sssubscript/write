@@ -139,7 +139,7 @@ describe("LocalProject metadata", () => {
     const snapshot = project.snapshot();
     expect(snapshot.logline).toBe("A cook hides a secret.");
     expect(snapshot.genres).toEqual(["Drama", "Thriller"]);
-    expect(project.archive()).toMatchObject({
+    expect(await project.archive()).toMatchObject({
       schema: "org.subscript.signed-draft/v1",
       owner: identity.id,
       title: "Pilot",
@@ -160,6 +160,20 @@ describe("LocalProject metadata", () => {
 });
 
 describe("LocalProject text edits and history", () => {
+  it("signs pending text edits before building the archive", async () => {
+    const project = await openProject();
+    project.updateParagraph("action-1", "A kettle screams.");
+
+    const archive = await project.archive();
+
+    expect(archive.paragraphs[1].text).toBe("A kettle screams.");
+    expect(archive.operations.at(-1)?.payload).toMatchObject({
+      kind: "edit",
+      paragraphId: "action-1",
+      after: await digest("A kettle screams."),
+    });
+  });
+
   it("commits pending text as one signed edit when flushed", async () => {
     const project = await openProject();
     project.updateParagraph("action-1", "A kettle screams.");
@@ -824,6 +838,29 @@ describe("LocalProject collaboration", () => {
       const operation = lastOperation(project);
       expect(operation.author).toMatchObject({ id: identity.id, name: "Bravo Writer" });
       expect(await verify(operation)).toBe(true);
+    } finally {
+      await renameIdentity(renamed, identity.name, defaultConfig);
+    }
+  });
+
+  it("signs a checkpoint started during a rename with the new name (#168)", async () => {
+    const project = await openProject();
+    project.setIdentity(identity);
+    project.updateParagraph("action-1", "A kettle screams.");
+    const renamed = await renameIdentity(identity, "Typed Name", defaultConfig);
+    try {
+      // The rename is still saving when Ctrl/Cmd+S starts the checkpoint, and finishes later.
+      const pending = Promise.withResolvers<DeviceIdentity>();
+      project.adoptIdentity(pending.promise);
+      const saving = project.checkpoint("Saved with keyboard shortcut");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      pending.resolve(renamed);
+      const checkpointId = await saving;
+      const checkpoint = project
+        .snapshot()
+        .checkpoints.find((entry) => entry.payload.id === checkpointId);
+      expect(checkpoint?.author.name).toBe("Typed Name");
+      expect(checkpoint && (await verify(checkpoint))).toBe(true);
     } finally {
       await renameIdentity(renamed, identity.name, defaultConfig);
     }

@@ -1,10 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  addNote,
   fdxDocument,
   importFdx,
   moveCaretInParagraph,
   openFreshDraft,
   paragraphs,
+  saveWithMessage,
 } from "./helpers";
 
 // Auto-save fires after 10 seconds without edits (`LocalProject.markActivity`).
@@ -55,15 +57,6 @@ async function saveWithShortcut(page: Page, version: string) {
   await expect(savedCard(page, version)).toBeVisible();
 }
 
-/** Saves a manual version through the Save signed version dialog. */
-async function saveWithMessage(page: Page, message: string) {
-  await page.getByRole("button", { name: "Save signed version" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder("What changed?").fill(message);
-  await dialog.getByRole("button", { name: "Save version" }).click();
-  await expect(dialog).toBeHidden();
-}
-
 /** Saves v0 with one line, then v1 with that line extended, and returns both texts. */
 async function saveTwoVersions(page: Page) {
   await typeInParagraph(page, 0, "First draft line");
@@ -71,29 +64,6 @@ async function saveTwoVersions(page: Page) {
   await typeInParagraph(page, 0, " revised");
   await saveWithShortcut(page, "v1");
   return { v0: "First draft line", v1: "First draft line revised" };
-}
-
-/** Adds a highlight note on the first characters of the first paragraph in Annotate mode. */
-async function addNote(page: Page, body: string) {
-  const modes = page.getByRole("tablist", { name: "Mode" });
-  await modes.getByRole("tab", { name: "Annotate" }).click();
-  await page
-    .locator(".annotation-selectable")
-    .first()
-    .evaluate((root) => {
-      const range = document.createRange();
-      range.setStart(root.firstChild as Node, 0);
-      range.setEnd(root.firstChild as Node, 3);
-      const selection = window.getSelection() as Selection;
-      selection.removeAllRanges();
-      selection.addRange(range);
-      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    });
-  const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder("Add context for collaborators…").fill(body);
-  await dialog.getByRole("button", { name: "Sign and add" }).click();
-  await expect(dialog).toBeHidden();
-  await modes.getByRole("tab", { name: "Write" }).click();
 }
 
 async function previewVersion(page: Page, version: string) {

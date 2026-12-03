@@ -218,14 +218,15 @@ export function useProjectSession(
   };
 
   // A rename must reach the open project too, so collaborators and new edits see the new name.
-  const renameIdentity = (next: DeviceIdentity) => {
-    setIdentity(next);
-    project?.setIdentity(next);
+  // The project adopts it while it is still saving, so a save started meanwhile signs with it.
+  const renameIdentity = (pending: Promise<DeviceIdentity>) => {
+    project?.adoptIdentity(pending);
+    pending.then(setIdentity, () => undefined);
   };
 
   return {
     identity,
-    setIdentity: renameIdentity,
+    onRenameIdentity: renameIdentity,
     project,
     openError,
     projectId,
