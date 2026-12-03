@@ -33,11 +33,11 @@ test.describe("identity card", () => {
     page,
   }) => {
     const original = await nameInput(page).inputValue();
-    await typeParagraphs(page, ["INT. OFFICE - DAY"]);
+    await typeParagraphs(page, ["INT. OFFICE - DAY", "Phones ring."]);
     await addNote(page, "Before rename");
 
     await renameByBlur(page, "Grace Hopper");
-    await addNote(page, "After rename");
+    await addNote(page, "After rename", 1);
 
     // Notes list newest first.
     await expect(noteAuthors(page)).toHaveText(["Grace Hopper", original]);
@@ -77,9 +77,7 @@ test.describe("identity card", () => {
     await expect(nameInput(page)).toHaveValue("Entered Name");
   });
 
-  test("a 300+ character name is stored and the card stays inside the panel", async ({
-    page,
-  }) => {
+  test("a 300+ character name is stored and the card stays inside the panel", async ({ page }) => {
     const longName = `Very${"-long".repeat(70)}-name`;
     expect(longName.length).toBeGreaterThan(300);
 
