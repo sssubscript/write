@@ -1,9 +1,15 @@
-import { asArrayBuffer, base64ToBytes, canonical, samePublicJwk } from "./identity_encoding";
+import { asArrayBuffer, base64ToBytes, samePublicJwk, signedBytes } from "./identity_encoding";
 import { unpackJwt, validateClaims, verifyJwt } from "./identity_jwt";
 import type { Author, Signed } from "./identity_types";
 
+// The identity assertion is signed by the device (self-issued) or the identity provider, so its
+// claims fix the author's display name, and for a self-issued assertion the device id as well.
+const claimsNameAuthor = (claims: Record<string, unknown>, author: Author) =>
+  claims.name === author.name && author.identity?.fullName === author.name;
+
 const verifyIdentity = async (author: Author, at: string | undefined) => {
-  if (!author.identity) return true;
+  // Every entry the editor signs carries an identity assertion; one without it was stripped.
+  if (!author.identity) return false;
   const parts = unpackJwt(author.identity.assertion);
   const signedAt = at ? Date.parse(at) : Date.now();
   if (Number.isNaN(signedAt)) return false;
@@ -11,6 +17,11 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
     if (
       parts.header.alg !== "EdDSA" ||
       !samePublicJwk(parts.header.jwk as JsonWebKey, author.publicKey)
+    )
+      return false;
+    if (
+      !claimsNameAuthor(parts.claims, author) ||
+      parts.claims.sub !== `urn:subscript:device:${author.id}`
     )
       return false;
     validateClaims(
@@ -40,7 +51,8 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
   return Boolean(
     binding?.jwk &&
       samePublicJwk(binding.jwk, author.publicKey) &&
-      claims.sub === author.identity.subject,
+      claims.sub === author.identity.subject &&
+      claimsNameAuthor(claims, author),
   );
 };
 
@@ -53,12 +65,17 @@ export async function verify<T>(entry: Signed<T>) {
       false,
       ["verify"],
     );
-    const deviceValid = await crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      asArrayBuffer(base64ToBytes(entry.signature)),
-      new TextEncoder().encode(canonical(entry.payload)),
-    );
+    const signature = asArrayBuffer(base64ToBytes(entry.signature));
+    const signs = (legacy: boolean) =>
+      crypto.subtle.verify(
+        { name: "Ed25519" },
+        key,
+        signature,
+        signedBytes(entry.payload, entry.author, legacy),
+      );
+    // Entries signed before the author block was covered still verify against the payload
+    // alone; their name and id are then held to the identity assertion's signed claims.
+    const deviceValid = (await signs(false)) || (await signs(true));
     if (!deviceValid) return false;
     const createdAt =
       "createdAt" in (entry.payload as object)

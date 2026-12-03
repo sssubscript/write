@@ -1,6 +1,6 @@
 import type { WriteConfig } from "./config";
 import { loadStoredDevice, type StoredDevice, writeStoredDevice } from "./identity_device";
-import { bytesToBase64, canonical, jsonBase64 } from "./identity_encoding";
+import { bytesToBase64, jsonBase64, signedBytes } from "./identity_encoding";
 import { requestAuthoritativeIdentity } from "./identity_provider";
 import type { DeviceIdentity, IdentityProfile, Signed } from "./identity_types";
 
@@ -122,7 +122,7 @@ export async function sign<T>(
   const signature = await crypto.subtle.sign(
     { name: "Ed25519" },
     identity.privateKey,
-    new TextEncoder().encode(canonical(payload)),
+    signedBytes(payload, identity),
   );
   return {
     payload,
