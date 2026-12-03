@@ -829,6 +829,29 @@ describe("LocalProject collaboration", () => {
     }
   });
 
+  it("signs a checkpoint started during a rename with the new name (#168)", async () => {
+    const project = await openProject();
+    project.setIdentity(identity);
+    project.updateParagraph("action-1", "A kettle screams.");
+    const renamed = await renameIdentity(identity, "Typed Name", defaultConfig);
+    try {
+      // The rename is still saving when Ctrl/Cmd+S starts the checkpoint, and finishes later.
+      const pending = Promise.withResolvers<DeviceIdentity>();
+      project.adoptIdentity(pending.promise);
+      const saving = project.checkpoint("Saved with keyboard shortcut");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      pending.resolve(renamed);
+      const checkpointId = await saving;
+      const checkpoint = project
+        .snapshot()
+        .checkpoints.find((entry) => entry.payload.id === checkpointId);
+      expect(checkpoint?.author.name).toBe("Typed Name");
+      expect(checkpoint && (await verify(checkpoint))).toBe(true);
+    } finally {
+      await renameIdentity(renamed, identity.name, defaultConfig);
+    }
+  });
+
   it("disconnects and resets presence state", async () => {
     const project = await openProject();
     await project.connect("room");
