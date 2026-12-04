@@ -8,6 +8,7 @@ import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
   initialScriptId,
   listScripts,
+  roomForScript,
   type ScriptRecord,
   saveLastOpenedScript,
   saveScript,
@@ -31,6 +32,11 @@ type SessionOptions = {
 const importedParagraphs = ({ pendingImport, projectId }: SessionOptions) =>
   pendingImport.current?.projectId === projectId ? pendingImport.current.paragraphs : undefined;
 
+// A script that belongs to a share room takes the room's document, however it is opened (a link,
+// the Scripts list or a reload). A blank document of its own would merge into the shared script.
+const seedsEmptyScript = ({ projectId, room }: SessionOptions) =>
+  !room && !roomForScript(projectId);
+
 // Identity loading can't be cancelled, so its result (or failure) is ignored after unmount.
 async function openSession(
   guard: SessionGuard,
@@ -46,7 +52,7 @@ async function openSession(
     projectId: options.projectId,
     initialTitle: options.title,
     initialParagraphs: importedParagraphs(options),
-    seedEmpty: !options.room,
+    seedEmpty: seedsEmptyScript(options),
   });
   guard.opened = project;
   if (!guard.active) return project.destroy();
