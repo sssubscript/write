@@ -13,39 +13,47 @@ import type { Author, Signed } from "./identity_types";
 const claimsNameAuthor = (claims: Record<string, unknown>, author: Author) =>
   claims.name === author.name && author.identity?.fullName === author.name;
 
-const verifyIdentity = async (author: Author, at: string | undefined) => {
-  // Every entry the editor signs carries an identity assertion; one without it was stripped.
-  if (!author.identity) return false;
-  const parts = unpackJwt(author.identity.assertion);
-  const signedAt = at ? Date.parse(at) : Date.now();
-  if (Number.isNaN(signedAt)) return false;
-  if (author.identity.assurance === "self-issued") {
-    if (
-      parts.header.alg !== "EdDSA" ||
-      !samePublicJwk(parts.header.jwk as JsonWebKey, author.publicKey)
-    )
-      return false;
-    if (
-      !claimsNameAuthor(parts.claims, author) ||
-      parts.claims.sub !== `urn:subscript:device:${author.id}`
-    )
-      return false;
-    validateClaims(
-      parts.claims,
-      { issuer: author.identity.issuer, audience: "subscript-editor" },
-      undefined,
-      signedAt,
-    );
-    const key = await crypto.subtle.importKey("jwk", author.publicKey, { name: "Ed25519" }, false, [
-      "verify",
-    ]);
-    return crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      asArrayBuffer(parts.signature),
-      new TextEncoder().encode(parts.signingInput),
-    );
-  }
+type Identity = NonNullable<Author["identity"]>;
+type IdentifiedAuthor = Author & { identity: Identity };
+type JwtParts = ReturnType<typeof unpackJwt>;
+
+/** A self-issued assertion must be signed with EdDSA by the entry's own device key. */
+const selfIssuedHeaderMatches = (parts: JwtParts, author: IdentifiedAuthor) =>
+  parts.header.alg === "EdDSA" && samePublicJwk(parts.header.jwk as JsonWebKey, author.publicKey);
+
+/** Its claims fix the author's name and device id. */
+const selfIssuedClaimsMatch = (parts: JwtParts, author: IdentifiedAuthor) =>
+  claimsNameAuthor(parts.claims, author) &&
+  parts.claims.sub === `urn:subscript:device:${author.id}`;
+
+const verifySelfIssued = async (parts: JwtParts, author: IdentifiedAuthor, signedAt: number) => {
+  if (!selfIssuedHeaderMatches(parts, author) || !selfIssuedClaimsMatch(parts, author))
+    return false;
+  validateClaims(
+    parts.claims,
+    { issuer: author.identity.issuer, audience: "subscript-editor" },
+    undefined,
+    signedAt,
+  );
+  const key = await crypto.subtle.importKey("jwk", author.publicKey, { name: "Ed25519" }, false, [
+    "verify",
+  ]);
+  return crypto.subtle.verify(
+    { name: "Ed25519" },
+    key,
+    asArrayBuffer(parts.signature),
+    new TextEncoder().encode(parts.signingInput),
+  );
+};
+
+/** A provider assertion must bind the entry's device key (`cnf`) to the author's subject and name. */
+const providerClaimsBindAuthor = (claims: Record<string, unknown>, author: IdentifiedAuthor) => {
+  const binding = claims.cnf as { jwk?: JsonWebKey } | undefined;
+  if (!binding?.jwk || !samePublicJwk(binding.jwk, author.publicKey)) return false;
+  return claims.sub === author.identity.subject && claimsNameAuthor(claims, author);
+};
+
+const verifyProviderIssued = async (author: IdentifiedAuthor, signedAt: number) => {
   const configuration = {
     issuer: author.identity.issuer,
     audience: "subscript-editor",
@@ -53,21 +61,25 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
       author.identity.jwksUri || `${author.identity.issuer}/.well-known/subscript-editor-jwks.json`,
   };
   const claims = await verifyJwt(author.identity.assertion, configuration, undefined, signedAt);
-  const binding = claims.cnf as { jwk?: JsonWebKey } | undefined;
-  return Boolean(
-    binding?.jwk &&
-      samePublicJwk(binding.jwk, author.publicKey) &&
-      claims.sub === author.identity.subject &&
-      claimsNameAuthor(claims, author),
-  );
+  return providerClaimsBindAuthor(claims, author);
 };
 
+const verifyIdentity = async (author: Author, at: string | undefined) => {
+  // Every entry the editor signs carries an identity assertion; one without it was stripped.
+  if (!author.identity) return false;
+  const identified = author as IdentifiedAuthor;
+  const parts = unpackJwt(author.identity.assertion);
+  const signedAt = at ? Date.parse(at) : Date.now();
+  if (Number.isNaN(signedAt)) return false;
+  return author.identity.assurance === "self-issued"
+    ? verifySelfIssued(parts, identified, signedAt)
+    : verifyProviderIssued(identified, signedAt);
+};
+
+const noteTextFields = ["paragraphId", "quote", "body", "kind"] as const;
+
 const looksLikeNote = (value: Record<string, unknown>) =>
-  typeof value.paragraphId === "string" &&
-  typeof value.quote === "string" &&
-  typeof value.body === "string" &&
-  typeof value.kind === "string" &&
-  value.kind !== "replace";
+  noteTextFields.every((field) => typeof value[field] === "string") && value.kind !== "replace";
 
 /**
  * Before #174, notes other than replacements were signed with `"replacement":undefined`, which a
