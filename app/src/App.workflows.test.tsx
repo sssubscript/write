@@ -1489,6 +1489,8 @@ describe("identity", () => {
     const author = () => providers.at(-1)!.awareness.getLocalState()!.author as { name: string };
     const name = host.querySelector<HTMLInputElement>(".identity-name-input")!;
     expect(author().name).toBe(name.value);
+    // The name field may have only just mounted; typing before its effects run loses the edit.
+    await settle();
 
     await change(name, "Bravo Writer");
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
