@@ -145,7 +145,7 @@ Cards marked **Legacy Version · Not Previewable** are versions saved by an olde
 
 ### Scripts
 
-The **Scripts** tab in the left panel lists every script stored on this device. The open script shows its working version number, and other scripts show **DRAFT**. Click a script to switch to it.
+The **Scripts** tab in the left panel lists every script stored on this device. The most recently opened script is listed first. The open script shows its working version number, and other scripts show **DRAFT**. Click a script to switch to it.
 
 **New script**, in the Scripts tab or the toolbar, asks for a title and opens a blank script. Each script keeps its own notes and its own versions, so starting or importing a new script never changes the history of another.
 

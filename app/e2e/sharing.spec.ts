@@ -195,6 +195,61 @@ test("switching scripts leaves the room and never syncs the other script (#136)"
   await expect(title(bobPage)).not.toHaveValue("Unshared");
 });
 
+test("revisiting an unfilled invite from the Scripts list leaves the sharer's script alone (#179)", async ({
+  alice,
+  bob,
+}) => {
+  // Alice shares a titled script, then leaves, so nobody who has it is in the room.
+  await openFreshDraft(alice.page);
+  await setTitle(alice.page, "Shared Feature");
+  await typeParagraphs(alice.page, FEATURE);
+  const link = await share(alice.page);
+  await closeShareDialog(alice.page);
+  await alice.page.waitForTimeout(600);
+  await alice.page.close();
+
+  // Bob has his own draft, opens the invite (still empty), and switches away and back.
+  await openFreshDraft(bob.page);
+  await setTitle(bob.page, "Bob Draft");
+  await bob.page.waitForTimeout(600);
+  // The invite opens empty, with no paragraphs, until a collaborator who has it joins.
+  const invite = await bob.context.newPage();
+  await invite.goto(link);
+  await expect(connection(invite)).toHaveText("1 in room");
+  expect(await texts(invite)).toEqual([]);
+  await invite.getByRole("tab", { name: /Scripts/ }).click();
+  await scriptList(invite)
+    .getByRole("button", { name: /Bob Draft/ })
+    .click();
+  await expect(title(invite)).toHaveValue("Bob Draft");
+  await scriptList(invite)
+    .getByRole("button", { name: /^(?!.*(New script|Bob Draft))/ })
+    .click();
+  await expect(title(invite)).not.toHaveValue("Bob Draft");
+  await invite.waitForTimeout(600);
+  await invite.close();
+
+  // Both rejoin through the link.
+  const alicePage = await join(alice, link);
+  const bobPage = await join(bob, link);
+  await expect(connection(alicePage)).toHaveText("2 in room");
+  await expect(connection(bobPage)).toHaveText("2 in room");
+  for (const page of [alicePage, bobPage]) {
+    await expect(title(page)).toHaveValue("Shared Feature");
+    await expect.poll(() => texts(page)).toEqual(FEATURE);
+  }
+  await bobPage.waitForTimeout(1000);
+  for (const page of [alicePage, bobPage]) {
+    await expect(title(page)).toHaveValue("Shared Feature");
+    expect(await renderedParagraphs(page)).toEqual([
+      { type: "scene-heading", text: FEATURE[0] },
+      { type: "action", text: FEATURE[1] },
+    ]);
+  }
+});
+
+const FEATURE = ["INT. KITCHEN - DAY", "Alice cooks."];
+
 test("pasting an invite link into an open tab joins the room (#140)", async ({ alice, bob }) => {
   await openFreshDraft(alice.page);
   await typeParagraphs(alice.page, PILOT);

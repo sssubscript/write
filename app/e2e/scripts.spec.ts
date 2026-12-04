@@ -12,7 +12,8 @@ import {
 const title = (page: Page) => page.getByLabel("Screenplay title");
 const scriptList = (page: Page) => page.getByRole("navigation", { name: "Scripts" });
 const scriptsTab = (page: Page) => page.getByRole("tab", { name: /Scripts/ });
-const newScriptDialog = (page: Page) => page.getByRole("dialog", { name: "Start a new screenplay" });
+const newScriptDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Start a new screenplay" });
 const previewBar = (page: Page) => page.locator(".history-preview-bar");
 const texts = async (page: Page) => (await renderedParagraphs(page)).map(({ text }) => text);
 
@@ -237,7 +238,11 @@ test.describe("starting a script while previewing a version", () => {
 
   test("Import FDX leaves the preview", async ({ page }) => {
     await previewFirstScript(page);
-    await importFdx(page, "Imported.fdx", fdxDocument([{ type: "Action", text: "From the file." }]));
+    await importFdx(
+      page,
+      "Imported.fdx",
+      fdxDocument([{ type: "Action", text: "From the file." }]),
+    );
     await expect.poll(() => texts(page)).toEqual(["From the file."]);
     await expectLeftPreview(page, "Imported");
   });
