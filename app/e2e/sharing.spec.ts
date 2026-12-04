@@ -93,6 +93,7 @@ async function sharedPilot(alice: Writer, bob: Writer) {
 }
 
 const PILOT = ["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."];
+const FEATURE = ["INT. KITCHEN - DAY", "Alice cooks."];
 
 /** Clicks the end of the paragraph whose text is `text`. */
 async function clickEndOf(page: Page, text: string) {
@@ -193,6 +194,45 @@ test("switching scripts leaves the room and never syncs the other script (#136)"
   await bobPage.waitForTimeout(1000);
   expect(await texts(bobPage)).toEqual(PILOT);
   await expect(title(bobPage)).not.toHaveValue("Unshared");
+});
+
+test("reopening an unfilled invite script from the Scripts list never seeds it (#179)", async ({
+  alice,
+  bob,
+}) => {
+  await openFreshDraft(alice.page);
+  await setTitle(alice.page, "Shared Feature");
+  await typeParagraphs(alice.page, FEATURE);
+  const link = await share(alice.page);
+  await closeShareDialog(alice.page);
+  await alice.page.close();
+
+  // Nobody who has the script is in the room, so Bob's copy stays unfilled.
+  await openFreshDraft(bob.page);
+  const bobPage = await bob.context.newPage();
+  await bobPage.goto(link);
+  await expect(connection(bobPage)).toHaveText("1 in room");
+  await bobPage.getByRole("tab", { name: /Scripts/ }).click();
+  const scripts = scriptList(bobPage).getByRole("button", { name: /^(?!.*New script)/ });
+  await expect(scripts).toHaveCount(2);
+  // Leave the invite script for Bob's own draft, then come back to it from the list.
+  await scripts.nth(1).click();
+  await expect(connection(bobPage)).toHaveText("Local only");
+  await scripts.nth(1).click();
+  await expect(connection(bobPage)).toHaveText("Local only");
+  await bobPage.waitForTimeout(600);
+  expect(await texts(bobPage)).toEqual([]);
+  await bobPage.close();
+
+  const alicePage = await join(alice, link);
+  const rejoined = await join(bob, link);
+  await expect(connection(rejoined)).toHaveText("2 in room");
+  await expect.poll(() => texts(rejoined)).toEqual(FEATURE);
+  await rejoined.waitForTimeout(1000);
+  for (const page of [alicePage, rejoined]) {
+    await expect(title(page)).toHaveValue("Shared Feature");
+    expect(await texts(page)).toEqual(FEATURE);
+  }
 });
 
 test("pasting an invite link into an open tab joins the room (#140)", async ({ alice, bob }) => {
