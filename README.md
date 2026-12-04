@@ -147,7 +147,17 @@ Cards marked **Legacy Version · Not Previewable** are versions saved by an olde
 
 The **Scripts** tab in the left panel lists every script stored on this device. The open script shows its working version number, and other scripts show **DRAFT**. Click a script to switch to it.
 
-**New script**, in the Scripts tab or the toolbar, asks for a title and opens a blank script. Each script keeps its own notes and its own versions, so starting or importing a new script never changes the history of another.
+The list is ordered by most recent use, not by when a script was created. Opening a script moves it to the top, and so does renaming it or adding or removing a paragraph, so switching to an older script pushes newer ones down. Typing inside existing paragraphs doesn't change the order.
+
+The list has no delete or rename action. A script can't be removed from this device, and every **New script**, import, and opened invite link adds an entry that stays. To rename a script, open it and edit its title above the page (see [Title](#title)).
+
+Each entry shows only the script's title, with no date or other detail, so scripts with the same title look identical in the list. A new script left untitled and an invite link whose script hasn't arrived yet both show "Untitled screenplay". Give scripts distinct titles to tell them apart.
+
+**New script**, in the Scripts tab or the toolbar, asks for a title and opens a blank script. Press Enter or click **Create blank script** to create it, or press Escape to cancel. A title typed before cancelling is still in the field the next time the dialog opens. A blank or whitespace-only title creates a script named "Untitled screenplay". Each script keeps its own notes and its own versions, so starting or importing a new script never changes the history of another.
+
+#### Opening a script in two tabs
+
+Tabs of the same browser don't sync with each other live. With one script open in two tabs, edits and title changes made in one tab don't appear in the other until you reload it, and a script created in one tab doesn't appear in the other tab's **Scripts** list until a reload. Nothing is lost: both tabs save to this device, and their edits merge when either tab reloads. Until then the other tab shows a stale copy, so keep each script open in one tab at a time.
 
 ## Importing and exporting
 
