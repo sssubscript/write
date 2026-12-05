@@ -11,7 +11,7 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 
 ## What it does
 
-- **Local-first**: your project is stored in IndexedDB in your own browser. Nothing is uploaded unless you choose to share it.
+- **Local-first**: your project is stored in IndexedDB in your own browser. Nothing is uploaded unless you choose to share it, or click **Get Feedback** on a Subscript-enabled build (see [Get Feedback](#get-feedback)).
 - **Peer-to-peer collaboration**: share a link and collaborators sync directly with you over WebRTC ([Yjs](https://yjs.dev/) + [y-webrtc](https://github.com/yjs/y-webrtc)). There's no central server that stores your document. See [Sharing and collaboration](#sharing-and-collaboration) for how a share link works and what it exposes.
 - **Signed provenance**: every edit and annotation is signed with a device-local Ed25519 key, so you can always verify who wrote or commented on a passage (see [Notes and annotations](#notes-and-annotations)).
 - **No account required**: a self-issued, device-bound identity is created automatically. Give your device a name and start writing.
@@ -206,6 +206,34 @@ Only part of the file is signed:
 
 Write doesn't provide a verifier for archives. The app checks the same signatures for the open script (see [Signatures](#signatures)), but not for an exported file. To check an entry yourself, import `author.publicKey` as an Ed25519 public key and verify the base64-decoded `signature` against the UTF-8 bytes of the payload serialized as canonical JSON: object keys sorted, compared with JavaScript's `localeCompare`, and no whitespace. The canonical form is built by `canonical` in [`app/src/lib/identity_encoding.ts`](./app/src/lib/identity_encoding.ts), and the app's own check is `verify` in [`app/src/lib/identity_verify.ts`](./app/src/lib/identity_verify.ts), which also checks the account assertion when one is present (see [Identity assertions](#identity-assertions)).
 
+## Get Feedback
+
+**Get Feedback** sends the open script to Subscript so other writers can review it. It is the only feature that uploads your script to a server.
+
+**When it appears.** The button shows in the top bar only when Subscript integration is on: `VITE_SUBSCRIPT_ENABLED=true` in a standalone build, or `subscriptEnabled: true` (`subscript-enabled="true"`) when embedded. A default local build doesn't show it. In a standalone build, `VITE_SUBSCRIPT_ENABLED=true` also makes the identity provider default to `/write/identity/config` on the current origin when `VITE_EDITOR_IDP_CONFIG_URL` isn't set. An embedded editor gets no such default, so pass `idpConfigUrl` yourself.
+
+**What is sent.** Clicking it sends a multipart `POST /write/feedback` to the editor's current origin, with cookies (`credentials: "include"`) and an `X-CSRF-Token` header holding the `csrf_token` from the identity provider's config. The form has these fields:
+
+| Field | Contents |
+| --- | --- |
+| `title` | The script's title |
+| `logline` | The logline from Screenplay details |
+| `categories[]` | One entry per genre |
+| `file` | An FDX of the script's paragraphs, the same file and file name as **Export FDX** (see [Importing and exporting](#importing-and-exporting)) |
+
+Notes, the signed history, saved versions, and your identity or device key are **not** sent.
+
+**While you preview a version,** Get Feedback sends the current text, not the version on screen. This matches how saving works. To get feedback on an older version, restore it first.
+
+**What happens next.** While the upload runs, the button reads "Uploading…" and is disabled. On success, the browser goes to the `redirect_url` the server returns, resolved against `homepage` (`VITE_HOMEPAGE`). If that URL points at the editor's own origin and the editor isn't served from the homepage's origin (for example `write.subscript.to` versus `subscript.to`), Write moves it onto the homepage's origin so the Subscript sign-in session applies. If the upload fails for any reason, the button shows "Upload failed. Try again." The server's error text isn't shown.
+
+**Sign-in.** The button shows whether or not you're signed in, and Write doesn't check first. The server decides: Subscript needs you signed in, so a signed-out upload is rejected and shows the same "Upload failed. Try again." message, with no prompt to sign in ([#187](https://github.com/sssubscript/write/issues/187)). Sign in with the **Sign In** button (see [Your name](#your-name)) and try again. If Write can't reach the identity provider, the upload is still sent, with an empty `X-CSRF-Token`.
+
+**Running your own backend.** To support Get Feedback when self-hosting or embedding, serve `POST /write/feedback` on the same origin as the editor. Accept the multipart fields above and check the CSRF token against your session. Reply with JSON:
+
+- Success: a 2xx status with `{"redirect_url": "..."}`. A relative URL is resolved against `homepage`.
+- Failure: a non-2xx status with `{"error": "..."}`. A 2xx reply without `redirect_url`, or a reply that isn't JSON, also counts as a failure.
+
 ## Sharing and collaboration
 
 ### Sharing a script
@@ -298,6 +326,8 @@ Copy `app/.env.example` to `app/.env.local` and adjust as needed:
 | `VITE_SIGNALING_URL` | WebRTC signaling endpoints, comma-separated | `wss://y-webrtc-signaling.fly.dev,wss://y-webrtc.fly.dev` |
 | `VITE_STUN_URL` | STUN server for NAT traversal | `stun:stun.l.google.com:19302` |
 | `VITE_TURN_URL` / `VITE_TURN_USERNAME` / `VITE_TURN_CREDENTIAL` | Optional TURN relay for peers behind restrictive NATs | unset |
+| `VITE_EDITOR_IDP_CONFIG_URL` | Identity provider config endpoint (see [Identity assertions](#identity-assertions)) | unset, or `/write/identity/config` when `VITE_SUBSCRIPT_ENABLED=true` |
+| `VITE_SUBSCRIPT_ENABLED` | Set to `true` to turn on Subscript integration: shows the **Get Feedback** button (see [Get Feedback](#get-feedback)) and defaults the identity provider to `/write/identity/config` | unset (off) |
 
 ## Embedding Write in another page
 
