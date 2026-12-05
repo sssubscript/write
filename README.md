@@ -284,7 +284,7 @@ This starts the app at `http://localhost:1430`. By default it connects to public
 | `pnpm dev` | Start the Vite dev server |
 | `pnpm build` | Type-check and build a static production bundle to `app/dist` |
 | `pnpm test` | Run the unit test suite (Vitest) |
-| `pnpm test:e2e` | Run the browser end-to-end tests (Playwright, Chromium) against a local dev server. Run `pnpm --dir app exec playwright install chromium` once first |
+| `pnpm test:e2e` | Run the browser end-to-end tests (Playwright, Chromium) against local dev servers: one default build, and one with `VITE_SUBSCRIPT_ENABLED=true` on the next port for the Get Feedback specs. Run `pnpm --dir app exec playwright install chromium` once first |
 | `pnpm lint` | Type-check and run Biome |
 | `pnpm signal` | Run the signaling worker locally with `wrangler dev` |
 

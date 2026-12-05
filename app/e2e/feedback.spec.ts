@@ -31,7 +31,7 @@ const json = (body: unknown, status = 200): FeedbackReply => ({
 
 /** Parses the multipart Get Feedback request the way the server would. */
 async function readUpload(request: Request): Promise<Upload> {
-  const form = await new Response(request.postDataBuffer(), {
+  const form = await new Response(new Uint8Array(request.postDataBuffer() ?? []), {
     headers: { "Content-Type": request.headers()["content-type"] },
   }).formData();
   const fields: Record<string, string[]> = {};
