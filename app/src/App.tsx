@@ -80,6 +80,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const transfer = useDocumentTransfer({
     project,
     snapshot,
+    projectId: session.projectId,
     identity,
     config,
     analytics,
