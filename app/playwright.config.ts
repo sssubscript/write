@@ -1,6 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  defaultBaseURL,
+  port,
+  subscriptBaseURL,
+  subscriptHomepage,
+  subscriptPort,
+} from "./e2e/servers";
 
-const port = Number(process.env.E2E_PORT || 1431);
+const devServer = (serverPort: number, extraArgs = "") =>
+  `pnpm exec vite --host 127.0.0.1 --port ${serverPort} --strictPort${extraArgs}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,14 +18,37 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: defaultBaseURL,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `pnpm exec vite --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /feedback\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // Get Feedback only renders in a Subscript build, so its specs run against a second dev
+    // server built with `VITE_SUBSCRIPT_ENABLED=true`.
+    {
+      name: "subscript",
+      testMatch: /feedback\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], baseURL: subscriptBaseURL },
+    },
+  ],
+  webServer: [
+    {
+      command: devServer(port),
+      url: defaultBaseURL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // Vite refuses a second dev server for the same project unless the lock is bypassed.
+      command: devServer(subscriptPort, " --bypass-lock"),
+      url: subscriptBaseURL,
+      env: { VITE_SUBSCRIPT_ENABLED: "true", VITE_HOMEPAGE: subscriptHomepage },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });
