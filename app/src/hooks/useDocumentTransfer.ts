@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import { downloadBlob } from "../lib/download";
@@ -11,6 +11,13 @@ import type { LocalProject, ProjectSnapshot } from "../lib/project";
 
 type FeedbackStatus = "idle" | "uploading" | "error";
 
+/** How long a Get Feedback upload may take before it is abandoned and reported as failed. */
+export const FEEDBACK_UPLOAD_TIMEOUT_MS = 60_000;
+
+// The script a Get Feedback upload belongs to, so its status and redirect never reach
+// another script opened while it is in flight.
+type FeedbackUpload = { projectId: string; status: FeedbackStatus };
+
 const importTitle = (file: File) =>
   file.name.replace(/\.fdx$/i, "").trim() || "Untitled screenplay";
 
@@ -21,13 +28,21 @@ const importErrorMessage = (error: unknown) =>
 export function useDocumentTransfer(options: {
   project: LocalProject | null;
   snapshot: ProjectSnapshot;
+  projectId: string;
   identity: DeviceIdentity | null;
   config: WriteConfig;
   analytics: Analytics;
   openImportedScript: (title: string, paragraphs: ScreenplayParagraph[]) => void;
 }) {
-  const { project, snapshot, analytics } = options;
-  const [feedbackStatus, setFeedbackStatus] = useState<FeedbackStatus>("idle");
+  const { project, snapshot, analytics, projectId } = options;
+  const [feedbackUpload, setFeedbackUpload] = useState<FeedbackUpload | null>(null);
+  const feedbackAbort = useRef<AbortController | null>(null);
+  const feedbackStatus: FeedbackStatus =
+    feedbackUpload?.projectId === projectId ? feedbackUpload.status : "idle";
+
+  // Switching scripts, or leaving the editor, cancels an upload still in flight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the open script changes
+  useEffect(() => () => feedbackAbort.current?.abort(), [projectId]);
   const [importError, setImportError] = useState<string | null>(null);
 
   // Import into a new script so the open draft, its notes, and its saved versions are kept.
@@ -61,15 +76,36 @@ export function useDocumentTransfer(options: {
 
   const getFeedback = async () => {
     if (feedbackStatus === "uploading") return;
-    setFeedbackStatus("uploading");
+    const controller = new AbortController();
+    feedbackAbort.current = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, FEEDBACK_UPLOAD_TIMEOUT_MS);
+    setFeedbackUpload({ projectId, status: "uploading" });
     try {
-      const redirectUrl = await uploadForFeedback(snapshot, options.identity?.idp.csrfToken || "");
+      const redirectUrl = await uploadForFeedback(
+        snapshot,
+        options.identity?.idp.csrfToken || "",
+        controller.signal,
+      );
+      if (controller.signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       analytics.track("feedback shared", { format: "fdx" });
       window.location.assign(
         feedbackRedirectUrl(redirectUrl, options.config.homepage, window.location.origin),
       );
     } catch {
-      setFeedbackStatus("error");
+      // An upload cancelled by switching scripts ends quietly; a timeout is a failure.
+      const cancelled = controller.signal.aborted && !timedOut;
+      setFeedbackUpload((current) =>
+        current?.projectId === projectId
+          ? { projectId, status: cancelled ? "idle" : "error" }
+          : current,
+      );
+    } finally {
+      clearTimeout(timeout);
+      if (feedbackAbort.current === controller) feedbackAbort.current = null;
     }
   };
 

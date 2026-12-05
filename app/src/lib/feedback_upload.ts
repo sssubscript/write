@@ -18,9 +18,14 @@ const feedbackForm = (document: FeedbackDocument) => {
 };
 
 /** Uploads the script for Subscript feedback and returns the page to continue on. */
-export const uploadForFeedback = async (document: FeedbackDocument, csrfToken: string) => {
+export const uploadForFeedback = async (
+  document: FeedbackDocument,
+  csrfToken: string,
+  signal?: AbortSignal,
+) => {
   const response = await fetch("/write/feedback", {
     method: "POST",
+    signal,
     credentials: "include",
     headers: { "X-CSRF-Token": csrfToken },
     body: feedbackForm(document),
