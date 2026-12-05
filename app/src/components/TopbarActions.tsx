@@ -129,11 +129,13 @@ export function DocumentMenu({
 export function TransferStatus({
   subscriptEnabled,
   feedbackStatus,
+  feedbackError,
   importError,
   onGetFeedback,
 }: {
   subscriptEnabled: boolean;
   feedbackStatus: "idle" | "uploading" | "error";
+  feedbackError: { message: string; signInUrl?: string } | null;
   importError: string | null;
   onGetFeedback: () => void;
 }) {
@@ -152,7 +154,12 @@ export function TransferStatus({
       )}
       {feedbackStatus === "error" && (
         <span className="feedback-error" role="status">
-          Upload failed. Try again.
+          {feedbackError?.message || "Upload failed. Try again."}
+          {feedbackError?.signInUrl && (
+            <a className="feedback-sign-in" href={feedbackError.signInUrl}>
+              Sign in
+            </a>
+          )}
         </span>
       )}
       {importError && (

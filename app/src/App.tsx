@@ -141,6 +141,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             <TransferStatus
               subscriptEnabled={config.subscriptEnabled}
               feedbackStatus={transfer.feedbackStatus}
+              feedbackError={transfer.feedbackError}
               importError={transfer.importError}
               onGetFeedback={() => void transfer.getFeedback()}
             />
