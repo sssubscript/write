@@ -1615,11 +1615,22 @@ describe("export and feedback", () => {
   it("uploads the draft for feedback and reports a failed upload", async () => {
     const capture = vi.fn();
     let respond: (response: Response) => void = () => undefined;
-    const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)));
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/write/identity/config"))
+        return Response.json({
+          issuer: "/write/identity",
+          audience: "subscript-editor",
+          token_endpoint: "/write/identity/token",
+          jwks_uri: "/write/identity/jwks",
+          sign_in_endpoint: "/session/new",
+          csrf_token: "csrf",
+          authenticated: false,
+        });
+      return new Promise<Response>((resolve) => (respond = resolve));
+    });
     await setup({
       subscriptEnabled: true,
+      idpConfigUrl: "/write/identity/config",
       analytics: { capture, setPersonPropertiesOnce: vi.fn() },
     });
     await click(button("Edit screenplay details", host));
@@ -1633,14 +1644,19 @@ describe("export and feedback", () => {
     await click(feedback);
     expect(feedback.textContent).toBe("Uploading…");
     expect(feedback.disabled).toBe(true);
-    const [url, init] = fetch.mock.calls[0];
+    const [url, init] = fetch.mock.calls.find(([url]) => url === "/write/feedback")!;
     expect(url).toBe("/write/feedback");
+    expect(init!.headers).toEqual({ "X-CSRF-Token": "csrf" });
     const body = init!.body as FormData;
     expect(body.get("logline")).toBe("A logline.");
     expect(body.getAll("categories[]")).toEqual(["Drama"]);
-    respond(Response.json({ error: "Too large" }, { status: 413 }));
+    respond(Response.json({ error: "Please sign in to Subscript first." }, { status: 401 }));
     await waitFor(() => host.querySelector(".feedback-error"));
-    expect(host.querySelector(".feedback-error")?.textContent).toBe("Upload failed. Try again.");
+    // The server's reason is shown, with the sign-in page instead of a retry hint.
+    expect(host.querySelector(".feedback-error")?.textContent).toBe(
+      "Please sign in to Subscript first.Sign in",
+    );
+    expect(host.querySelector(".feedback-sign-in")?.getAttribute("href")).toContain("/session/new");
 
     // A successful upload is recorded before the browser is sent to the feedback page.
     await click(button("Get Feedback", host));

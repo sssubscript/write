@@ -116,6 +116,7 @@
 }
 .feedback-error { position: absolute; top: 43px; right: 14px; padding: 5px 8px; border: 1px solid #69342c; border-radius: 5px; background: #311f21; color: #ffd8cf; font-size: 10px; }
 .feedback-error ~ .import-error { top: 72px; }
+.feedback-sign-in { margin-left: 6px; color: #fff; font-weight: 600; text-decoration: underline; }
 .icon-button { width: 36px; padding: 0; }
 .connection { display: flex; align-items: center; gap: 7px; margin-right: 4px; color: var(--muted); font-size: 11px; }
 .connection i { width: 7px; height: 7px; border-radius: 50%; background: #657181; }
