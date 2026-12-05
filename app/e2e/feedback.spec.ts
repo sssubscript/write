@@ -295,8 +295,8 @@ test.describe("Get Feedback", () => {
     await expectIdle(page);
   });
 
-  // #188: a javascript: redirect_url runs in Write's origin and leaves the button stuck.
-  test.fixme("rejects a javascript: redirect", async ({ page }) => {
+  // #188: only http(s) redirect targets are followed.
+  test("rejects a javascript: redirect", async ({ page }) => {
     const dialogs: string[] = [];
     page.on("dialog", (dialog) => {
       dialogs.push(dialog.message());

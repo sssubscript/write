@@ -44,4 +44,27 @@ describe("feedback redirect", () => {
       "https://subscript.to/scripts/42",
     );
   });
+
+  it.each([
+    "javascript:alert(document.domain)",
+    "JavaScript:alert(1)",
+    " javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "vbscript:msgbox(1)",
+    "blob:https://write.subscript.to/abc",
+  ])("refuses non-http(s) redirect %s", (redirectUrl) => {
+    expect(() =>
+      feedbackRedirectUrl(redirectUrl, "https://subscript.to", "https://write.subscript.to"),
+    ).toThrow(/Refusing feedback redirect/);
+  });
+
+  it("allows plain http redirects", () => {
+    expect(
+      feedbackRedirectUrl(
+        "http://localhost:3000/scripts/1",
+        "https://subscript.to",
+        "https://write.subscript.to",
+      ),
+    ).toBe("http://localhost:3000/scripts/1");
+  });
 });
