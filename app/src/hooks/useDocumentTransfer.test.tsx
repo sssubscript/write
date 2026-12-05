@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
+import type { DeviceIdentity } from "../lib/identity";
 import type { ProjectSnapshot } from "../lib/project";
 import { FEEDBACK_UPLOAD_TIMEOUT_MS, useDocumentTransfer } from "./useDocumentTransfer";
 
@@ -18,29 +19,57 @@ const snapshot = {
 const config = { homepage: "https://subscript.to" } as WriteConfig;
 const analytics = { track: vi.fn() } as unknown as Analytics;
 
-function Feedback({ projectId }: { projectId: string }) {
+const signedOut = {
+  idp: { status: "signed-out", csrfToken: "csrf", signInUrl: "/users/sign_in" },
+} as DeviceIdentity;
+const signedIn = { idp: { status: "authoritative", csrfToken: "csrf" } } as DeviceIdentity;
+
+function Feedback({
+  projectId,
+  identity = signedIn,
+  draft = snapshot,
+}: {
+  projectId: string;
+  identity?: DeviceIdentity | null;
+  draft?: ProjectSnapshot;
+}) {
   const transfer = useDocumentTransfer({
     project: null,
-    snapshot,
+    snapshot: draft,
     projectId,
-    identity: null,
+    identity,
     config,
     analytics,
     openImportedScript: () => {},
   });
   return (
-    <button type="button" onClick={() => void transfer.getFeedback()}>
-      {transfer.feedbackStatus}
-    </button>
+    <>
+      <button type="button" onClick={() => void transfer.getFeedback()}>
+        {transfer.feedbackStatus}
+      </button>
+      <output>
+        {transfer.feedbackError?.message}
+        {transfer.feedbackError?.signInUrl && <a href={transfer.feedbackError.signInUrl}>in</a>}
+      </output>
+    </>
   );
 }
 
 let root: Root;
 let host: HTMLElement;
 let assign: ReturnType<typeof vi.fn>;
-let requests: { signal: AbortSignal; respond: (body: object) => void }[];
+let requests: {
+  init: RequestInit;
+  signal: AbortSignal;
+  respond: (body: object, status?: number) => void;
+  reply: (response: Response) => void;
+  fail: (error: unknown) => void;
+}[];
 
-const render = (projectId: string) => act(() => root.render(<Feedback projectId={projectId} />));
+const render = (projectId: string, props: Partial<Parameters<typeof Feedback>[0]> = {}) =>
+  act(() => root.render(<Feedback projectId={projectId} {...props} />));
+const message = () => host.querySelector("output")!.textContent;
+const signInLink = () => host.querySelector("output a")?.getAttribute("href") ?? null;
 const status = () => host.querySelector("button")!.textContent;
 const click = () => act(() => host.querySelector("button")!.click());
 const settle = () => act(async () => {});
@@ -55,8 +84,12 @@ beforeEach(() => {
           const signal = init.signal!;
           signal.addEventListener("abort", () => reject(signal.reason));
           requests.push({
+            init,
             signal,
-            respond: (body) => resolve(new Response(JSON.stringify(body), { status: 200 })),
+            respond: (body, status = 200) =>
+              resolve(new Response(JSON.stringify(body), { status })),
+            reply: resolve,
+            fail: reject,
           });
         }),
     ),
@@ -116,5 +149,104 @@ describe("useDocumentTransfer Get Feedback", () => {
     expect(status()).toBe("idle");
     render("first");
     expect(status()).toBe("idle");
+  });
+
+  it("shows the server's error message and offers sign-in after a 401", async () => {
+    render("first", { identity: signedOut });
+    click();
+    expect(requests[0].init.headers).toEqual({ "X-CSRF-Token": "csrf" });
+    requests[0].respond({ error: "Please sign in to Subscript first." }, 401);
+    await settle();
+    expect(status()).toBe("error");
+    expect(message()).toBe("Please sign in to Subscript first.in");
+    expect(signInLink()).toBe("/users/sign_in");
+  });
+
+  it("offers sign-in when a signed-out upload is refused without a message", async () => {
+    render("first", { identity: signedOut });
+    click();
+    requests[0].respond({}, 403);
+    await settle();
+    expect(message()).toContain("Subscript refused the upload.");
+    expect(signInLink()).toBe("/users/sign_in");
+  });
+
+  it("does not offer sign-in to a signed-in writer whose upload is refused", async () => {
+    render("first");
+    click();
+    requests[0].respond({ error: "Too large" }, 413);
+    await settle();
+    expect(message()).toBe("Too large");
+    expect(signInLink()).toBeNull();
+  });
+
+  it.each([
+    [
+      "a 500 HTML page",
+      () => new Response("<h1>Internal Server Error</h1>", { status: 500 }),
+      "Subscript could not take the upload right now. Try again in a moment.",
+    ],
+    [
+      "a 200 without redirect_url",
+      () => Response.json({}),
+      "Subscript did not return a feedback page. Try again.",
+    ],
+  ])("explains %s", async (_name, response, expected) => {
+    render("first", { identity: signedOut });
+    click();
+    requests[0].reply(response());
+    await settle();
+    expect(message()).toBe(expected);
+    expect(signInLink()).toBeNull();
+  });
+
+  it("explains a network failure", async () => {
+    render("first");
+    click();
+    requests[0].fail(new TypeError("Failed to fetch"));
+    await settle();
+    expect(message()).toBe("Could not reach Subscript. Check your connection and try again.");
+  });
+
+  it("explains a timeout", async () => {
+    vi.useFakeTimers();
+    render("first");
+    click();
+    act(() => vi.advanceTimersByTime(FEEDBACK_UPLOAD_TIMEOUT_MS));
+    await settle();
+    expect(message()).toBe("Subscript took too long to answer. Try again.");
+  });
+
+  it("does not upload without a CSRF token from the identity provider", async () => {
+    const unverified = {
+      idp: { status: "error", message: "Subscript could not verify your account." },
+    } as DeviceIdentity;
+    render("first", { identity: unverified });
+    click();
+    expect(requests).toHaveLength(0);
+    expect(status()).toBe("error");
+    expect(message()).toBe("Subscript could not verify your account.");
+    render("first", { identity: null });
+    click();
+    expect(requests).toHaveLength(0);
+    expect(message()).toContain("Reload the page");
+  });
+
+  it("clears the failure once the script is edited, but not on other updates", async () => {
+    render("first");
+    click();
+    requests[0].respond({ error: "Too large" }, 413);
+    await settle();
+    expect(message()).toBe("Too large");
+    // A new snapshot with the same text, such as a presence update, keeps the message.
+    render("first", { draft: { ...snapshot, paragraphs: [...snapshot.paragraphs] } });
+    expect(message()).toBe("Too large");
+    const edited = {
+      ...snapshot,
+      paragraphs: [{ id: "one", type: "action", text: "Ann cooks dinner." }],
+    } as unknown as ProjectSnapshot;
+    render("first", { draft: edited });
+    expect(status()).toBe("idle");
+    expect(message()).toBe("");
   });
 });

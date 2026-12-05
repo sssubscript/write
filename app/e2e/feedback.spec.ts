@@ -128,10 +128,14 @@ async function expectIdle(page: Page) {
   await expect(feedbackButton(page)).toBeEnabled();
 }
 
-async function expectFailure(page: Page) {
-  await expect(feedbackError(page)).toHaveText("Upload failed. Try again.");
+const missingPageMessage = "Subscript did not return a feedback page. Try again.";
+
+async function expectFailure(page: Page, message = missingPageMessage) {
+  await expect(feedbackError(page)).toContainText(message);
   await expectIdle(page);
 }
+
+const feedbackSignIn = (page: Page) => feedbackError(page).getByRole("link", { name: "Sign in" });
 
 test.describe("Get Feedback", () => {
   test.beforeEach(async ({ page }) => {
@@ -195,26 +199,65 @@ test.describe("Get Feedback", () => {
     await expect(feedbackError(page)).toBeHidden();
   });
 
-  for (const [name, reply] of [
-    ["a 401 JSON error", json({ error: "Please sign in to Subscript first." }, 401)],
+  for (const [name, reply, message, signIn] of [
+    [
+      "a 401 JSON error",
+      json({ error: "Please sign in to Subscript first." }, 401),
+      "Please sign in to Subscript first.",
+      true,
+    ],
+    [
+      "a 403 without a message",
+      { status: 403, contentType: "text/html", body: "Forbidden" },
+      "Subscript refused the upload.",
+      true,
+    ],
     [
       "a 500 HTML page",
       { status: 500, contentType: "text/html", body: "<h1>Internal Server Error</h1>" },
+      "Subscript could not take the upload right now.",
+      false,
     ],
-    ["a 200 without redirect_url", json({})],
+    ["a 200 without redirect_url", json({}), missingPageMessage, false],
   ] as const) {
-    test(`${name} shows the failure message and re-enables the button`, async ({ page }) => {
+    test(`${name} explains the failure and re-enables the button`, async ({ page }) => {
       const feedback = stubFeedback(page, reply);
       await feedback.ready;
       await openSubscriptDraft(page);
 
       await feedbackButton(page).click();
 
-      await expectFailure(page);
+      await expectFailure(page, message);
+      await expect(feedbackSignIn(page)).toHaveCount(signIn ? 1 : 0);
       await expect(page).toHaveURL(`${subscriptBaseURL}/`);
       expect(feedback.requests).toHaveLength(1);
     });
   }
+
+  test("a signed-out 401 offers the sign-in page instead of a retry", async ({ page }) => {
+    const feedback = stubFeedback(page, json({ error: "Please sign in to Subscript first." }, 401));
+    await feedback.ready;
+    await openSubscriptDraft(page);
+
+    await feedbackButton(page).click();
+
+    await expect(feedbackError(page)).not.toContainText("Try again");
+    await expect(feedbackSignIn(page)).toHaveAttribute("href", /\/users\/sign_in/);
+    expect((await readUpload(feedback.requests[0])).csrfToken).toBe(CSRF_TOKEN);
+  });
+
+  test("editing the script clears the failure message", async ({ page }) => {
+    const feedback = stubFeedback(page, json({ error: "Too large" }, 413));
+    await feedback.ready;
+    await openSubscriptDraft(page);
+
+    await feedbackButton(page).click();
+    await expectFailure(page, "Too large");
+
+    await typeParagraphs(page, ["A new line"]);
+    await expect(feedbackError(page)).toBeHidden();
+    await expectIdle(page);
+  });
 
   test("shows Uploading… and stays disabled while the request is pending", async ({ page }) => {
     const feedback = stubFeedback(page, json({}), { hold: true });
@@ -283,8 +326,7 @@ test.describe("Get Feedback", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   });
 
-  // #187: every failure shows "Upload failed. Try again." and drops the server's error text.
-  test.fixme("shows the server's error message", async ({ page }) => {
+  test("shows the server's error message", async ({ page }) => {
     const feedback = stubFeedback(page, json({ error: "Please sign in to Subscript first." }, 401));
     await feedback.ready;
     await openSubscriptDraft(page);

@@ -49,7 +49,8 @@ const describeFailure = (
   if (timedOut) return { message: timeoutMessage };
   if (!(error instanceof FeedbackUploadError)) return { message: networkMessage };
   const signInUrl = idp?.signInUrl;
-  const signedOutRejection = idp?.status === "signed-out" && error.status >= 400 && error.status < 500;
+  const signedOutRejection =
+    idp?.status === "signed-out" && error.status >= 400 && error.status < 500;
   if (signInUrl && (error.status === 401 || signedOutRejection))
     return { message: error.message, signInUrl };
   return { message: error.message };
@@ -142,11 +143,7 @@ export function useDocumentTransfer(options: {
     }, FEEDBACK_UPLOAD_TIMEOUT_MS);
     setFeedbackUpload({ projectId, status: "uploading" });
     try {
-      const redirectUrl = await uploadForFeedback(
-        snapshot,
-        csrfToken,
-        controller.signal,
-      );
+      const redirectUrl = await uploadForFeedback(snapshot, csrfToken, controller.signal);
       if (controller.signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       analytics.track("feedback shared", { format: "fdx" });
       window.location.assign(
@@ -169,5 +166,13 @@ export function useDocumentTransfer(options: {
     }
   };
 
-  return { feedbackStatus, feedbackError, importError, startImport, exportFile, exportArchive, getFeedback };
+  return {
+    feedbackStatus,
+    feedbackError,
+    importError,
+    startImport,
+    exportFile,
+    exportArchive,
+    getFeedback,
+  };
 }
