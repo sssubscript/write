@@ -118,3 +118,33 @@ test("Undo after Tab restores the previous element type", async ({ page }) => {
     { type: "action", text: "Mara walks in." },
   ]);
 });
+
+test("Tab keeps the caret where it was so typing continues in place", async ({ page }) => {
+  await typeParagraphs(page, ["ONE", "two", "three"]);
+  await moveCaretInParagraph(page, "start");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => lastType(page)).toBe("character");
+  await page.keyboard.type("X");
+  await moveCaretInParagraph(page, "end");
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(() => lastType(page)).toBe("action");
+  await page.keyboard.type("Y");
+
+  await expectParagraphsSaved(page, [
+    { type: "scene-heading", text: "ONE" },
+    { type: "action", text: "two" },
+    { type: "action", text: "tXhreeY" },
+  ]);
+});
+
+test("Tab keeps a selection within the paragraph selected", async ({ page }) => {
+  await typeParagraphs(page, ["Mara walks in."]);
+  await moveCaretInParagraph(page, "start");
+  for (let index = 0; index < 4; index++) await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => lastType(page)).toBe("action");
+  await page.keyboard.type("Bob");
+
+  await expectParagraphsSaved(page, [{ type: "action", text: "Bob walks in." }]);
+});
