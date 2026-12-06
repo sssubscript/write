@@ -1,6 +1,7 @@
 import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from "@heroicons/react/24/outline";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { useRef } from "react";
 import { annotationTools } from "../lib/annotation_tools";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import { type ParagraphType, paragraphTypes } from "../lib/fdx";
@@ -96,29 +97,44 @@ function HistoryPreviewBar({
 function WriteTools({
   portalRoot,
   onInsertElement,
+  isHistoryPreview,
   showAnnotations,
   onToggleAnnotations,
 }: {
   portalRoot: HTMLElement | null;
   onInsertElement: (type: ParagraphType) => void;
+  isHistoryPreview: boolean;
   showAnnotations: boolean;
   onToggleAnnotations: () => void;
 }) {
+  // Radix returns focus to the trigger when the menu closes; after choosing an element the
+  // new paragraph has to keep focus so typing goes into it.
+  const insertedElement = useRef(false);
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
+        <DropdownMenu.Trigger asChild disabled={isHistoryPreview}>
           <button type="button" className="insert-element-button">
             <span className="insert-plus">＋</span> Element
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal container={portalRoot}>
-          <DropdownMenu.Content className="menu element-menu" align="start">
+          <DropdownMenu.Content
+            className="menu element-menu"
+            align="start"
+            onCloseAutoFocus={(event) => {
+              if (insertedElement.current) event.preventDefault();
+              insertedElement.current = false;
+            }}
+          >
             {paragraphTypes.map((item) => (
               <DropdownMenu.Item
                 className="menu-item element-menu-item"
                 key={item.value}
-                onSelect={() => onInsertElement(item.value)}
+                onSelect={() => {
+                  insertedElement.current = true;
+                  onInsertElement(item.value);
+                }}
               >
                 <span>{item.label}</span>
               </DropdownMenu.Item>
@@ -211,6 +227,7 @@ export function Toolstrip(props: {
         <WriteTools
           portalRoot={portalRoot}
           onInsertElement={props.onInsertElement}
+          isHistoryPreview={props.isHistoryPreview}
           showAnnotations={props.showAnnotations}
           onToggleAnnotations={props.onToggleAnnotations}
         />

@@ -148,3 +148,26 @@ test("Tab keeps a selection within the paragraph selected", async ({ page }) => 
 
   await expectParagraphsSaved(page, [{ type: "action", text: "Bob walks in." }]);
 });
+
+test("Choosing a ＋ Element menu item puts the caret in the new paragraph", async ({ page }) => {
+  await typeParagraphs(page, ["INT. ROOM"]);
+  await page.getByRole("button", { name: "＋ Element" }).click();
+  await page.getByRole("menuitem", { name: "Character" }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.getByRole("button", { name: "＋ Element" })).not.toBeFocused();
+  await page.keyboard.type("BOB");
+
+  await page.getByRole("button", { name: "＋ Element" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Dialogue" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.type("CLOSE ON me");
+
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expectParagraphsSaved(page, [
+    { type: "scene-heading", text: "INT. ROOM" },
+    { type: "character", text: "BOB" },
+    { type: "dialogue", text: "CLOSE ON me" },
+  ]);
+});

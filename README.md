@@ -25,7 +25,7 @@ In **Write** mode, each paragraph on the page is one screenplay element: Scene h
 | --- | --- |
 | **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, and General by Action. |
 | **Enter** in the middle of a paragraph, or **Shift+Enter** anywhere | Inserts a line break inside the same element. |
-| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. |
+| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. |
 | **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
 | **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
 | **Delete** at the end of a paragraph | Joins the next paragraph onto the end of this one. |
@@ -36,6 +36,13 @@ In **Write** mode, each paragraph on the page is one screenplay element: Scene h
 For example, to write a short exchange: type a scene heading and press Enter (Action), type the action and press Enter, press Tab to turn the new Action into a Character, type the name and press Enter (Dialogue), type the line, and press Enter for the next Action.
 
 **＋ Add screenplay element**, below the last paragraph on the last page, adds an Action paragraph at the end of the script.
+
+Two other controls set an element's type:
+
+- **＋ Element** in the toolbar opens a menu of all eight types: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, and General. Choosing one always **appends** a new, empty element of that type at the end of the script, whichever paragraph the caret is in, and puts the caret in it so you can start typing. It is only in Write mode and is disabled while you preview a saved version.
+- The **element-type select** in the left margin, shown when you point at a paragraph, changes that paragraph's type in place. Its text and position are kept, and the change can be undone like any other edit. The select is disabled in Annotate mode and while you preview a saved version.
+
+Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
 **Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
 
