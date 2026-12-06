@@ -37,14 +37,18 @@ export const focusParagraphEditor = (paragraphId: string, atEnd: boolean) => {
   return true;
 };
 
-/** Puts the caret at a text offset inside a paragraph; false if it cannot be placed yet. */
-export const placeCaret = (paragraphId: string, offset: number) => {
+/**
+ * Selects the text between two offsets inside a paragraph, or puts the caret at `start` when
+ * `end` is omitted; false if it cannot be placed yet.
+ */
+export const placeCaret = (paragraphId: string, start: number, end = start) => {
   const input = paragraphEditor(paragraphId);
-  const position = input ? textPosition(input, offset) : null;
-  if (!position) return false;
+  const from = input ? textPosition(input, start) : null;
+  const to = input && end !== start ? textPosition(input, end) : from;
+  if (!from || !to) return false;
   const range = document.createRange();
-  range.setStart(position.node, position.offset);
-  range.collapse(true);
+  range.setStart(from.node, from.offset);
+  range.setEnd(to.node, to.offset);
   selectOnly(range);
   return true;
 };

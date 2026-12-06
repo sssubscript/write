@@ -170,6 +170,24 @@ test.describe("previewing versions", () => {
     await expect(savedCard(page, "v1")).toContainText("Current Saved Version");
   });
 
+  // #198: ＋ Element inserted an unseen paragraph into the live script during a preview.
+  test("＋ Element is disabled while previewing and leaves the live script alone", async ({
+    page,
+  }) => {
+    const texts = await saveTwoVersions(page);
+    const insertElement = page.getByRole("button", { name: /Element/ });
+
+    await previewVersion(page, "v0");
+    await expect(insertElement).toBeDisabled();
+    await insertElement.click({ force: true });
+    await expect(page.locator(".element-menu")).toBeHidden();
+
+    await previewBar(page).getByRole("button", { name: "Return to current version" }).click();
+    await expect(previewBar(page)).toBeHidden();
+    await expect(editors(page)).toHaveText([texts.v1]);
+    await expect(insertElement).toBeEnabled();
+  });
+
   test("Edit from here on an older version branches as v0.0, then v0.1", async ({ page }) => {
     const texts = await saveTwoVersions(page);
 

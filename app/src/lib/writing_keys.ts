@@ -32,7 +32,7 @@ export type WritingKeyContext = {
   end: number;
   project: WritingProject;
   setCaret: (offset: number) => void;
-  focusParagraph: (paragraphId: string, atEnd?: boolean) => void;
+  focusParagraph: (paragraphId: string, at?: boolean | { start: number; end: number }) => void;
   insertElement: (afterId: string, type: ParagraphType) => Promise<void>;
 };
 
@@ -99,18 +99,21 @@ const pushParagraphDown = async (context: WritingKeyContext) => {
   );
 };
 
+// Changing the type keeps the caret, or the selection, where it was in the paragraph.
 const cycleElementType = async ({
   shiftKey,
   paragraph,
   project,
   text,
+  start,
+  end,
   focusParagraph,
 }: WritingKeyContext) => {
   project.updateParagraph(paragraph.id, text);
   await project.commitParagraph(paragraph.id);
   const type = cycleParagraphType(paragraph.type, shiftKey ? -1 : 1);
   await project.changeParagraphType(paragraph.id, type);
-  focusParagraph(paragraph.id);
+  focusParagraph(paragraph.id, { start, end });
 };
 
 const deleteEmptyParagraphBackward = async ({

@@ -177,6 +177,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             singlePageMode={singlePageMode}
             onToggleSinglePage={() => setSinglePageMode(toggle)}
             onInsertElement={(type) => {
+              if (history.isHistoryPreview) return;
               const last = snapshot.paragraphs.at(-1);
               if (last) void editing.insertElement(last.id, type);
             }}

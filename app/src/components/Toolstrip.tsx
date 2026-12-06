@@ -97,11 +97,13 @@ function HistoryPreviewBar({
 function WriteTools({
   portalRoot,
   onInsertElement,
+  isHistoryPreview,
   showAnnotations,
   onToggleAnnotations,
 }: {
   portalRoot: HTMLElement | null;
   onInsertElement: (type: ParagraphType) => void;
+  isHistoryPreview: boolean;
   showAnnotations: boolean;
   onToggleAnnotations: () => void;
 }) {
@@ -111,7 +113,7 @@ function WriteTools({
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
+        <DropdownMenu.Trigger asChild disabled={isHistoryPreview}>
           <button type="button" className="insert-element-button">
             <span className="insert-plus">＋</span> Element
           </button>
@@ -225,6 +227,7 @@ export function Toolstrip(props: {
         <WriteTools
           portalRoot={portalRoot}
           onInsertElement={props.onInsertElement}
+          isHistoryPreview={props.isHistoryPreview}
           showAnnotations={props.showAnnotations}
           onToggleAnnotations={props.onToggleAnnotations}
         />
