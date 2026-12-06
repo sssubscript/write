@@ -48,16 +48,32 @@ async function moveCaretTo(page: Page, offset: number) {
   for (let index = 0; index < offset; index++) await page.keyboard.press("ArrowRight");
 }
 
-/** Saves a manual version with Ctrl/Cmd+S, then previews it from the History tab. */
-async function previewSavedVersion(page: Page) {
+const savedCard = (page: Page, version: string) =>
+  page
+    .locator(".provenance-feed .history-card:not(.history-card--working)")
+    .filter({ has: page.locator("strong").getByText(version, { exact: true }) });
+
+/** Saves a manual version with Ctrl/Cmd+S and waits for its History card. */
+async function saveVersion(page: Page, version: string) {
   await editors(page).first().focus();
   await page.keyboard.press("ControlOrMeta+s");
+  await expect(savedCard(page, version)).toBeVisible();
+}
+
+/**
+ * Saves the opening as v0, extends the action line and saves v1, then previews v0 from the
+ * History tab. Returns the live paragraphs.
+ */
+async function previewOlderVersion(page: Page) {
   await page.getByRole("tab", { name: /History/ }).click();
-  const card = page
-    .locator(".provenance-feed .history-card:not(.history-card--working)")
-    .filter({ has: page.locator("strong").getByText("v0", { exact: true }) });
-  await card.click();
+  await saveVersion(page, "v0");
+  await editors(page).nth(1).click();
+  await moveCaretInParagraph(page, "end");
+  await page.keyboard.type(" She sits.");
+  await saveVersion(page, "v1");
+  await savedCard(page, "v0").click();
   await expect(previewBar(page)).toContainText("Viewing v0");
+  return [opening[0], { type: "action", text: "Mara walks in. She sits." }];
 }
 
 test.beforeEach(async ({ page }) => {
@@ -110,7 +126,7 @@ test.describe("＋ Element menu", () => {
       page,
       opening.map(({ text }) => text),
     );
-    await previewSavedVersion(page);
+    const live = await previewOlderVersion(page);
 
     await expect(elementButton(page)).toBeDisabled();
     await elementButton(page).click({ force: true });
@@ -118,7 +134,7 @@ test.describe("＋ Element menu", () => {
 
     await page.reload();
     await expect(paragraphs(page).first()).toBeVisible();
-    await expect.poll(() => renderedParagraphs(page)).toEqual(opening);
+    await expect.poll(() => renderedParagraphs(page)).toEqual(live);
   });
 
   test("Undo removes the inserted paragraph", async ({ page }) => {
@@ -219,7 +235,7 @@ test.describe("element type select", () => {
       page,
       opening.map(({ text }) => text),
     );
-    await previewSavedVersion(page);
+    await previewOlderVersion(page);
 
     await expect(typeSelect(page, 0)).toBeDisabled();
     await expect(typeSelect(page, 1)).toBeDisabled();
