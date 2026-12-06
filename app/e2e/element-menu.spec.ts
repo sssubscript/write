@@ -30,6 +30,18 @@ const editors = (page: Page) => page.locator(".paragraph-editor");
 const typeSelect = (page: Page, index: number) =>
   paragraphs(page).nth(index).locator("select.element-type-select");
 const previewBar = (page: Page) => page.locator(".history-preview-bar");
+/**
+ * The index of the paragraph holding the caret, or -1 when the screenplay editor is not
+ * focused. Focus lands on the shared contenteditable wrapper, so check where its caret is.
+ */
+const caretParagraph = (page: Page) =>
+  page.evaluate(() => {
+    const anchor = window.getSelection()?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const editor = element?.closest(".paragraph-editor");
+    if (!editor || !document.activeElement?.contains(editor)) return -1;
+    return Array.from(document.querySelectorAll(".paragraph-editor")).indexOf(editor);
+  });
 const lastType = async (page: Page) => (await renderedParagraphs(page)).at(-1)?.type;
 
 /** Types the two opening paragraphs and puts the caret back in the first one. */
@@ -92,7 +104,7 @@ test.describe("＋ Element menu", () => {
       await expect(page.getByRole("menu")).toBeHidden();
 
       await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(3);
-      await expect(editors(page).last()).toBeFocused();
+      await expect.poll(() => caretParagraph(page)).toBe(2);
       await expect(typeSelect(page, 2)).toHaveValue(type);
       await page.keyboard.type(`New ${label}`);
 
@@ -106,14 +118,15 @@ test.describe("＋ Element menu", () => {
 
     await elementButton(page).focus();
     await page.keyboard.press("Enter");
-    // Enter opens the menu on its first item; Transition is five items down.
-    await expect(page.getByRole("menuitem", { name: "Scene heading" })).toBeFocused();
-    for (let index = 0; index < 5; index++) await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("menuitem", { name: "Transition", exact: true })).toBeFocused();
+    // Enter opens the menu on its first item; each ArrowDown moves to the next one.
+    for (const [index, { label }] of elementTypes.slice(0, 6).entries()) {
+      if (index > 0) await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitem", { name: label, exact: true })).toBeFocused();
+    }
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu")).toBeHidden();
 
-    await expect(editors(page).last()).toBeFocused();
+    await expect.poll(() => caretParagraph(page)).toBe(2);
     await page.keyboard.type("CUT TO:");
 
     await expectParagraphsSaved(page, [...opening, { type: "transition", text: "CUT TO:" }]);
@@ -145,7 +158,7 @@ test.describe("＋ Element menu", () => {
     await elementButton(page).click();
     await page.getByRole("menuitem", { name: "Character", exact: true }).click();
     await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(3);
-    await expect(editors(page).last()).toBeFocused();
+    await expect.poll(() => caretParagraph(page)).toBe(2);
 
     await page.keyboard.press("ControlOrMeta+z");
 
