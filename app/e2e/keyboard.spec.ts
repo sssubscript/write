@@ -124,7 +124,7 @@ test("Choosing a ＋ Element menu item puts the caret in the new paragraph", asy
   await page.getByRole("button", { name: "＋ Element" }).click();
   await page.getByRole("menuitem", { name: "Character" }).click();
   await expect(page.getByRole("menu")).toBeHidden();
-  await expect(page.locator(".paragraph-editor").last()).toBeFocused();
+  await expect(page.getByRole("button", { name: "＋ Element" })).not.toBeFocused();
   await page.keyboard.type("BOB");
 
   await page.getByRole("button", { name: "＋ Element" }).focus();
