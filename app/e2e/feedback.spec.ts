@@ -359,8 +359,8 @@ test.describe("Get Feedback", () => {
     await expect(page).toHaveURL(`${subscriptBaseURL}/`);
   });
 
-  // #189: a hanging upload never times out, so the button stays on Uploading….
-  test.fixme("a hanging upload times out and re-enables the button", async ({ page }) => {
+  // #189
+  test("a hanging upload times out and re-enables the button", async ({ page }) => {
     await page.clock.install();
     const feedback = stubFeedback(page, json({}), { hold: true });
     await feedback.ready;
@@ -374,9 +374,8 @@ test.describe("Get Feedback", () => {
     await expectIdle(page);
   });
 
-  // #189: the upload is not tied to its script, so switching scripts mid-upload leaves the new
-  // script's button stuck and later navigates away from it.
-  test.fixme("switching scripts mid-upload leaves the new script alone", async ({ page }) => {
+  // #189
+  test("switching scripts mid-upload leaves the new script alone", async ({ page }) => {
     const feedback = stubFeedback(page, json({ redirect_url: "/scripts/1" }), { hold: true });
     await feedback.ready;
     await openSubscriptDraft(page);

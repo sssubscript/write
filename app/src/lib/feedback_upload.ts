@@ -40,11 +40,16 @@ const readResult = async (response: Response) => {
   }
 };
 
+const statusMessages = new Map([
+  [401, "Sign in to Subscript to get feedback."],
+  [403, "Subscript refused the upload. Reload the page and try again."],
+  [413, "This script is too large to upload for feedback."],
+]);
+
 /** The message for a failed upload when Subscript did not send one of its own. */
 const fallbackMessage = (status: number) => {
-  if (status === 401) return "Sign in to Subscript to get feedback.";
-  if (status === 403) return "Subscript refused the upload. Reload the page and try again.";
-  if (status === 413) return "This script is too large to upload for feedback.";
+  const message = statusMessages.get(status);
+  if (message) return message;
   if (status >= 500) return "Subscript could not take the upload right now. Try again in a moment.";
   if (status >= 400) return "Subscript could not accept this upload.";
   return "Subscript did not return a feedback page. Try again.";
