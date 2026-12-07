@@ -5,7 +5,8 @@ import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import type { DeviceIdentity } from "../lib/identity";
 import type { ProjectSnapshot } from "../lib/project";
-import { FEEDBACK_UPLOAD_TIMEOUT_MS, useDocumentTransfer } from "./useDocumentTransfer";
+import { useDocumentTransfer } from "./useDocumentTransfer";
+import { FEEDBACK_UPLOAD_TIMEOUT_MS } from "./useFeedbackUpload";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -178,6 +179,20 @@ describe("useDocumentTransfer Get Feedback", () => {
     await settle();
     expect(message()).toBe("Too large");
     expect(signInLink()).toBeNull();
+  });
+
+  it.each([
+    [401, "Sign in to Subscript to get feedback."],
+    [403, "Subscript refused the upload. Reload the page and try again."],
+    [413, "This script is too large to upload for feedback."],
+    [422, "Subscript could not accept this upload."],
+    [503, "Subscript could not take the upload right now. Try again in a moment."],
+  ])("explains a %i without a message", async (status, expected) => {
+    render("first");
+    click();
+    requests[0].respond({}, status);
+    await settle();
+    expect(message()).toBe(expected);
   });
 
   it.each([
