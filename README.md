@@ -508,7 +508,7 @@ The token is stored with every entry the writer signs. Collaborators and anyone 
 
 `jwks_uri` returns the public RSA signing keys as `{"keys": [{"kty": "RSA", "kid": "…", "n": "…", "e": "AQAB"}]}`. Write requests it without cookies when it is on another origin. Every collaborator's browser needs it to verify account entries, so it must be readable without signing in.
 
-Write loads the keys once per page. When you rotate keys, publish the new key well before you sign with it: a page that loaded the keys earlier rejects tokens signed with the new one until it is reloaded ([#213](https://github.com/sssubscript/write/issues/213)).
+Write keeps the keys it loaded while the page is open, and loads them again when a token or entry uses a key it doesn't have. When you rotate keys, publish the new key before you sign with it. Open pages then pick it up without a reload.
 
 ### Providers on another origin
 
@@ -521,7 +521,7 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 ### When the provider fails
 
-If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
+If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button, and a message below the card says the account could not be verified. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
 
 The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it checks that the token was valid when the entry was signed, and that one of the provider's keys signed it. Each browser remembers the keys that have verified a token, so entries signed with those keys still verify while the provider is unreachable. If the key isn't remembered and can't be loaded within 10 seconds, the entry counts as "couldn't be checked", not as failed. Entries signed as the local device verify without the provider.
 

@@ -31,12 +31,34 @@ const verifiedBadge = (page: Page) => card(page).getByLabel("Verified", { exact:
 const deviceBadge = (page: Page) => card(page).getByLabel("Local device", { exact: true });
 const deviceName = (page: Page) => page.getByLabel("Local device username");
 const signInButton = (page: Page) => page.getByRole("button", { name: "Sign In" });
+const accountMessage = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "could not verify your account" });
 const noteAuthors = (page: Page) => page.locator(".provenance-feed .note-card .note-head strong");
 const auditStamp = (page: Page) => page.locator(".audit-stamp");
 
 async function openSignedIn(page: Page) {
   await openFreshDraft(page);
   await expect(verifiedBadge(page)).toBeVisible();
+}
+
+/**
+ * Types SCENE when every signature requests a token. Enter moves the caret only once the new
+ * paragraph is signed, so this waits for the caret before typing the next one.
+ */
+async function typeSceneWithRefreshes(page: Page) {
+  await page.locator(".paragraph-editor").first().click();
+  for (const [index, text] of SCENE.entries()) {
+    if (index > 0) await page.keyboard.press("Enter");
+    await page.waitForFunction((expected) => {
+      const anchor = window.getSelection()?.anchorNode;
+      const editors = [...document.querySelectorAll(".paragraph-editor")];
+      return editors.findIndex((editor) => editor.contains(anchor ?? null)) === expected;
+    }, index);
+    await page.keyboard.type(text);
+  }
+  await expect
+    .poll(async () => (await renderedParagraphs(page)).map(({ text }) => text))
+    .toEqual(SCENE);
 }
 
 async function reloadDraft(page: Page) {
@@ -212,11 +234,33 @@ test.describe("provider failures", () => {
       await openFreshDraft(page);
       await expect(deviceBadge(page)).toBeVisible();
       await expect(deviceName(page)).not.toHaveValue("");
+      await expect(accountMessage(page)).toBeVisible();
       await typeParagraphs(page, SCENE);
       expect(assurances(await expectAllVerified(page))).toEqual(["self-issued"]);
       expect(provider.requests.length).toBeGreaterThan(0);
     });
   }
+
+  test("the card says the account was lost when a refresh fails (#213)", async ({
+    page,
+    provider,
+  }) => {
+    provider.tokenLifetimeSeconds = 30;
+    await openSignedIn(page);
+    await typeSceneWithRefreshes(page);
+    await addNote(page, "Signed with the account");
+    await expect(accountMessage(page)).toHaveCount(0);
+
+    provider.network = "unreachable";
+    await addNote(page, "Signed as the device", 1);
+    await expect(deviceBadge(page)).toBeVisible();
+    await expect(accountMessage(page)).toBeVisible();
+
+    provider.network = "up";
+    await reloadDraft(page);
+    await expect(verifiedBadge(page)).toBeVisible();
+    await expect(accountMessage(page)).toHaveCount(0);
+  });
 
   test.fixme("the draft opens while the provider hangs (#209)", async ({ page, provider }) => {
     provider.network = "hanging";
@@ -279,14 +323,11 @@ test.describe("provider configuration and keys", () => {
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 
-  test.fixme("key rotation in an open session keeps the account (#213)", async ({
-    page,
-    provider,
-  }) => {
+  test("key rotation in an open session keeps the account (#213)", async ({ page, provider }) => {
     // Short enough that Write asks for a new token for every signature.
     provider.tokenLifetimeSeconds = 30;
     await openSignedIn(page);
-    await typeParagraphs(page, SCENE);
+    await typeSceneWithRefreshes(page);
     await addNote(page, "Signed with k1");
 
     provider.signingKey = createSigningKey("k2");
