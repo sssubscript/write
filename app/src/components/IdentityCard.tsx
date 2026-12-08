@@ -80,6 +80,8 @@ function IdentityName({
         {profile.fullName}
       </a>
     );
+  // The account's name belongs to the provider; only the device name can be edited here.
+  if (profile) return <strong>{profile.fullName}</strong>;
   if (!identity) return <strong>Creating identity…</strong>;
   return <NameInput {...props} identity={identity} />;
 }
