@@ -139,10 +139,7 @@ test.describe("signed in", () => {
     await expect(page.locator('a[href*="profile-url-ran"]')).toHaveCount(0);
   });
 
-  test.fixme("an account without a profile URL has no editable name (#215)", async ({
-    page,
-    provider,
-  }) => {
+  test("an account without a profile URL has no editable name", async ({ page, provider }) => {
     delete provider.account.profile;
     await openSignedIn(page);
     await expect(deviceName(page)).toHaveCount(0);
