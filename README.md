@@ -456,7 +456,7 @@ Write sends a `GET` with cookies when it loads and each time it needs a new toke
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `issuer` | Yes | The provider's URL. Leave off the trailing slash (see [limits](#current-identity-provider-limits)). |
+| `issuer` | Yes | The provider's URL, with or without a trailing slash. |
 | `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
 | `token_endpoint` | Yes | Where Write requests a token. |
 | `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
@@ -487,7 +487,7 @@ The token is a JWT signed with RS256. Its header needs `"alg": "RS256"` and a `k
 
 | Claim | Required | Value |
 | --- | --- | --- |
-| `iss` | Yes | The config's `issuer`, without a trailing slash |
+| `iss` | Yes | The config's `issuer`. A trailing slash on either one is ignored |
 | `aud` | Yes | The config's `audience`, or an array that contains it |
 | `sub` | Yes | A stable ID for the account, as a string |
 | `name` | Yes | The account's full name, which the writer signs with |
@@ -528,7 +528,6 @@ The signature audit (see [Signatures](#signatures)) also needs the provider. To 
 ### Current identity provider limits
 
 - **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
-- **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
 - **Old keys.** Keep every key you have signed tokens with in the key set. Once a key is no longer published, its entries verify only in browsers that have already used that key, and elsewhere they show as "couldn't be checked". Removing a leaked key from the key set doesn't make those browsers stop accepting entries signed with it, but new sign-ins always need a published key.
 
 ## Project layout

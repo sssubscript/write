@@ -64,6 +64,7 @@ let issuer: RsaSigner;
 let impostor: RsaSigner;
 
 type IdpOptions = {
+  issuer?: string;
   configStatus?: number;
   tokenStatus?: number;
   jwksStatus?: number;
@@ -83,7 +84,7 @@ const stubIdp = (options: IdpOptions = {}) => {
     if (url.pathname === configPath) {
       return new Response(
         JSON.stringify({
-          issuer: `${location.origin}/`,
+          issuer: options.issuer ?? location.origin,
           audience: "subscript-editor",
           token_endpoint: tokenPath,
           jwks_uri: jwksPath,
@@ -278,6 +279,24 @@ describe("authoritative identity", () => {
     expect(identity.identity?.profileUrl).toBeUndefined();
   });
 
+  it.each([
+    ["neither the config nor the token", "", ""],
+    ["only the config", "/", ""],
+    ["only the token", "", "/"],
+    ["both the config and the token", "/", "/"],
+    ["both, after a path", "/tenant/", "/tenant/"],
+  ])("signs in and verifies with a trailing issuer slash in %s", async (_where, config, claim) => {
+    stubIdp({
+      issuer: `${location.origin}${config}`,
+      token: tokenWith({ iss: `${location.origin}${claim}` }),
+    });
+
+    const identity = await loadIdentity(idpConfig);
+    expect(identity.idp.status).toBe("authoritative");
+    const payload = { text: "INT. STUDIO", createdAt: new Date().toISOString() };
+    expect(await verify(await sign(identity, payload, idpConfig))).toBe(true);
+  });
+
   it("accepts a single-string audience", async () => {
     stubIdp({ token: tokenWith({ aud: "subscript-editor" }) });
     expect((await loadIdentity(idpConfig)).idp.status).toBe("authoritative");
@@ -295,6 +314,8 @@ describe("authoritative identity", () => {
     ["assertion has no key id", { token: tokenWith({}, undefined, { kid: 5 }) }],
     ["signature is invalid", { token: tokenWith({}, () => impostor) }],
     ["issuer is wrong", { token: tokenWith({ iss: "https://evil.example" }) }],
+    ["issuer has another path", { token: tokenWith({ iss: `${location.origin}/other/` }) }],
+    ["issuer is missing", { token: tokenWith({ iss: undefined }) }],
     ["audience is wrong", { token: tokenWith({ aud: "someone-else" }) }],
     ["nonce does not match", { token: tokenWith({ nonce: "replayed-nonce" }) }],
     ["assertion has expired", { token: tokenWith({ exp: Math.floor(Date.now() / 1000) - 3600 }) }],
