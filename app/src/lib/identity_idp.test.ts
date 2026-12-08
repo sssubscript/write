@@ -8,6 +8,7 @@ import {
   sign,
   verify,
 } from "./identity";
+import { unpackJwt } from "./identity_jwt";
 
 const databaseName = "subscript-editor-identity";
 const storageKey = "subscript.editor.identity.v1";
@@ -479,5 +480,93 @@ describe("verify", () => {
       author: { ...entry.author, identity: { ...entry.author.identity!, assertion: "not-a-jwt" } },
     };
     expect(await verify(broken)).toBe(false);
+  });
+});
+
+describe("checkSignature without the provider's current keys", () => {
+  /** An entry signed with an account, in a page that is then reloaded. */
+  const entryBeforeReload = async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const entry = await sign(
+      identity,
+      { text: "EXT. PIER", createdAt: new Date().toISOString() },
+      idpConfig,
+    );
+    return { entry, jwksPath };
+  };
+
+  /** Checks entries as a newly loaded page does, with no key set in memory. */
+  const checkAfterReload = async (entry: Signed<unknown>) => {
+    vi.resetModules();
+    const { checkSignature } = await import("./identity_verify");
+    return checkSignature(entry);
+  };
+
+  const withIdentity = <T>(entry: Signed<T>, changes: Claims): Signed<T> => ({
+    ...entry,
+    author: { ...entry.author, identity: { ...entry.author.identity!, ...changes } },
+  });
+
+  const unavailable: [string, () => Promise<IdpOptions>][] = [
+    ["the key set fails to load", async () => ({ jwksStatus: 500 })],
+    ["the key set is malformed", async () => ({ jwksBody: { keys: "none" } })],
+    [
+      "the key is no longer published",
+      async () => ({ jwksBody: { keys: [(await createRsaSigner("newer-key")).publicJwk] } }),
+    ],
+  ];
+
+  it.each(unavailable)("verifies with the remembered key when %s", async (_reason, options) => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    stubIdp({ ...(await options()), jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it.each(unavailable)("is unchecked on a new device when %s", async (_reason, options) => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    localStorage.clear();
+    stubIdp({ ...(await options()), jwksPath });
+    expect(await checkAfterReload(entry)).toBe("unchecked");
+
+    stubIdp({ jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it("still fails tampered entries on a new device", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    localStorage.clear();
+    stubIdp({ jwksStatus: 500, jwksPath });
+    const tampered = { ...entry, payload: { ...entry.payload, text: "INT. PIER" } };
+    expect(await checkAfterReload(tampered)).toBe("failed");
+    expect(await checkAfterReload(withIdentity(entry, { subject: "user-99" }))).toBe("failed");
+    expect(await checkAfterReload(withIdentity(entry, { issuer: "https://evil.example" }))).toBe(
+      "failed",
+    );
+  });
+
+  it("fails an assertion that the remembered key didn't sign", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    const { claims } = unpackJwt(entry.author.identity!.assertion);
+    const forged = withIdentity(entry, { assertion: await signJwt(claims, impostor) });
+    stubIdp({ jwksStatus: 500, jwksPath });
+    expect(await checkAfterReload(forged)).toBe("failed");
+    stubIdp({ jwksPath });
+    expect(await checkAfterReload(forged)).toBe("failed");
+  });
+
+  it("doesn't use a remembered key for another key set", async () => {
+    const { entry } = await entryBeforeReload();
+    stubIdp({ jwksStatus: 500 });
+    const elsewhere = withIdentity(entry, { jwksUri: "https://other.example/jwks.json" });
+    expect(await checkAfterReload(elsewhere)).toBe("unchecked");
+  });
+
+  it("doesn't accept a new sign-in made with a remembered key that is no longer published", async () => {
+    const { jwksPath } = await entryBeforeReload();
+    stubIdp({ jwksPath, jwksBody: { keys: [] } });
+    vi.resetModules();
+    const reloaded = await import("./identity");
+    expectProviderError(await reloaded.loadIdentity(idpConfig));
   });
 });

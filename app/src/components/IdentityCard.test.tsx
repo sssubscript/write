@@ -119,3 +119,34 @@ describe("IdentityCard username input", () => {
     expect(input.value).toBe("Second Name");
   });
 });
+
+describe("IdentityCard account name", () => {
+  const renderAccount = (profileUrl?: string) => {
+    const identity = {
+      id: "device-1",
+      name: "Mara Okafor",
+      identity: { assurance: "authoritative", fullName: "Mara Okafor", profileUrl },
+      idp: { status: "authenticated" },
+    } as unknown as DeviceIdentity;
+    act(() =>
+      root.render(
+        <IdentityCard identity={identity} onRenameIdentity={vi.fn()} config={defaultConfig} />,
+      ),
+    );
+  };
+
+  it("is read-only text without a profile URL", () => {
+    renderAccount();
+    expect(container.querySelector(".identity-name strong")?.textContent).toBe("Mara Okafor");
+    expect(container.querySelector("input, a")).toBeNull();
+    expect(container.querySelector('[aria-label="Verified"]')).not.toBeNull();
+  });
+
+  it("links to the profile URL when there is one", () => {
+    renderAccount("https://idp.test/people/mara");
+    const link = container.querySelector(".identity-name a");
+    expect(link?.textContent).toBe("Mara Okafor");
+    expect(link?.getAttribute("href")).toBe("https://idp.test/people/mara");
+    expect(container.querySelector("input")).toBeNull();
+  });
+});
