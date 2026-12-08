@@ -3,6 +3,7 @@ import type { StoredDevice } from "./identity_device";
 import { randomNonce, samePublicJwk } from "./identity_encoding";
 import { type IdpConfiguration, trustedIdpUrl, verifyJwt } from "./identity_jwt";
 import type { IdentityProfile } from "./identity_types";
+import { withReturnAddress } from "./sign_in_return";
 
 export type AuthoritativeIdentityResult = {
   identity: IdentityProfile | null;
@@ -31,9 +32,7 @@ const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> 
 
 const signInUrlFor = (configuration: IdpConfiguration) => {
   if (!configuration.sign_in_endpoint) return undefined;
-  const url = new URL(trustedIdpUrl(configuration.sign_in_endpoint));
-  url.searchParams.set("return_to", "/write");
-  return url.toString();
+  return withReturnAddress(trustedIdpUrl(configuration.sign_in_endpoint));
 };
 
 const requestIdentityToken = async (

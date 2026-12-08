@@ -298,7 +298,7 @@ The badge next to the name shows which kind of identity you have:
 - **Local device** (a computer icon): you're signing with this browser's device key under the name you chose. Nobody has confirmed who you are.
 - **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, which can't be edited on the card, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
 
-A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page. A default local build has no identity provider, so it never shows the button. It also stays hidden when the provider's config has no `sign_in_endpoint`, or when Write can't reach the provider or verify its token (see [When the provider fails](#when-the-provider-fails)).
+A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page, and signing in brings you back to the page you left, in the same shared room if you were in one. The room key isn't sent to the provider: it stays in this tab's session storage until you return. A default local build has no identity provider, so it never shows the button. It also stays hidden when the provider's config has no `sign_in_endpoint`, or when Write can't reach the provider or verify its token (see [When the provider fails](#when-the-provider-fails)).
 
 ## Developing
 
@@ -460,9 +460,15 @@ Write sends a `GET` with cookies when it loads and each time it needs a new toke
 | `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
 | `token_endpoint` | Yes | Where Write requests a token. |
 | `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
-| `sign_in_endpoint` | No | The sign-in page. Without it there is no **Sign In** button. Write adds a `return_to` query parameter. |
+| `sign_in_endpoint` | No | The sign-in page. Without it there is no **Sign In** button. Write adds a `return_to` query parameter (see [Returning from sign-in](#returning-from-sign-in)). |
 | `authenticated` | No | Send `false` when the visitor is signed out. Only `false` means signed out: with any other value, or none, Write requests a token. |
 | `csrf_token` | No | Sent back as the `X-CSRF-Token` header on the token request, which is empty without it. [Get Feedback](#get-feedback) sends it too, and doesn't work without it. |
+
+### Returning from sign-in
+
+`return_to` is the page to send the writer back to: its path and query when `sign_in_endpoint` is on Write's own origin, such as `/write?draft=1`, or its full URL when the endpoint is on another origin. Check it against the addresses you serve Write from before redirecting to it.
+
+The URL fragment, which can hold a room key, is never included. Write restores it when the writer returns to that page in the same tab.
 
 ### Token endpoint
 
@@ -524,7 +530,6 @@ The signature audit (see [Signatures](#signatures)) also needs the provider. To 
 - **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
 - **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
 - **Old keys.** Keep every key you have signed tokens with in the key set. Entries whose key is no longer published, or that are audited while the provider is unreachable, show as failed although nothing was changed ([#214](https://github.com/sssubscript/write/issues/214)).
-- **Return address.** `return_to` is always `/write`, whatever page the writer was on, and an invite link's room is lost ([#216](https://github.com/sssubscript/write/issues/216)). If Write is served at another path, have the sign-in page or a redirect at `/write` send writers there.
 
 ## Project layout
 

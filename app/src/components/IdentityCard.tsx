@@ -3,6 +3,7 @@ import { CheckBadgeIcon } from "@heroicons/react/24/solid";
 import { useEffect, useRef, useState } from "react";
 import type { WriteConfig } from "../lib/config";
 import { type DeviceIdentity, type IdentityProfile, renameIdentity } from "../lib/identity";
+import { startSignIn } from "../lib/sign_in_return";
 import { avatarUrlFor } from "./avatar";
 
 type IdentityProps = {
@@ -101,11 +102,7 @@ function SignInButton({ identity }: { identity: DeviceIdentity | null }) {
   const signInUrl = identity?.idp.signInUrl;
   if (!signInUrl || authoritativeProfile(identity)) return null;
   return (
-    <button
-      className="identity-sign-in-cta"
-      type="button"
-      onClick={() => window.location.assign(signInUrl)}
-    >
+    <button className="identity-sign-in-cta" type="button" onClick={() => startSignIn(signInUrl)}>
       Sign In
     </button>
   );

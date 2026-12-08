@@ -1,6 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useRef } from "react";
 import type { ProjectSnapshot } from "../lib/project";
+import { startSignIn } from "../lib/sign_in_return";
 
 function PanelCollapseIcon({ side, collapsed }: { side: "left" | "right"; collapsed: boolean }) {
   const pointsLeft = side === "left" ? !collapsed : collapsed;
@@ -126,6 +127,26 @@ export function DocumentMenu({
   );
 }
 
+const opensElsewhere = (event: React.MouseEvent) =>
+  event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+function FeedbackSignInLink({ signInUrl }: { signInUrl: string }) {
+  return (
+    <a
+      className="feedback-sign-in"
+      href={signInUrl}
+      onClick={(event) => {
+        // This page stays open when the link opens in another tab, so there is nothing to keep.
+        if (opensElsewhere(event)) return;
+        event.preventDefault();
+        startSignIn(signInUrl);
+      }}
+    >
+      Sign in
+    </a>
+  );
+}
+
 export function TransferStatus({
   subscriptEnabled,
   feedbackStatus,
@@ -155,11 +176,7 @@ export function TransferStatus({
       {feedbackStatus === "error" && (
         <span className="feedback-error" role="status">
           {feedbackError?.message || "Upload failed. Try again."}
-          {feedbackError?.signInUrl && (
-            <a className="feedback-sign-in" href={feedbackError.signInUrl}>
-              Sign in
-            </a>
-          )}
+          {feedbackError?.signInUrl && <FeedbackSignInLink signInUrl={feedbackError.signInUrl} />}
         </span>
       )}
       {importError && (
