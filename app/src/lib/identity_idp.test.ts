@@ -69,6 +69,7 @@ type IdpOptions = {
   jwksBody?: unknown;
   authenticated?: boolean;
   jwksPath?: string;
+  jwksDelayMs?: number;
   token?: (request: TokenRequest, baseClaims: Claims) => Promise<string | undefined>;
 };
 
@@ -115,6 +116,8 @@ const stubIdp = (options: IdpOptions = {}) => {
       return new Response(JSON.stringify({ token }), { status: options.tokenStatus ?? 200 });
     }
     if (url.pathname === jwksPath || url.pathname === "/.well-known/subscript-editor-jwks.json") {
+      if (options.jwksDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, options.jwksDelayMs));
       return new Response(JSON.stringify(options.jwksBody ?? { keys: [issuer.publicJwk] }), {
         status: options.jwksStatus ?? 200,
       });
@@ -352,6 +355,88 @@ describe("refresh before signing", () => {
     expect(identity.identity?.expiresAt).toBeGreaterThan(Date.now() + 60_000);
     expect(entry.author.identity?.assertion).not.toBe(staleAssertion);
     expect(await verify(entry)).toBe(true);
+  });
+});
+
+describe("signing key rotation", () => {
+  let rotated: RsaSigner;
+  beforeEach(async () => {
+    rotated ??= await createRsaSigner("rotated-key");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const expire = (identity: DeviceIdentity) => {
+    identity.identity = { ...identity.identity!, expiresAt: Date.now() + 1000 };
+  };
+  const rotate = (jwksPath: string, options: IdpOptions = {}) =>
+    stubIdp({
+      jwksPath,
+      jwksBody: { keys: [issuer.publicJwk, rotated.publicJwk] },
+      token: tokenWith({}, () => rotated),
+      ...options,
+    });
+  const line = (text: string) => ({ text, createdAt: new Date().toISOString() });
+  const jwksRequests = (idp: ReturnType<typeof stubIdp>) =>
+    idp.requests.filter((request) => request.url === idp.jwksPath).length;
+
+  it("fetches the keys once more and keeps the account", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const before = await sign(identity, line("BEFORE"), idpConfig);
+
+    const idp = rotate(jwksPath);
+    expire(identity);
+    const after = await sign(identity, line("AFTER"), idpConfig);
+
+    expect(identity.idp.status).toBe("authoritative");
+    expect(after.author.name).toBe("Mara Okafor");
+    expect(await Promise.all([before, after].map((entry) => verify(entry)))).toEqual([true, true]);
+    expect(jwksRequests(idp)).toBe(1);
+  });
+
+  it("keeps the earlier keys when fetching them again fails", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const before = await sign(identity, line("BEFORE"), idpConfig);
+
+    const idp = rotate(jwksPath, { jwksStatus: 500 });
+    expire(identity);
+    await sign(identity, line("AFTER"), idpConfig);
+
+    expectProviderError(identity);
+    expect(await verify(before)).toBe(true);
+    expect(jwksRequests(idp)).toBe(1);
+  });
+
+  it("limits how often entries with an unpublished key fetch the keys", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    rotate(jwksPath);
+    expire(identity);
+    const entry = await sign(identity, line("ROTATED"), idpConfig);
+
+    // Another page load: the key set is cached without the entry's key.
+    const other = stubIdp();
+    await loadIdentity(idpConfig);
+    const unpublished = {
+      ...entry,
+      author: {
+        ...entry.author,
+        identity: { ...entry.author.identity!, jwksUri: `${location.origin}${other.jwksPath}` },
+      },
+    };
+    const audit = () => Promise.all([verify(unpublished), verify(unpublished)]);
+    expect(await audit()).toEqual([false, false]);
+    expect(await audit()).toEqual([false, false]);
+    expect(jwksRequests(other)).toBe(2);
+
+    const published = rotate(other.jwksPath, { jwksDelayMs: 50 });
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+    expect(await audit()).toEqual([true, true]);
+    expect(jwksRequests(published)).toBe(1);
   });
 });
 

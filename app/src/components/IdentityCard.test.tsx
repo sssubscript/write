@@ -69,6 +69,25 @@ const press = (input: HTMLInputElement, key: string, init: KeyboardEventInit = {
     input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
   });
 
+describe("IdentityCard provider message", () => {
+  const renderWith = (idp: DeviceIdentity["idp"]) => {
+    const identity = { id: "device-1", name: "Device", idp } as DeviceIdentity;
+    act(() =>
+      root.render(
+        <IdentityCard identity={identity} onRenameIdentity={vi.fn()} config={defaultConfig} />,
+      ),
+    );
+    return container.querySelector('[role="status"]');
+  };
+
+  it("shows why the account could not be verified, until it is", () => {
+    expect(renderWith({ status: "error", message: "Reload the page." })?.textContent).toBe(
+      "Reload the page.",
+    );
+    expect(renderWith({ status: "signed-out" })).toBeNull();
+  });
+});
+
 describe("IdentityCard username input", () => {
   it("saves the typed name and leaves the field on Enter", async () => {
     const { input, identity } = renderCard("Old Name");

@@ -20,6 +20,10 @@ type JwtParts = {
 type SigningJwk = JsonWebKey & { kid?: string };
 
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
+const jwksReloads = new Map<string, Promise<SigningJwk[]>>();
+/** When the key set was last fetched again for a key it lacked, by key set URL and `kid`. */
+const missingKeyReloads = new Map<string, number>();
+const missingKeyRetryMs = 60_000;
 
 export const trustedIdpUrl = (value: string, origin = location.origin) => {
   const url = new URL(value, origin);
@@ -54,8 +58,8 @@ export const verifyJwt = async (
   const parts = unpackJwt(token);
   if (parts.header.alg !== "RS256" || typeof parts.header.kid !== "string")
     throw new Error("Unsupported identity assertion.");
-  const keys = await loadJwks(configuration.jwks_uri);
-  const jwk = keys.find((key) => key.kid === parts.header.kid && key.kty === "RSA");
+  // Only a token Write has just requested comes with a nonce to check.
+  const jwk = await signingKey(configuration.jwks_uri, parts.header.kid, nonce !== undefined);
   if (!jwk) throw new Error("Identity signing key was not found.");
   const key = await crypto.subtle.importKey(
     "jwk",
@@ -97,23 +101,58 @@ export const validateClaims = (
   if (nonce && claims.nonce !== nonce) throw new Error("Identity assertion nonce does not match.");
 };
 
-const loadJwks = (uri: string): Promise<SigningJwk[]> => {
+const fetchJwks = async (trustedUri: string) => {
+  const response = await fetch(trustedUri, { cache: "no-store" });
+  if (!response.ok) throw new Error("Identity signing keys are unavailable.");
+  const body = (await response.json()) as { keys?: JsonWebKey[] };
+  if (!Array.isArray(body.keys)) throw new Error("Identity signing keys are invalid.");
+  return body.keys as SigningJwk[];
+};
+
+const loadJwks = (trustedUri: string): Promise<SigningJwk[]> => {
+  const cached = jwksCache.get(trustedUri);
+  if (cached) return cached;
+  const loading = fetchJwks(trustedUri).catch((error) => {
+    jwksCache.delete(trustedUri);
+    throw error;
+  });
+  jwksCache.set(trustedUri, loading);
+  return loading;
+};
+
+/** Fetches the keys again. Callers share one request, and the cached keys stay if it fails. */
+const reloadJwks = (trustedUri: string): Promise<SigningJwk[]> => {
+  const pending = jwksReloads.get(trustedUri);
+  if (pending) return pending;
+  const reloading = fetchJwks(trustedUri)
+    .then((keys) => {
+      jwksCache.set(trustedUri, Promise.resolve(keys));
+      return keys;
+    })
+    .finally(() => jwksReloads.delete(trustedUri));
+  jwksReloads.set(trustedUri, reloading);
+  return reloading;
+};
+
+const findKey = (keys: SigningJwk[], kid: string) =>
+  keys.find((key) => key.kid === kid && key.kty === "RSA");
+
+/**
+ * The provider's key named `kid`. A key missing from the cached set may have been published since,
+ * so the set is fetched again: always for a newly issued token, and at most once a minute per key
+ * for entries, because every audit checks entries whose key was retired.
+ */
+const signingKey = async (uri: string, kid: string, newlyIssued: boolean) => {
   const trustedUri = trustedIdpUrl(uri);
-  if (!jwksCache.has(trustedUri)) {
-    jwksCache.set(
-      trustedUri,
-      fetch(trustedUri, { cache: "no-store" })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("Identity signing keys are unavailable.");
-          const body = (await response.json()) as { keys?: JsonWebKey[] };
-          if (!Array.isArray(body.keys)) throw new Error("Identity signing keys are invalid.");
-          return body.keys as SigningJwk[];
-        })
-        .catch((error) => {
-          jwksCache.delete(trustedUri);
-          throw error;
-        }),
-    );
-  }
-  return jwksCache.get(trustedUri)!;
+  const wasCached = jwksCache.has(trustedUri);
+  const held = findKey(await loadJwks(trustedUri), kid);
+  if (held || !wasCached) return held;
+  // An entry checked during a reload waits for it, whatever the limit below says.
+  const pending = jwksReloads.get(trustedUri);
+  if (pending && !newlyIssued) return findKey(await pending, kid);
+  const missingKey = JSON.stringify([trustedUri, kid]);
+  const lastReload = missingKeyReloads.get(missingKey) ?? Number.NEGATIVE_INFINITY;
+  if (!newlyIssued && Date.now() - lastReload < missingKeyRetryMs) return undefined;
+  missingKeyReloads.set(missingKey, Date.now());
+  return findKey(await reloadJwks(trustedUri), kid);
 };
