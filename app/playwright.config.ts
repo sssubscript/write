@@ -10,6 +10,9 @@ import {
 const devServer = (serverPort: number, extraArgs = "") =>
   `pnpm exec vite --host 127.0.0.1 --port ${serverPort} --strictPort${extraArgs}`;
 
+/** Specs that need the Subscript build: Get Feedback and identity provider sign-in. */
+const subscriptSpecs = /(feedback|identity-provider)\.spec\.ts/;
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -24,14 +27,15 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: /feedback\.spec\.ts/,
+      testIgnore: subscriptSpecs,
       use: { ...devices["Desktop Chrome"] },
     },
-    // Get Feedback only renders in a Subscript build, so its specs run against a second dev
-    // server built with `VITE_SUBSCRIPT_ENABLED=true`.
+    // Get Feedback only renders in a Subscript build, which also has an identity provider by
+    // default, so these specs run against a second dev server built with
+    // `VITE_SUBSCRIPT_ENABLED=true`.
     {
       name: "subscript",
-      testMatch: /feedback\.spec\.ts/,
+      testMatch: subscriptSpecs,
       use: { ...devices["Desktop Chrome"], baseURL: subscriptBaseURL },
     },
   ],
