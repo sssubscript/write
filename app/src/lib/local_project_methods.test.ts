@@ -530,7 +530,7 @@ describe("LocalProject versions", () => {
       message: "Saved version",
     });
     expect(snapshot.currentVersionId).toBe(second);
-    expect(await project.audit()).toEqual({ valid: 4, total: 4 });
+    expect(await project.audit()).toEqual({ valid: 4, failed: 0, unchecked: 0, total: 4 });
   });
 
   it("only saves automatic versions when the state changed", async () => {

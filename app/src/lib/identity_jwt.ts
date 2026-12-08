@@ -1,4 +1,5 @@
 import { asArrayBuffer, base64ToBytes, parseJsonBase64 } from "./identity_encoding";
+import { rememberedKeys, rememberKey, type SigningJwk } from "./provider_keys";
 
 export type IdpConfiguration = {
   issuer: string;
@@ -17,12 +18,14 @@ type JwtParts = {
   signature: Uint8Array;
 };
 
-type SigningJwk = JsonWebKey & { kid?: string };
+/** The key an assertion names can't be had, so its signature is neither valid nor invalid. */
+export class SigningKeyUnavailableError extends Error {}
 
+const jwksTimeoutMs = 10_000;
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
 const jwksReloads = new Map<string, Promise<SigningJwk[]>>();
-/** When the key set was last fetched again for a key it lacked, by key set URL and `kid`. */
-const missingKeyReloads = new Map<string, number>();
+/** When a newly fetched key set last lacked a key, by key set URL and `kid`. */
+const missingKeys = new Map<string, number>();
 const missingKeyRetryMs = 60_000;
 
 export const trustedIdpUrl = (value: string, origin = location.origin) => {
@@ -49,18 +52,13 @@ export const unpackJwt = (token: string): JwtParts => {
   };
 };
 
-export const verifyJwt = async (
-  token: string,
-  configuration: Pick<IdpConfiguration, "issuer" | "audience" | "jwks_uri">,
-  nonce?: string,
-  at?: number,
-) => {
-  const parts = unpackJwt(token);
-  if (parts.header.alg !== "RS256" || typeof parts.header.kid !== "string")
+const signingKeyId = ({ header }: JwtParts) => {
+  if (header.alg !== "RS256" || typeof header.kid !== "string")
     throw new Error("Unsupported identity assertion.");
-  // Only a token Write has just requested comes with a nonce to check.
-  const jwk = await signingKey(configuration.jwks_uri, parts.header.kid, nonce !== undefined);
-  if (!jwk) throw new Error("Identity signing key was not found.");
+  return header.kid;
+};
+
+const isSignedWith = async (parts: JwtParts, jwk: SigningJwk) => {
   const key = await crypto.subtle.importKey(
     "jwk",
     jwk,
@@ -68,14 +66,54 @@ export const verifyJwt = async (
     false,
     ["verify"],
   );
-  const valid = await crypto.subtle.verify(
+  return crypto.subtle.verify(
     "RSASSA-PKCS1-v1_5",
     key,
     asArrayBuffer(parts.signature),
     new TextEncoder().encode(parts.signingInput),
   );
-  if (!valid) throw new Error("Identity assertion signature is invalid.");
-  validateClaims(parts.claims, configuration, nonce, at);
+};
+
+/** Checks the signature with the key the provider publishes now, and remembers a key that fits. */
+const isSignedWithPublishedKey = async (
+  parts: JwtParts,
+  jwksUri: string,
+  { newlyIssued }: { newlyIssued: boolean },
+) => {
+  const jwk = await publishedKey(trustedIdpUrl(jwksUri), signingKeyId(parts), newlyIssued);
+  if (!jwk) throw new SigningKeyUnavailableError("Identity signing key was not found.");
+  const valid = await isSignedWith(parts, jwk);
+  if (valid) rememberKey(trustedIdpUrl(jwksUri), jwk);
+  return valid;
+};
+
+/**
+ * Checks the signature of an assertion stored with an entry. Unlike a new sign-in, it may have been
+ * made with a key the provider has since retired, so keys this device has used before count too.
+ * Throws `SigningKeyUnavailableError` when there is no key to check it with.
+ */
+export const isStoredAssertionSigned = async (parts: JwtParts, jwksUri: string) => {
+  const known = rememberedKeys(trustedIdpUrl(jwksUri), signingKeyId(parts));
+  for (const jwk of known) if (await isSignedWith(parts, jwk)) return true;
+  try {
+    return await isSignedWithPublishedKey(parts, jwksUri, { newlyIssued: false });
+  } catch (error) {
+    // The named key is known and doesn't fit, so the signature is wrong even without the provider.
+    if (known.length && error instanceof SigningKeyUnavailableError) return false;
+    throw error;
+  }
+};
+
+/** Verifies an assertion the provider has just issued. */
+export const verifyJwt = async (
+  token: string,
+  configuration: Pick<IdpConfiguration, "issuer" | "audience" | "jwks_uri">,
+  nonce?: string,
+) => {
+  const parts = unpackJwt(token);
+  if (!(await isSignedWithPublishedKey(parts, configuration.jwks_uri, { newlyIssued: true })))
+    throw new Error("Identity assertion signature is invalid.");
+  validateClaims(parts.claims, configuration, nonce);
   return parts.claims;
 };
 
@@ -101,12 +139,19 @@ export const validateClaims = (
   if (nonce && claims.nonce !== nonce) throw new Error("Identity assertion nonce does not match.");
 };
 
-const fetchJwks = async (trustedUri: string) => {
-  const response = await fetch(trustedUri, { cache: "no-store" });
-  if (!response.ok) throw new Error("Identity signing keys are unavailable.");
-  const body = (await response.json()) as { keys?: JsonWebKey[] };
-  if (!Array.isArray(body.keys)) throw new Error("Identity signing keys are invalid.");
-  return body.keys as SigningJwk[];
+const fetchJwks = async (uri: string): Promise<SigningJwk[]> => {
+  try {
+    const response = await fetch(uri, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(jwksTimeoutMs),
+    });
+    if (!response.ok) throw new Error(`The key set answered ${response.status}.`);
+    const body = (await response.json()) as { keys?: SigningJwk[] };
+    if (!Array.isArray(body.keys)) throw new Error("The key set has no keys.");
+    return body.keys;
+  } catch (cause) {
+    throw new SigningKeyUnavailableError("Identity signing keys are unavailable.", { cause });
+  }
 };
 
 const loadJwks = (trustedUri: string): Promise<SigningJwk[]> => {
@@ -142,17 +187,14 @@ const findKey = (keys: SigningJwk[], kid: string) =>
  * so the set is fetched again: always for a newly issued token, and at most once a minute per key
  * for entries, because every audit checks entries whose key was retired.
  */
-const signingKey = async (uri: string, kid: string, newlyIssued: boolean) => {
-  const trustedUri = trustedIdpUrl(uri);
+const publishedKey = async (trustedUri: string, kid: string, newlyIssued: boolean) => {
   const wasCached = jwksCache.has(trustedUri);
   const held = findKey(await loadJwks(trustedUri), kid);
   if (held || !wasCached) return held;
-  // An entry checked during a reload waits for it, whatever the limit below says.
-  const pending = jwksReloads.get(trustedUri);
-  if (pending && !newlyIssued) return findKey(await pending, kid);
   const missingKey = JSON.stringify([trustedUri, kid]);
-  const lastReload = missingKeyReloads.get(missingKey) ?? Number.NEGATIVE_INFINITY;
-  if (!newlyIssued && Date.now() - lastReload < missingKeyRetryMs) return undefined;
-  missingKeyReloads.set(missingKey, Date.now());
-  return findKey(await reloadJwks(trustedUri), kid);
+  const missingSince = missingKeys.get(missingKey) ?? Number.NEGATIVE_INFINITY;
+  if (!newlyIssued && Date.now() - missingSince < missingKeyRetryMs) return undefined;
+  const published = findKey(await reloadJwks(trustedUri), kid);
+  if (!published) missingKeys.set(missingKey, Date.now());
+  return published;
 };

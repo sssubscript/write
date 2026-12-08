@@ -271,6 +271,7 @@
 .audit-stamp { display: flex; align-items: center; gap: 10px; margin: 12px; padding: 11px; border: 1px solid #2d4142; border-radius: 7px; background: #1b292c; }
 .audit-stamp > span { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #294b45; color: #82d9c7; font-size: 13px; }
 .audit-stamp > span.invalid { background: #4d302c; color: #ff9c8e; }
+.audit-stamp > span.unchecked { background: #4a3f29; color: #e0ad62; }
 .audit-stamp strong, .audit-stamp small { display: block; }
 .audit-stamp strong { color: #b8d9d2; font-size: 13px; }
 .audit-stamp small { margin-top: 3px; color: #6f8d89; font: 11px ui-monospace, monospace; }

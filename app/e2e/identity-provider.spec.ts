@@ -87,12 +87,9 @@ async function expectAllVerified(page: Page) {
   return entries;
 }
 
-/** Waits for the audit of a script with signed entries to finish, then expects no failure mark. */
-async function expectNoFailedSignatures(page: Page) {
-  // The stamp reads 0/0 until the first audit finishes.
-  await expect(auditStamp(page)).not.toContainText("0/0 ");
-  await expect(auditStamp(page).locator(".invalid")).toHaveCount(0);
-}
+/** Forgets the provider keys this browser has used, as if the script were opened on a new device. */
+const forgetProviderKeys = (page: Page) =>
+  page.evaluate(() => localStorage.removeItem("subscript.editor.provider-keys.v1"));
 
 test.describe("signed in", () => {
   test("the card shows the account, and its signatures verify before and after a reload", async ({
@@ -273,7 +270,7 @@ test.describe("provider failures", () => {
     expect(assurances(await expectAllVerified(page))).toEqual(["self-issued"]);
   });
 
-  test.fixme("an unreachable provider is not reported as failed signatures (#214)", async ({
+  test("an unreachable provider is not reported as failed signatures (#214)", async ({
     page,
     provider,
   }) => {
@@ -283,7 +280,28 @@ test.describe("provider failures", () => {
 
     provider.network = "unreachable";
     await reloadDraft(page);
-    await expectNoFailedSignatures(page);
+    await expectAllVerified(page);
+  });
+
+  test("signatures that can't be checked are marked so, and verify once the provider returns", async ({
+    page,
+    provider,
+  }) => {
+    await openSignedIn(page);
+    await typeParagraphs(page, SCENE);
+    const { length } = await expectAllVerified(page);
+
+    provider.network = "unreachable";
+    await forgetProviderKeys(page);
+    await reloadDraft(page);
+    await expect(auditStamp(page)).toContainText(`0/${length} signatures verified`);
+    await expect(auditStamp(page)).toContainText(`${length} couldn't be checked`);
+    await expect(auditStamp(page).locator(".unchecked")).toBeVisible();
+    await expect(auditStamp(page).locator(".invalid")).toHaveCount(0);
+
+    provider.network = "up";
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expectAllVerified(page);
   });
 });
 
@@ -321,7 +339,7 @@ test.describe("provider configuration and keys", () => {
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 
-  test.fixme("a retired signing key is not reported as failed signatures (#214)", async ({
+  test("a retired signing key is not reported as failed signatures (#214)", async ({
     page,
     provider,
   }) => {
@@ -333,7 +351,7 @@ test.describe("provider configuration and keys", () => {
     provider.publishedKeys = [provider.signingKey];
     await reloadDraft(page);
     await expect(verifiedBadge(page)).toBeVisible();
-    await expectNoFailedSignatures(page);
+    await expectAllVerified(page);
   });
 
   test.fixme("an entry naming the real issuer with someone else's keys fails (#211)", async ({

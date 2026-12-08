@@ -2,8 +2,8 @@ import * as Y from "yjs";
 import type { WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
-import type { DeviceIdentity, Signed } from "./identity";
-import { digest, sign as signPayload, verify } from "./identity";
+import type { DeviceIdentity, SignatureStatus, Signed } from "./identity";
+import { checkSignature, digest, sign as signPayload } from "./identity";
 import { ResilientIndexeddbPersistence } from "./persistence";
 import {
   annotationsAfterEdit,
@@ -635,8 +635,14 @@ export class LocalProject {
       ...this.annotationStore.toArray(),
       ...this.checkpointStore.toArray(),
     ];
-    const results = await Promise.all(entries.map(verify));
-    return { valid: results.filter(Boolean).length, total: results.length };
+    const results = await Promise.all(entries.map(checkSignature));
+    const count = (status: SignatureStatus) => results.filter((result) => result === status).length;
+    return {
+      valid: count("verified"),
+      failed: count("failed"),
+      unchecked: count("unchecked"),
+      total: results.length,
+    };
   }
 
   /** Builds the signed archive, first signing any pending edits so it matches the text on screen. */
