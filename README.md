@@ -146,7 +146,7 @@ While previewing, the toolbar shows which version you're viewing and two buttons
 
 ### Signatures
 
-Every version is signed with your device key, like every edit and note. The audit stamp above the Notes and History lists, "N/N signatures verified", checks the signatures on all of the script's edits, notes, and versions together. Its check mark turns red when any signature fails to verify. Each signature covers the author's name and device id as well as the content, and must carry the author's identity assertion, so an entry whose author was relabelled or whose identity was removed fails verification.
+Every version is signed with your device key, like every edit and note. The audit stamp above the Notes and History lists, "N/N signatures verified", checks the signatures on all of the script's edits, notes, and versions together. Its check mark turns red when any signature fails to verify. When none fail but some can't be checked, because the account provider's key for them isn't available, it shows an amber question mark and how many couldn't be checked. Write tries those again every few minutes and when the browser comes back online. Each signature covers the author's name and device id as well as the content, and must carry the author's identity assertion, so an entry whose author was relabelled or whose identity was removed fails verification.
 
 Cards marked **Legacy Version · Not Previewable** are versions saved by an older release of Write without their content. They stay in the signed history, but you can't preview or restore them.
 
@@ -523,13 +523,13 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
 
-The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it loads the provider's keys and checks that the token was valid when the entry was signed. Entries signed as the local device verify without the provider.
+The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it checks that the token was valid when the entry was signed, and that one of the provider's keys signed it. Each browser remembers the keys that have verified a token, so entries signed with those keys still verify while the provider is unreachable. If the key isn't remembered and can't be loaded within 10 seconds, the entry counts as "couldn't be checked", not as failed. Entries signed as the local device verify without the provider.
 
 ### Current identity provider limits
 
 - **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
 - **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
-- **Old keys.** Keep every key you have signed tokens with in the key set. Entries whose key is no longer published, or that are audited while the provider is unreachable, show as failed although nothing was changed ([#214](https://github.com/sssubscript/write/issues/214)).
+- **Old keys.** Keep every key you have signed tokens with in the key set. Once a key is no longer published, its entries verify only in browsers that have already used that key, and elsewhere they show as "couldn't be checked". Removing a leaked key from the key set doesn't make those browsers stop accepting entries signed with it, but new sign-ins always need a published key.
 
 ## Project layout
 

@@ -1,4 +1,5 @@
 import { asArrayBuffer, base64ToBytes, parseJsonBase64 } from "./identity_encoding";
+import { rememberedKeys, rememberKey, type SigningJwk } from "./provider_keys";
 
 export type IdpConfiguration = {
   issuer: string;
@@ -17,8 +18,10 @@ type JwtParts = {
   signature: Uint8Array;
 };
 
-type SigningJwk = JsonWebKey & { kid?: string };
+/** The key an assertion names can't be had, so its signature is neither valid nor invalid. */
+export class SigningKeyUnavailableError extends Error {}
 
+const jwksTimeoutMs = 10_000;
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
 
 export const trustedIdpUrl = (value: string, origin = location.origin) => {
@@ -45,18 +48,13 @@ export const unpackJwt = (token: string): JwtParts => {
   };
 };
 
-export const verifyJwt = async (
-  token: string,
-  configuration: Pick<IdpConfiguration, "issuer" | "audience" | "jwks_uri">,
-  nonce?: string,
-  at?: number,
-) => {
-  const parts = unpackJwt(token);
-  if (parts.header.alg !== "RS256" || typeof parts.header.kid !== "string")
+const signingKeyId = ({ header }: JwtParts) => {
+  if (header.alg !== "RS256" || typeof header.kid !== "string")
     throw new Error("Unsupported identity assertion.");
-  const keys = await loadJwks(configuration.jwks_uri);
-  const jwk = keys.find((key) => key.kid === parts.header.kid && key.kty === "RSA");
-  if (!jwk) throw new Error("Identity signing key was not found.");
+  return header.kid;
+};
+
+const isSignedWith = async (parts: JwtParts, jwk: SigningJwk) => {
   const key = await crypto.subtle.importKey(
     "jwk",
     jwk,
@@ -64,14 +62,52 @@ export const verifyJwt = async (
     false,
     ["verify"],
   );
-  const valid = await crypto.subtle.verify(
+  return crypto.subtle.verify(
     "RSASSA-PKCS1-v1_5",
     key,
     asArrayBuffer(parts.signature),
     new TextEncoder().encode(parts.signingInput),
   );
-  if (!valid) throw new Error("Identity assertion signature is invalid.");
-  validateClaims(parts.claims, configuration, nonce, at);
+};
+
+/** Checks the signature with the key the provider publishes now, and remembers a key that fits. */
+const isSignedWithPublishedKey = async (parts: JwtParts, jwksUri: string) => {
+  const kid = signingKeyId(parts);
+  const keys = await loadJwks(jwksUri);
+  const jwk = keys.find((key) => key.kid === kid && key.kty === "RSA");
+  if (!jwk) throw new SigningKeyUnavailableError("Identity signing key was not found.");
+  const valid = await isSignedWith(parts, jwk);
+  if (valid) rememberKey(trustedIdpUrl(jwksUri), jwk);
+  return valid;
+};
+
+/**
+ * Checks the signature of an assertion stored with an entry. Unlike a new sign-in, it may have been
+ * made with a key the provider has since retired, so keys this device has used before count too.
+ * Throws `SigningKeyUnavailableError` when there is no key to check it with.
+ */
+export const isStoredAssertionSigned = async (parts: JwtParts, jwksUri: string) => {
+  const known = rememberedKeys(trustedIdpUrl(jwksUri), signingKeyId(parts));
+  for (const jwk of known) if (await isSignedWith(parts, jwk)) return true;
+  try {
+    return await isSignedWithPublishedKey(parts, jwksUri);
+  } catch (error) {
+    // The named key is known and doesn't fit, so the signature is wrong even without the provider.
+    if (known.length && error instanceof SigningKeyUnavailableError) return false;
+    throw error;
+  }
+};
+
+/** Verifies an assertion the provider has just issued. */
+export const verifyJwt = async (
+  token: string,
+  configuration: Pick<IdpConfiguration, "issuer" | "audience" | "jwks_uri">,
+  nonce?: string,
+) => {
+  const parts = unpackJwt(token);
+  if (!(await isSignedWithPublishedKey(parts, configuration.jwks_uri)))
+    throw new Error("Identity assertion signature is invalid.");
+  validateClaims(parts.claims, configuration, nonce);
   return parts.claims;
 };
 
@@ -97,22 +133,30 @@ export const validateClaims = (
   if (nonce && claims.nonce !== nonce) throw new Error("Identity assertion nonce does not match.");
 };
 
+const fetchJwks = async (uri: string): Promise<SigningJwk[]> => {
+  try {
+    const response = await fetch(uri, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(jwksTimeoutMs),
+    });
+    if (!response.ok) throw new Error(`The key set answered ${response.status}.`);
+    const body = (await response.json()) as { keys?: SigningJwk[] };
+    if (!Array.isArray(body.keys)) throw new Error("The key set has no keys.");
+    return body.keys;
+  } catch (cause) {
+    throw new SigningKeyUnavailableError("Identity signing keys are unavailable.", { cause });
+  }
+};
+
 const loadJwks = (uri: string): Promise<SigningJwk[]> => {
   const trustedUri = trustedIdpUrl(uri);
   if (!jwksCache.has(trustedUri)) {
     jwksCache.set(
       trustedUri,
-      fetch(trustedUri, { cache: "no-store" })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("Identity signing keys are unavailable.");
-          const body = (await response.json()) as { keys?: JsonWebKey[] };
-          if (!Array.isArray(body.keys)) throw new Error("Identity signing keys are invalid.");
-          return body.keys as SigningJwk[];
-        })
-        .catch((error) => {
-          jwksCache.delete(trustedUri);
-          throw error;
-        }),
+      fetchJwks(trustedUri).catch((error) => {
+        jwksCache.delete(trustedUri);
+        throw error;
+      }),
     );
   }
   return jwksCache.get(trustedUri)!;
