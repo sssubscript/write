@@ -172,7 +172,7 @@ test.describe("signed out", () => {
       .toEqual(SCENE);
   });
 
-  test.fixme("Sign In returns to the invite link without sending its room key (#216)", async ({
+  test("Sign In returns to the invite link without sending its room key (#216)", async ({
     page,
     provider,
     baseURL,

@@ -246,6 +246,52 @@ test.describe("Get Feedback", () => {
     expect((await readUpload(feedback.requests[0])).csrfToken).toBe(CSRF_TOKEN);
   });
 
+  for (const from of ["the identity card", "a rejected upload"] as const) {
+    test(`signing in from ${from} returns to the shared room without sending its key (#216)`, async ({
+      page,
+    }) => {
+      // Keep the room off the public signaling relays.
+      await page.routeWebSocket(/.*/, (socket) => {
+        if (new URL(socket.url()).host !== new URL(subscriptBaseURL).host) return;
+        socket.connectToServer();
+      });
+      await page.route("**/users/sign_in*", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<!doctype html><h1>Provider</h1>" }),
+      );
+      await stubFeedback(page, json({ error: "Please sign in first." }, 401)).ready;
+      const sent: string[] = [];
+      page.on("request", (request) =>
+        sent.push(
+          `${request.url()} ${JSON.stringify(request.headers())} ${request.postData() ?? ""}`,
+        ),
+      );
+      await page.goto("/drafts?x=1");
+      const signIn = page.getByRole("button", { name: "Sign In" });
+      await expect(signIn).toBeVisible();
+      await typeParagraphs(page, ["INT. KITCHEN - NIGHT"]);
+      await page.getByRole("button", { name: "Share draft" }).click();
+      await page.getByRole("button", { name: "Done" }).click();
+      const invite = page.url();
+      const roomKey = new URLSearchParams(new URL(invite).hash.slice(1)).get("room");
+      expect(roomKey).toBeTruthy();
+
+      if (from === "a rejected upload") {
+        await feedbackButton(page).click();
+        await feedbackSignIn(page).click();
+      } else await signIn.click();
+
+      await expect(page.getByRole("heading", { name: "Provider" })).toBeVisible();
+      const returnTo = new URL(page.url()).searchParams.get("return_to");
+      expect(returnTo).toBe("/drafts?x=1");
+      await page.goto(returnTo!);
+
+      await expect(page).toHaveURL(invite);
+      await expect(paragraphs(page).first()).toContainText("INT. KITCHEN - NIGHT");
+      await expect(page.locator(".connection")).toContainText("in room");
+      expect(sent.filter((request) => request.includes(roomKey!))).toEqual([]);
+    });
+  }
+
   test("editing the script clears the failure message", async ({ page }) => {
     const feedback = stubFeedback(page, json({ error: "Too large" }, 413));
     await feedback.ready;
