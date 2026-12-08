@@ -45,8 +45,11 @@ const makeSelfAssertion = async (device: StoredDevice): Promise<IdentityProfile>
   };
 };
 
-/** How long opening a script, renaming or signing waits for the provider before going on without it. */
-export const PROVIDER_GRACE_MS = 1_000;
+/** How long opening a script waits for the provider before going on without it. */
+const OPENING_GRACE_MS = 2_500;
+
+/** The same for renaming and signing, which hold up the writer's edits. */
+const SIGNING_GRACE_MS = 1_000;
 
 /** The promise's value, or undefined when it takes longer than `ms`. */
 const within = <T>(promise: Promise<T>, ms: number): Promise<T | undefined> => {
@@ -118,7 +121,7 @@ export async function openIdentity(
   // Creates the device on the first visit, so that the stand-in below can't create a second one.
   await loadDevice();
   const loading = loadIdentity(config);
-  const loaded = await within(loading, PROVIDER_GRACE_MS);
+  const loaded = await within(loading, OPENING_GRACE_MS);
   if (loaded) return { identity: loaded };
   const standIn =
     current ??
@@ -136,7 +139,7 @@ export async function renameIdentity(
 ) {
   const device = await loadStoredDevice();
   await writeStoredDevice({ ...device, name: name.trim() || device.name });
-  const renamed = await within(loadIdentity(config), PROVIDER_GRACE_MS);
+  const renamed = await within(loadIdentity(config), SIGNING_GRACE_MS);
   return renamed ?? selfIssuedIdentity(identity.idp);
 }
 
@@ -150,7 +153,7 @@ const startRefresh = (
   const refresh = loadIdentity(config)
     .then((refreshed) => Object.assign(identity, refreshed))
     .finally(() => refreshes.delete(identity));
-  const wait = within(refresh, PROVIDER_GRACE_MS);
+  const wait = within(refresh, SIGNING_GRACE_MS);
   refreshes.set(identity, wait);
   return wait;
 };
