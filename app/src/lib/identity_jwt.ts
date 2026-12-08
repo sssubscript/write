@@ -10,6 +10,9 @@ export type IdpConfiguration = {
   authenticated?: boolean;
 };
 
+/** What an assertion is checked against. With several audiences, it needs to name one of them. */
+type ExpectedClaims = { issuer: string; audience: string | string[] };
+
 type JwtParts = {
   header: Record<string, unknown>;
   claims: Record<string, unknown>;
@@ -18,6 +21,29 @@ type JwtParts = {
 };
 
 type SigningJwk = JsonWebKey & { kid?: string };
+
+/** The audience of identity assertions the editor issues itself, and the usual one for providers. */
+export const defaultAudience = "subscript-editor";
+
+// Audiences from provider configs this page loaded, by issuer. Entries don't record an audience,
+// and one they named themselves couldn't be trusted.
+const configuredAudiences = new Map<string, string>();
+
+export const rememberAudience = ({
+  issuer,
+  audience,
+}: Pick<IdpConfiguration, "issuer" | "audience">) => {
+  configuredAudiences.set(issuer, audience);
+};
+
+/**
+ * The audiences accepted in an issuer's signed entries. The default stays accepted so that entries
+ * signed before a provider changed its audience still verify.
+ */
+export const acceptedAudiences = (issuer: string) => {
+  const configured = configuredAudiences.get(issuer);
+  return configured ? [configured, defaultAudience] : [defaultAudience];
+};
 
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
 
@@ -47,7 +73,7 @@ export const unpackJwt = (token: string): JwtParts => {
 
 export const verifyJwt = async (
   token: string,
-  configuration: Pick<IdpConfiguration, "issuer" | "audience" | "jwks_uri">,
+  configuration: ExpectedClaims & Pick<IdpConfiguration, "jwks_uri">,
   nonce?: string,
   at?: number,
 ) => {
@@ -77,13 +103,17 @@ export const verifyJwt = async (
 
 export const validateClaims = (
   claims: Record<string, unknown>,
-  configuration: Pick<IdpConfiguration, "issuer" | "audience">,
+  configuration: ExpectedClaims,
   nonce?: string,
   at = Date.now(),
 ) => {
   const instant = Math.floor(at / 1000);
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (claims.iss !== configuration.issuer || !audience.includes(configuration.audience))
+  const accepted = [configuration.audience].flat();
+  if (
+    claims.iss !== configuration.issuer ||
+    !accepted.some((expected) => audience.includes(expected))
+  )
     throw new Error("Identity assertion audience is invalid.");
   if (
     typeof claims.exp !== "number" ||

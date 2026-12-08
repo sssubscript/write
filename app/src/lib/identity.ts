@@ -1,6 +1,7 @@
 import type { WriteConfig } from "./config";
 import { loadStoredDevice, type StoredDevice, writeStoredDevice } from "./identity_device";
 import { bytesToBase64, jsonBase64, signedBytes } from "./identity_encoding";
+import { defaultAudience } from "./identity_jwt";
 import { requestAuthoritativeIdentity } from "./identity_provider";
 import type { DeviceIdentity, IdentityProfile, Signed } from "./identity_types";
 
@@ -20,7 +21,7 @@ const makeSelfAssertion = async (device: StoredDevice): Promise<IdentityProfile>
   const claims = {
     iss: `urn:subscript:self:${device.id}`,
     sub: `urn:subscript:device:${device.id}`,
-    aud: "subscript-editor",
+    aud: defaultAudience,
     iat: now,
     nbf: now,
     exp: now + 24 * 60 * 60,

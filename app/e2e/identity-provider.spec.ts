@@ -244,10 +244,17 @@ test.describe("provider failures", () => {
 });
 
 test.describe("provider configuration and keys", () => {
-  test.fixme("signatures verify with a custom audience (#210)", async ({ page, provider }) => {
+  test("signatures verify with a custom audience (#210)", async ({ page, provider }) => {
     provider.audience = "my-studio";
     await openSignedIn(page);
     await typeParagraphs(page, SCENE);
+    await addNote(page, "Who is calling?");
+    expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
+
+    // Signed out, the config still says which audience to expect.
+    provider.authenticated = false;
+    await reloadDraft(page);
+    await expect(signInButton(page)).toBeVisible();
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 

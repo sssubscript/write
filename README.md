@@ -457,7 +457,7 @@ Write sends a `GET` with cookies when it loads and each time it needs a new toke
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `issuer` | Yes | The provider's URL. Leave off the trailing slash (see [limits](#current-identity-provider-limits)). |
-| `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
+| `audience` | Yes | The value the token's `aud` claim must contain. The signature audit also accepts `subscript-editor`, so entries signed with it still verify after you switch to another value. |
 | `token_endpoint` | Yes | Where Write requests a token. |
 | `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
 | `sign_in_endpoint` | No | The sign-in page. Without it there is no **Sign In** button. Write adds a `return_to` query parameter (see [Returning from sign-in](#returning-from-sign-in)). |
@@ -523,11 +523,10 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
 
-The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it loads the provider's keys and checks that the token was valid when the entry was signed. Entries signed as the local device verify without the provider.
+The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it loads the provider's keys and checks that the token was valid when the entry was signed. It takes the expected audience from the config, so with an `audience` other than `subscript-editor` the config must load too, signed in or not. Entries signed as the local device verify without the provider.
 
 ### Current identity provider limits
 
-- **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
 - **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
 - **Old keys.** Keep every key you have signed tokens with in the key set. Entries whose key is no longer published, or that are audited while the provider is unreachable, show as failed although nothing was changed ([#214](https://github.com/sssubscript/write/issues/214)).
 

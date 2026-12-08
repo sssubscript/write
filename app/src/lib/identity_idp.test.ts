@@ -63,6 +63,7 @@ let issuer: RsaSigner;
 let impostor: RsaSigner;
 
 type IdpOptions = {
+  audience?: string;
   configStatus?: number;
   tokenStatus?: number;
   jwksStatus?: number;
@@ -83,7 +84,7 @@ const stubIdp = (options: IdpOptions = {}) => {
       return new Response(
         JSON.stringify({
           issuer: `${location.origin}/`,
-          audience: "subscript-editor",
+          audience: options.audience ?? "subscript-editor",
           token_endpoint: tokenPath,
           jwks_uri: jwksPath,
           csrf_token: "csrf-123",
@@ -383,6 +384,30 @@ describe("verify", () => {
     expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
       false,
     );
+  });
+
+  it("verifies records signed for the audience the provider's config names", async () => {
+    stubIdp({ audience: "my-studio", token: tokenWith({ aud: "my-studio" }) });
+    const identity = await loadIdentity(idpConfig);
+    expect(identity.idp.status).toBe("authoritative");
+    const entry = await sign(identity, { text: "EXT. PIER" }, idpConfig);
+    expect(await verify(entry)).toBe(true);
+
+    // A signed-out reader gets the audience from the config as well.
+    stubIdp({ audience: "my-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await verify(entry)).toBe(true);
+
+    stubIdp({ audience: "another-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await verify(entry)).toBe(false);
+  });
+
+  it("still verifies default-audience records after the provider changes its audience", async () => {
+    const { entry } = await authoritativeEntry();
+    stubIdp({ audience: "my-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await verify(entry)).toBe(true);
   });
 
   it("rejects a record whose timestamp cannot be parsed", async () => {

@@ -5,7 +5,13 @@ import {
   legacyCanonical,
   samePublicJwk,
 } from "./identity_encoding";
-import { unpackJwt, validateClaims, verifyJwt } from "./identity_jwt";
+import {
+  acceptedAudiences,
+  defaultAudience,
+  unpackJwt,
+  validateClaims,
+  verifyJwt,
+} from "./identity_jwt";
 import type { Author, Signed } from "./identity_types";
 
 // The identity assertion is signed by the device (self-issued) or the identity provider, so its
@@ -31,7 +37,7 @@ const verifySelfIssued = async (parts: JwtParts, author: IdentifiedAuthor, signe
     return false;
   validateClaims(
     parts.claims,
-    { issuer: author.identity.issuer, audience: "subscript-editor" },
+    { issuer: author.identity.issuer, audience: defaultAudience },
     undefined,
     signedAt,
   );
@@ -56,7 +62,7 @@ const providerClaimsBindAuthor = (claims: Record<string, unknown>, author: Ident
 const verifyProviderIssued = async (author: IdentifiedAuthor, signedAt: number) => {
   const configuration = {
     issuer: author.identity.issuer,
-    audience: "subscript-editor",
+    audience: acceptedAudiences(author.identity.issuer),
     jwks_uri:
       author.identity.jwksUri || `${author.identity.issuer}/.well-known/subscript-editor-jwks.json`,
   };

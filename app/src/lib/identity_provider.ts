@@ -1,7 +1,7 @@
 import type { WriteConfig } from "./config";
 import type { StoredDevice } from "./identity_device";
 import { randomNonce, samePublicJwk } from "./identity_encoding";
-import { type IdpConfiguration, trustedIdpUrl, verifyJwt } from "./identity_jwt";
+import { type IdpConfiguration, rememberAudience, trustedIdpUrl, verifyJwt } from "./identity_jwt";
 import type { IdentityProfile } from "./identity_types";
 import { withReturnAddress } from "./sign_in_return";
 
@@ -27,6 +27,7 @@ const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> 
   configuration.issuer = trustedIdpUrl(configuration.issuer).replace(/\/$/, "");
   configuration.token_endpoint = trustedIdpUrl(configuration.token_endpoint);
   configuration.jwks_uri = trustedIdpUrl(configuration.jwks_uri);
+  rememberAudience(configuration);
   return configuration;
 };
 
