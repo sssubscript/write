@@ -5,7 +5,12 @@ import {
   legacyCanonical,
   samePublicJwk,
 } from "./identity_encoding";
-import { unpackJwt, validateClaims, verifyJwt } from "./identity_jwt";
+import {
+  isStoredAssertionSigned,
+  SigningKeyUnavailableError,
+  unpackJwt,
+  validateClaims,
+} from "./identity_jwt";
 import type { Author, Signed } from "./identity_types";
 
 // The identity assertion is signed by the device (self-issued) or the identity provider, so its
@@ -53,15 +58,19 @@ const providerClaimsBindAuthor = (claims: Record<string, unknown>, author: Ident
   return claims.sub === author.identity.subject && claimsNameAuthor(claims, author);
 };
 
-const verifyProviderIssued = async (author: IdentifiedAuthor, signedAt: number) => {
-  const configuration = {
-    issuer: author.identity.issuer,
-    audience: "subscript-editor",
-    jwks_uri:
-      author.identity.jwksUri || `${author.identity.issuer}/.well-known/subscript-editor-jwks.json`,
-  };
-  const claims = await verifyJwt(author.identity.assertion, configuration, undefined, signedAt);
-  return providerClaimsBindAuthor(claims, author);
+const verifyProviderIssued = async (
+  parts: JwtParts,
+  author: IdentifiedAuthor,
+  signedAt: number,
+) => {
+  const { issuer, jwksUri } = author.identity;
+  // Checked before the signature, so a mismatch is a failure even when the keys are unavailable.
+  validateClaims(parts.claims, { issuer, audience: "subscript-editor" }, undefined, signedAt);
+  if (!providerClaimsBindAuthor(parts.claims, author)) return false;
+  return isStoredAssertionSigned(
+    parts,
+    jwksUri || `${issuer}/.well-known/subscript-editor-jwks.json`,
+  );
 };
 
 const verifyIdentity = async (author: Author, at: string | undefined) => {
@@ -73,7 +82,7 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
   if (Number.isNaN(signedAt)) return false;
   return author.identity.assurance === "self-issued"
     ? verifySelfIssued(parts, identified, signedAt)
-    : verifyProviderIssued(identified, signedAt);
+    : verifyProviderIssued(parts, identified, signedAt);
 };
 
 const noteTextFields = ["paragraphId", "quote", "body", "kind"] as const;
@@ -113,7 +122,10 @@ const signedForms = <T>(entry: Signed<T>) => {
   ];
 };
 
-export async function verify<T>(entry: Signed<T>) {
+/** `unchecked` means the provider's key for the entry is unavailable, not that anything is wrong. */
+export type SignatureStatus = "verified" | "failed" | "unchecked";
+
+export async function checkSignature<T>(entry: Signed<T>): Promise<SignatureStatus> {
   try {
     const key = await crypto.subtle.importKey(
       "jwk",
@@ -135,13 +147,15 @@ export async function verify<T>(entry: Signed<T>) {
       );
       if (deviceValid) break;
     }
-    if (!deviceValid) return false;
+    if (!deviceValid) return "failed";
     const createdAt =
       "createdAt" in (entry.payload as object)
         ? String((entry.payload as { createdAt?: string }).createdAt)
         : undefined;
-    return await verifyIdentity(entry.author, createdAt);
-  } catch {
-    return false;
+    return (await verifyIdentity(entry.author, createdAt)) ? "verified" : "failed";
+  } catch (error) {
+    return error instanceof SigningKeyUnavailableError ? "unchecked" : "failed";
   }
 }
+
+export const verify = async <T>(entry: Signed<T>) => (await checkSignature(entry)) === "verified";
