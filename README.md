@@ -291,12 +291,12 @@ The identity card, at the foot of the left panel, shows who you are signing as.
 
 The **Local device username** is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign. Note cards show it on every collaborator's copy. History cards don't show who saved a version. Collaborators already in the room see a new name right away, and edits you sign from then on carry it. Edits and notes you signed earlier keep the name they were signed with.
 
-Click the name to edit it. Press Enter or click away from the field to save the new name, or press Escape to go back to the old one. Ctrl/Cmd+S in the field saves the name first, so the version is signed with it. A blank name isn't saved: the field goes back to the name in use.
+When you aren't signed in to an account, click the name to edit it. Press Enter or click away from the field to save the new name, or press Escape to go back to the old one. Ctrl/Cmd+S in the field saves the name first, so the version is signed with it. A blank name isn't saved: the field goes back to the name in use.
 
 The badge next to the name shows which kind of identity you have:
 
 - **Local device** (a computer icon): you're signing with this browser's device key under the name you chose. Nobody has confirmed who you are.
-- **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, so renaming the device doesn't change it, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
+- **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, which can't be edited on the card, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
 
 A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page. A default local build has no identity provider, so it never shows the button. It also stays hidden when the provider's config has no `sign_in_endpoint`, or when Write can't reach the provider or verify its token (see [When the provider fails](#when-the-provider-fails)).
 
@@ -492,7 +492,7 @@ The token is a JWT signed with RS256. Its header needs `"alg": "RS256"` and a `k
 | `nbf` | No | When the token becomes valid, in seconds since the Unix epoch |
 | `preferred_username` | No | Shown as `@username` on the identity card |
 | `picture` | No | Avatar image URL |
-| `profile` | No | Profile page URL, linked from the name on the identity card. Without it, the card shows an editable name field that doesn't rename the account ([#215](https://github.com/sssubscript/write/issues/215)). |
+| `profile` | No | Profile page URL, linked from the name on the identity card. Without it, the name is plain text. |
 
 Write allows 60 seconds of clock difference when it checks `iat`, `nbf`, and `exp`. It keeps using a token until 60 seconds before it expires. The next time it signs something after that, it loads the config again and requests a new token. Give tokens a lifetime well over a minute, such as an hour. Otherwise Write requests a new one for every signature.
 

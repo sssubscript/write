@@ -139,7 +139,7 @@ test.describe("signed in", () => {
     await expect(page.locator('a[href*="profile-url-ran"]')).toHaveCount(0);
   });
 
-  test.fixme("an account without a profile URL has no editable name (#215)", async ({
+  test("an account without a profile URL has no editable name", async ({
     page,
     provider,
   }) => {
