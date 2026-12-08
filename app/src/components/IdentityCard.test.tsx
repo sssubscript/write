@@ -127,7 +127,7 @@ describe("IdentityCard account name", () => {
       name: "Mara Okafor",
       identity: { assurance: "authoritative", fullName: "Mara Okafor", profileUrl },
       idp: { status: "authenticated" },
-    } as DeviceIdentity;
+    } as unknown as DeviceIdentity;
     act(() =>
       root.render(
         <IdentityCard identity={identity} onRenameIdentity={vi.fn()} config={defaultConfig} />,
