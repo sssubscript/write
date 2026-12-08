@@ -298,7 +298,7 @@ The badge next to the name shows which kind of identity you have:
 - **Local device** (a computer icon): you're signing with this browser's device key under the name you chose. Nobody has confirmed who you are.
 - **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, so renaming the device doesn't change it, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
 
-A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page. A default local build has no identity provider, so it never shows the button. It also stays hidden when Write can't reach the provider.
+A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page, and signing in brings you back to the page you left, in the same shared room if you were in one. The room key isn't sent to the provider: it stays in this tab's session storage until you return. A default local build has no identity provider, so it never shows the button. It also stays hidden when Write can't reach the provider.
 
 ## Developing
 
@@ -435,6 +435,8 @@ Wrangler uses [`wrangler.jsonc`](./app/wrangler.jsonc) and serves the built Vite
 By default, Write creates a self-issued Ed25519 assertion bound to a device-local key. It's cryptographically verifiable but marked `self-issued` — it identifies a device, not an account.
 
 To wire Write up to your own account system, set `VITE_EDITOR_IDP_CONFIG_URL` to a JSON endpoint that returns `issuer`, `audience`, `token_endpoint`, and `jwks_uri`. Its token endpoint must accept the device's public JWK plus a one-time nonce and return an RS256 assertion with a matching `cnf.jwk` claim. Write verifies issuer, audience, nonce, expiry, signing key, and device-key binding before trusting the result. External providers must use HTTPS in production; `http://localhost`, `http://127.0.0.1`, and `http://[::1]` are allowed in development only.
+
+To offer a **Sign In** button, also return a `sign_in_endpoint`, and `"authenticated": false` while the visitor is signed out. Write adds a `return_to` query parameter with the page to go back to after signing in: the path and query when the endpoint is on Write's own origin, such as `/write?draft=1`, or the full URL when it is on another origin. The URL fragment, which can hold a room key, is never included; Write restores it when the writer returns to that page in the same tab. Check `return_to` against the addresses you serve Write from before redirecting to it.
 
 ## Project layout
 

@@ -111,7 +111,7 @@ describe("signed authorship", () => {
     try {
       const identity = await loadIdentity(idpConfig);
       expect(identity.idp.signInUrl).toBe(
-        `${location.origin}/.well-known/subscript-editor-sign-in?return_to=%2Fwrite`,
+        `${location.origin}/.well-known/subscript-editor-sign-in?return_to=%2F`,
       );
     } finally {
       globalThis.fetch = fetchImplementation;
