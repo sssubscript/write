@@ -1,21 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineCustomElement, mount } from "./embed";
-import type { DeviceIdentity } from "./lib/identity";
 import { LocalProject } from "./lib/project";
 
 // Track every identity load App starts so each test can wait for them to settle;
 // otherwise they outlive the test and touch jsdom globals after teardown.
 const identityLoads = vi.hoisted(() => ({
   pending: new Set<Promise<unknown>>(),
-  override: null as (() => Promise<DeviceIdentity>) | null,
+  override: null as (() => ReturnType<typeof import("./lib/identity").openIdentity>) | null,
 }));
 
 vi.mock("./lib/identity", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/identity")>();
   return {
     ...actual,
-    loadIdentity: (...args: Parameters<typeof actual.loadIdentity>) => {
-      const load = identityLoads.override?.() ?? actual.loadIdentity(...args);
+    openIdentity: (...args: Parameters<typeof actual.openIdentity>) => {
+      const load = identityLoads.override?.() ?? actual.openIdentity(...args);
       identityLoads.pending.add(load);
       return load;
     },
@@ -70,7 +69,7 @@ describe("embeddable library entry", () => {
   it("ignores identity loading that settles after unmount", async () => {
     let failLoad: (error: Error) => void = () => undefined;
     identityLoads.override = () =>
-      new Promise<DeviceIdentity>((_, reject) => {
+      new Promise<never>((_, reject) => {
         failLoad = reject;
       });
     const open = vi.spyOn(LocalProject, "open");

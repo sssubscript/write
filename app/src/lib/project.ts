@@ -662,7 +662,7 @@ export class LocalProject {
     return this.collaboration.connect(secret);
   }
 
-  /** Adopts a renamed device identity for collaborators' presence and newly signed edits. */
+  /** Adopts a renamed device identity, or a late account identity, for collaborators' presence and newly signed edits. */
   setIdentity(identity: DeviceIdentity) {
     this.identity = identity;
     this.collaboration.publishAuthor();

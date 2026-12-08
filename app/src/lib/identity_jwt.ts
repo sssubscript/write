@@ -19,6 +19,9 @@ type JwtParts = {
 
 type SigningJwk = JsonWebKey & { kid?: string };
 
+/** How long one request to the identity provider may take before it counts as failed. */
+export const PROVIDER_TIMEOUT_MS = 15_000;
+
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
 
 export const trustedIdpUrl = (value: string, origin = location.origin) => {
@@ -102,7 +105,10 @@ const loadJwks = (uri: string): Promise<SigningJwk[]> => {
   if (!jwksCache.has(trustedUri)) {
     jwksCache.set(
       trustedUri,
-      fetch(trustedUri, { cache: "no-store" })
+      fetch(trustedUri, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      })
         .then(async (response) => {
           if (!response.ok) throw new Error("Identity signing keys are unavailable.");
           const body = (await response.json()) as { keys?: JsonWebKey[] };

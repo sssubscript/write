@@ -3,6 +3,7 @@ import type { WriteConfig } from "./config";
 import {
   type DeviceIdentity,
   loadIdentity,
+  openIdentity,
   renameIdentity,
   type Signed,
   sign,
@@ -143,7 +144,30 @@ beforeEach(async () => {
   await deleteDatabase();
 });
 
+/** Stubs `fetch` with a provider that answers nothing until `recover`, honouring abort signals. */
+const stubHangingIdp = (options: IdpOptions = {}) => {
+  const { fetchStub: answer } = stubIdp(options);
+  const { promise: recovered, resolve: recover } = Promise.withResolvers<void>();
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const aborted = new Promise<never>((_, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+    await Promise.race([recovered, aborted]);
+    return answer(input, init);
+  });
+  vi.stubGlobal("fetch", fetchStub);
+  return { fetchStub, recover };
+};
+
+/** Makes every request time out when the returned function is called. */
+const controlTimeouts = () => {
+  const controller = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  return () => controller.abort(new DOMException("Timed out", "TimeoutError"));
+};
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -352,6 +376,90 @@ describe("refresh before signing", () => {
     expect(identity.identity?.expiresAt).toBeGreaterThan(Date.now() + 60_000);
     expect(entry.author.identity?.assertion).not.toBe(staleAssertion);
     expect(await verify(entry)).toBe(true);
+  });
+});
+
+describe("a provider that is slow to answer", () => {
+  const expiring = (identity: DeviceIdentity, ms: number) => {
+    identity.identity = { ...identity.identity!, expiresAt: Date.now() + ms };
+    return identity;
+  };
+
+  it("opens with the provider's answer when it comes in time", async () => {
+    stubIdp();
+    const { identity, late } = await openIdentity(idpConfig);
+    expect(identity.idp.status).toBe("authoritative");
+    expect(late).toBeUndefined();
+  });
+
+  it("opens with the device identity and hands over the account once it answers", async () => {
+    const { recover } = stubHangingIdp();
+    const { identity, late } = await openIdentity(idpConfig);
+    expect(identity.idp.status).toBe("pending");
+    expect(identity.identity?.assurance).toBe("self-issued");
+    expect(await verify(await sign(identity, { text: "BEAT." }, idpConfig))).toBe(true);
+
+    recover();
+    const account = await late!;
+    expect(account.id).toBe(identity.id);
+    expect(account.name).toBe("Mara Okafor");
+    expect(account.idp.status).toBe("authoritative");
+  });
+
+  it("keeps the identity in use when switching scripts", async () => {
+    stubIdp();
+    const account = await loadIdentity(idpConfig);
+    const { recover } = stubHangingIdp();
+    const { identity, late } = await openIdentity(idpConfig, account);
+    expect(identity).toBe(account);
+    recover();
+    await late;
+  });
+
+  it("gives up on a request that times out", async () => {
+    const timeOut = controlTimeouts();
+    stubHangingIdp();
+    const { late } = await openIdentity(idpConfig);
+    timeOut();
+    expectProviderError(await late!);
+  });
+
+  it("renames the device meanwhile, and the late answer keeps the new name", async () => {
+    const { recover } = stubHangingIdp({ authenticated: false });
+    const { identity, late } = await openIdentity(idpConfig);
+    const renamed = await renameIdentity(identity, "Night Draft", idpConfig);
+    expect(renamed.name).toBe("Night Draft");
+
+    recover();
+    const answer = await late!;
+    expect(answer.name).toBe("Night Draft");
+    expect(answer.idp.status).toBe("signed-out");
+  });
+
+  it("signs with the old assertion until it expires, then as the device", async () => {
+    stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const { fetchStub, recover } = stubHangingIdp();
+
+    expiring(identity, 30_000);
+    const before = await sign(identity, { text: "CUT TO:" }, idpConfig);
+    expect(before.author.identity?.assurance).toBe("authoritative");
+
+    expiring(identity, -1);
+    const started = performance.now();
+    const after = await sign(identity, { text: "SMASH CUT:" }, idpConfig);
+    expect(after.author.identity?.assurance).toBe("self-issued");
+    expect(await verify(after)).toBe(true);
+    // The refresh is already under way, so this neither waits again nor asks again.
+    expect(performance.now() - started).toBeLessThan(900);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+
+    recover();
+    await vi.waitFor(() =>
+      expect(identity.identity?.expiresAt).toBeGreaterThan(Date.now() + 60_000),
+    );
+    const refreshed = await sign(identity, { text: "FADE OUT." }, idpConfig);
+    expect(refreshed.author.name).toBe("Mara Okafor");
   });
 });
 

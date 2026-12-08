@@ -221,12 +221,41 @@ test.describe("provider failures", () => {
     });
   }
 
-  test.fixme("the draft opens while the provider hangs (#209)", async ({ page, provider }) => {
+  test("the draft opens while the provider hangs (#209)", async ({ page, provider }) => {
     provider.network = "hanging";
     await openFreshDraft(page);
     await expect(deviceBadge(page)).toBeVisible();
     await typeParagraphs(page, SCENE);
     expect(assurances(await expectAllVerified(page))).toEqual(["self-issued"]);
+  });
+
+  test("the account is added when a slow provider answers (#209)", async ({ page, provider }) => {
+    provider.network = "hanging";
+    await openFreshDraft(page);
+    await expect(deviceBadge(page)).toBeVisible();
+    const device = await deviceName(page).inputValue();
+    await typeParagraphs(page, SCENE);
+    await addNote(page, "Before the answer");
+
+    await provider.recover();
+    await expect(verifiedBadge(page)).toBeVisible();
+    await addNote(page, "After the answer", 1);
+
+    await expect(noteAuthors(page)).toHaveText(["Mara Okafor", device]);
+    await expectAllVerified(page);
+  });
+
+  test("writing goes on while a token refresh hangs (#209)", async ({ page, provider }) => {
+    // Short enough that Write asks for a new token for every signature.
+    provider.tokenLifetimeSeconds = 30;
+    await openSignedIn(page);
+    await typeParagraphs(page, SCENE.slice(0, 1));
+    await signedEntries(page);
+
+    provider.network = "hanging";
+    await addNote(page, "Signed during the refresh");
+    await expect(noteAuthors(page)).toHaveText(["Mara Okafor"]);
+    await expectAllVerified(page);
   });
 
   test.fixme("an unreachable provider is not reported as failed signatures (#214)", async ({

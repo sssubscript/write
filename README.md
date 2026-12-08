@@ -521,7 +521,9 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 ### When the provider fails
 
-If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
+If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again.
+
+A slow provider doesn't keep you from your script. If it hasn't answered within a second, the script opens with the local device identity, or with the identity already in use when you switch scripts, and the account is added when the provider answers. What you sign before then carries the device name. A token refresh works the same way: after a second, Write signs with the old token until it expires, then as the local device until the refresh finishes. A request that takes longer than 15 seconds counts as failed.
 
 The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it loads the provider's keys and checks that the token was valid when the entry was signed. Entries signed as the local device verify without the provider.
 

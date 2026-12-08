@@ -1,7 +1,12 @@
 import type { WriteConfig } from "./config";
 import type { StoredDevice } from "./identity_device";
 import { randomNonce, samePublicJwk } from "./identity_encoding";
-import { type IdpConfiguration, trustedIdpUrl, verifyJwt } from "./identity_jwt";
+import {
+  type IdpConfiguration,
+  PROVIDER_TIMEOUT_MS,
+  trustedIdpUrl,
+  verifyJwt,
+} from "./identity_jwt";
 import type { IdentityProfile } from "./identity_types";
 import { withReturnAddress } from "./sign_in_return";
 
@@ -21,6 +26,7 @@ const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> 
   const response = await fetch(trustedIdpUrl(idpUrl), {
     cache: "no-store",
     credentials: "include",
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("Identity provider configuration is unavailable.");
   const configuration = (await response.json()) as IdpConfiguration;
@@ -46,6 +52,7 @@ const requestIdentityToken = async (
     credentials: "include",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": configuration.csrf_token || "" },
     body: JSON.stringify({ device_jwk: device.publicKey, nonce }),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("Identity provider rejected this device key.");
   const { token } = (await response.json()) as { token?: string };

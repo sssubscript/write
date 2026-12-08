@@ -45,23 +45,56 @@ const makeSelfAssertion = async (device: StoredDevice): Promise<IdentityProfile>
   };
 };
 
-const assembleIdentity = async (
-  device: StoredDevice,
-  config: Pick<WriteConfig, "idpConfigUrl">,
-): Promise<DeviceIdentity> => {
-  let authoritativeIdentity: IdentityProfile | null = null;
-  let idp: DeviceIdentity["idp"] = { status: "signed-out" };
+/** How long opening a script, renaming or signing waits for the provider before going on without it. */
+export const PROVIDER_GRACE_MS = 1_000;
 
+/** The promise's value, or undefined when it takes longer than `ms`. */
+const within = <T>(promise: Promise<T>, ms: number): Promise<T | undefined> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const expiry = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  return Promise.race([promise, expiry]).finally(() => clearTimeout(timer));
+};
+
+const identityFor = (
+  device: StoredDevice,
+  profile: IdentityProfile,
+  idp: DeviceIdentity["idp"],
+): DeviceIdentity => ({
+  id: device.id,
+  name: profile.fullName,
+  publicKey: device.publicKey,
+  privateKey: device.privateKey,
+  identity: profile,
+  idp,
+});
+
+/** This device's own identity, signed without the provider. */
+const selfIssuedIdentity = async (idp: DeviceIdentity["idp"]) => {
+  const device = await loadStoredDevice();
+  return identityFor(device, await makeSelfAssertion(device), idp);
+};
+
+export const insecureContextMessage =
+  "Write needs HTTPS (or localhost) to create your device identity. Open this page over https:// or from localhost.";
+
+const loadDevice = async () => {
+  // Browsers only expose Web Crypto's subtle API in secure contexts (https or localhost).
+  if (!globalThis.crypto?.subtle) throw new Error(insecureContextMessage);
+  return loadStoredDevice();
+};
+
+/** The account identity from the provider, or this device's own when there is none. */
+export async function loadIdentity(
+  config: Pick<WriteConfig, "idpConfigUrl">,
+): Promise<DeviceIdentity> {
+  const device = await loadDevice();
+  let idp: DeviceIdentity["idp"];
   try {
-    const result = await requestAuthoritativeIdentity(device, config);
-    authoritativeIdentity = result.identity;
-    if (authoritativeIdentity) idp = { status: "authoritative", csrfToken: result.csrfToken };
-    else
-      idp = {
-        status: "signed-out",
-        signInUrl: result.signInUrl,
-        csrfToken: result.csrfToken,
-      };
+    const { identity, signInUrl, csrfToken } = await requestAuthoritativeIdentity(device, config);
+    if (identity) return identityFor(device, identity, { status: "authoritative", csrfToken });
+    idp = { status: "signed-out", signInUrl, csrfToken };
   } catch {
     idp = {
       status: "error",
@@ -69,27 +102,31 @@ const assembleIdentity = async (
         "Subscript could not verify your account. Reload the page; if this continues, check the identity provider configuration.",
     };
   }
+  // Reads the device again: it may have been renamed while the provider was answering.
+  return selfIssuedIdentity(idp);
+}
 
-  const identity = authoritativeIdentity || (await makeSelfAssertion(device));
-  return {
-    id: device.id,
-    name: identity.fullName,
-    publicKey: device.publicKey,
-    privateKey: device.privateKey,
-    identity,
-    idp,
-  };
-};
-
-export const insecureContextMessage =
-  "Write needs HTTPS (or localhost) to create your device identity. Open this page over https:// or from localhost.";
-
-export async function loadIdentity(
+/**
+ * The identity to open a script with. A provider that is slow to answer doesn't hold it up: the
+ * `current` identity, or this device's own, stands in and `late` resolves once the provider
+ * answers or fails.
+ */
+export async function openIdentity(
   config: Pick<WriteConfig, "idpConfigUrl">,
-): Promise<DeviceIdentity> {
-  // Browsers only expose Web Crypto's subtle API in secure contexts (https or localhost).
-  if (!globalThis.crypto?.subtle) throw new Error(insecureContextMessage);
-  return assembleIdentity(await loadStoredDevice(), config);
+  current: DeviceIdentity | null = null,
+): Promise<{ identity: DeviceIdentity; late?: Promise<DeviceIdentity> }> {
+  // Creates the device on the first visit, so that the stand-in below can't create a second one.
+  await loadDevice();
+  const loading = loadIdentity(config);
+  const loaded = await within(loading, PROVIDER_GRACE_MS);
+  if (loaded) return { identity: loaded };
+  const standIn =
+    current ??
+    (await selfIssuedIdentity({
+      status: "pending",
+      message: "Subscript is still verifying your account. Try again in a moment.",
+    }));
+  return { identity: standIn, late: loading };
 }
 
 export async function renameIdentity(
@@ -98,27 +135,46 @@ export async function renameIdentity(
   config: Pick<WriteConfig, "idpConfigUrl">,
 ) {
   const device = await loadStoredDevice();
-  const next = { ...device, name: name.trim() || device.name };
-  await writeStoredDevice(next);
-  return assembleIdentity(next, config);
+  await writeStoredDevice({ ...device, name: name.trim() || device.name });
+  const renamed = await within(loadIdentity(config), PROVIDER_GRACE_MS);
+  return renamed ?? selfIssuedIdentity(identity.idp);
 }
 
+// Refreshes in progress, as the wait for them: once it has run out, later signatures don't wait.
+const refreshes = new WeakMap<DeviceIdentity, Promise<unknown>>();
+
+const startRefresh = (
+  identity: DeviceIdentity,
+  config: Pick<WriteConfig, "idpConfigUrl">,
+): Promise<unknown> => {
+  const refresh = loadIdentity(config)
+    .then((refreshed) => Object.assign(identity, refreshed))
+    .finally(() => refreshes.delete(identity));
+  const wait = within(refresh, PROVIDER_GRACE_MS);
+  refreshes.set(identity, wait);
+  return wait;
+};
+
+const expiresWithin = (identity: DeviceIdentity, ms: number) =>
+  !identity.identity || identity.identity.expiresAt <= Date.now() + ms;
+
+/** The identity to sign with, refreshed when it is about to expire. */
 const refreshIdentity = async (
   identity: DeviceIdentity,
   config: Pick<WriteConfig, "idpConfigUrl">,
 ) => {
-  if (identity.identity && identity.identity.expiresAt > Date.now() + 60_000) return identity;
-  const refreshed = await loadIdentity(config);
-  Object.assign(identity, refreshed);
-  return identity;
+  if (!expiresWithin(identity, 60_000)) return identity;
+  await (refreshes.get(identity) ?? startRefresh(identity, config));
+  // While a slow refresh goes on, the old assertion is good until it expires, then the device's.
+  return expiresWithin(identity, 0) ? selfIssuedIdentity(identity.idp) : identity;
 };
 
 export async function sign<T>(
-  identity: DeviceIdentity,
+  currentIdentity: DeviceIdentity,
   payload: T,
   config: Pick<WriteConfig, "idpConfigUrl">,
 ): Promise<Signed<T>> {
-  await refreshIdentity(identity, config);
+  const identity = await refreshIdentity(currentIdentity, config);
   const signature = await crypto.subtle.sign(
     { name: "Ed25519" },
     identity.privateKey,
