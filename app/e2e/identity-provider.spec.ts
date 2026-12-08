@@ -254,7 +254,7 @@ test.describe("provider configuration and keys", () => {
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 
-  test.fixme("an issuer with a trailing slash signs in and verifies (#212)", async ({
+  test("an issuer with a trailing slash signs in and verifies (#212)", async ({
     page,
     provider,
   }) => {

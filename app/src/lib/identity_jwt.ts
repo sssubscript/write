@@ -75,6 +75,12 @@ export const verifyJwt = async (
   return parts.claims;
 };
 
+/** Drops one trailing slash, which providers may or may not include in their issuer. */
+export const normalizeIssuer = (issuer: string) => issuer.replace(/\/$/, "");
+
+const isIssuedBy = (claims: Record<string, unknown>, issuer: string) =>
+  typeof claims.iss === "string" && normalizeIssuer(claims.iss) === normalizeIssuer(issuer);
+
 export const validateClaims = (
   claims: Record<string, unknown>,
   configuration: Pick<IdpConfiguration, "issuer" | "audience">,
@@ -83,7 +89,7 @@ export const validateClaims = (
 ) => {
   const instant = Math.floor(at / 1000);
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (claims.iss !== configuration.issuer || !audience.includes(configuration.audience))
+  if (!isIssuedBy(claims, configuration.issuer) || !audience.includes(configuration.audience))
     throw new Error("Identity assertion audience is invalid.");
   if (
     typeof claims.exp !== "number" ||
