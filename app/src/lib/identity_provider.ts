@@ -3,6 +3,7 @@ import type { StoredDevice } from "./identity_device";
 import { randomNonce, samePublicJwk } from "./identity_encoding";
 import {
   type IdpConfiguration,
+  normalizeIssuer,
   SigningKeyUnavailableError,
   trustedIdpUrl,
   verifyJwt,
@@ -35,7 +36,7 @@ const fetchIdpConfiguration = async (
   });
   if (!response.ok) throw new Error("Identity provider configuration is unavailable.");
   const configuration = (await response.json()) as IdpConfiguration;
-  configuration.issuer = trustedIdpUrl(configuration.issuer).replace(/\/$/, "");
+  configuration.issuer = normalizeIssuer(trustedIdpUrl(configuration.issuer));
   configuration.token_endpoint = trustedIdpUrl(configuration.token_endpoint);
   configuration.jwks_uri = trustedIdpUrl(configuration.jwks_uri);
   rememberProvider(configUrl, { issuer: configuration.issuer, jwksUri: configuration.jwks_uri });

@@ -456,7 +456,7 @@ Write sends a `GET` with cookies when it loads and each time it needs a new toke
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `issuer` | Yes | The provider's URL. Leave off the trailing slash (see [limits](#current-identity-provider-limits)). |
+| `issuer` | Yes | The provider's URL, with or without a trailing slash. |
 | `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
 | `token_endpoint` | Yes | Where Write requests a token. |
 | `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
@@ -487,7 +487,7 @@ The token is a JWT signed with RS256. Its header needs `"alg": "RS256"` and a `k
 
 | Claim | Required | Value |
 | --- | --- | --- |
-| `iss` | Yes | The config's `issuer`, without a trailing slash |
+| `iss` | Yes | The config's `issuer`. A trailing slash on either one is ignored |
 | `aud` | Yes | The config's `audience`, or an array that contains it |
 | `sub` | Yes | A stable ID for the account, as a string |
 | `name` | Yes | The account's full name, which the writer signs with |
@@ -508,7 +508,7 @@ The token is stored with every entry the writer signs. Collaborators and anyone 
 
 `jwks_uri` returns the public RSA signing keys as `{"keys": [{"kty": "RSA", "kid": "…", "n": "…", "e": "AQAB"}]}`. Write requests it without cookies when it is on another origin. Every collaborator's browser needs it to verify account entries, so it must be readable without signing in.
 
-Write loads the keys once per page. When you rotate keys, publish the new key well before you sign with it: a page that loaded the keys earlier rejects tokens signed with the new one until it is reloaded ([#213](https://github.com/sssubscript/write/issues/213)).
+Write keeps the keys it loaded while the page is open, and loads them again when a token or entry uses a key it doesn't have. When you rotate keys, publish the new key before you sign with it. Open pages then pick it up without a reload.
 
 ### Providers on another origin
 
@@ -521,7 +521,7 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 ### When the provider fails
 
-If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
+If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button, and a message below the card says the account could not be verified. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
 
 The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it checks that the token was valid when the entry was signed, and that one of the provider's keys signed it. The issuer and the key set address always come from the config at `VITE_EDITOR_IDP_CONFIG_URL` (`idpConfigUrl` when embedded), never from the entry. An entry from any other issuer counts as "couldn't be checked", and so does every account entry when no provider is configured. Each browser remembers the config's issuer and key set address, and the keys that have verified a token, so entries signed with those keys still verify while the provider is unreachable. If the config or the key isn't remembered and can't be loaded within 10 seconds, the entry counts as "couldn't be checked", not as failed. Entries signed as the local device verify without the provider.
 
@@ -529,7 +529,6 @@ The signature audit (see [Signatures](#signatures)) also needs the provider. To 
 
 - **Changing the issuer.** Keep `issuer` the same. After a change, entries signed under the old issuer show as "couldn't be checked". You can move the key set to a new `jwks_uri` as long as it still has the old keys.
 - **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
-- **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
 - **Old keys.** Keep every key you have signed tokens with in the key set. Once a key is no longer published, its entries verify only in browsers that have already used that key, and elsewhere they show as "couldn't be checked". Removing a leaked key from the key set doesn't make those browsers stop accepting entries signed with it, but new sign-ins always need a published key.
 
 ## Project layout
