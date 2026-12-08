@@ -15,6 +15,7 @@ import {
   scriptForRoom,
   scriptIdForRoom,
 } from "../lib/script_registry";
+import { restoreSignInFragment } from "../lib/sign_in_return";
 import type { FocusParagraph } from "./useEditorCaret";
 
 type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[] };
@@ -61,6 +62,12 @@ async function openSession(
 }
 
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
+
+// Coming back from the provider's sign-in page, the URL has lost its fragment, room included.
+const returnedRoom = () => {
+  restoreSignInFragment();
+  return sharedRoom();
+};
 
 // Only the script a share room belongs to joins it; any other script stays local.
 const joinedRoom = (room: string | null, projectId: string) =>
@@ -128,7 +135,7 @@ export function useProjectSession(
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [project, setProject] = useState<LocalProject | null>(null);
   // The share room in the URL, if any.
-  const [room, setRoom] = useState(sharedRoom);
+  const [room, setRoom] = useState(returnedRoom);
   // A share link opens the script that room belongs to (a new one the first time this device
   // joins it); otherwise reopen the last-open script.
   const [projectId, setProjectId] = useState(() =>
