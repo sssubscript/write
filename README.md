@@ -179,7 +179,7 @@ What an import keeps and what it drops:
 | Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action. |
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
 | Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped. |
-| Dual dialogue | Not supported. Final Draft's dual-dialogue blocks are imported as a single Action paragraph ([#18](https://github.com/sssubscript/write/issues/18)). |
+| Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side. |
 | Title page | Dropped. |
 | Scene numbers | Dropped. |
 | Revisions (revision marks, colors, and sets) | Dropped. Only the current text is imported. |
@@ -204,14 +204,14 @@ The file is JSON with these fields:
 | `operations` | Every signed edit to the text and notes. |
 | `checkpoints` | Every saved version, as a signed entry. Versions saved by current releases include the paragraphs and notes they were saved with. |
 
-Each signed entry has a `payload`, an `author` block, a base64 `signature`, and `algorithm` (always `Ed25519`). The `author` block holds the signer's device ID, name, public key (an Ed25519 JWK), and, when they were signed in, their account's identity assertion. The archive holds only public keys. Your device's private key never leaves the browser and is never written to the file.
+Each signed entry has a `payload`, an `author` block, a `signature` in unpadded base64url, and `algorithm` (always `Ed25519`). The `author` block holds the signer's device ID, name, public key (an Ed25519 JWK), and identity assertion: the provider's when they were signed in to an account, otherwise one signed by the device itself. The archive holds only public keys. Your device's private key never leaves the browser and is never written to the file.
 
 Only part of the file is signed:
 
 - `paragraphs`, `title`, `logline`, and `genres` are an unsigned convenience snapshot of the script as it was when you exported it. Edit them and nothing fails to verify.
-- In each entry under `operations`, `annotations`, and `checkpoints`, the signature covers the `payload` only. The `author` block, including the name, is not signed, so a changed author name still verifies ([#167](https://github.com/sssubscript/write/issues/167)).
+- In each entry under `operations`, `annotations`, and `checkpoints`, the signature covers the `payload` together with the author's `id` and `name`. Entries signed by older releases cover the `payload` only. For those, the name is checked against the identity assertion instead.
 
-Write doesn't provide a verifier for archives. The app checks the same signatures for the open script (see [Signatures](#signatures)), but not for an exported file. To check an entry yourself, import `author.publicKey` as an Ed25519 public key and verify the base64-decoded `signature` against the UTF-8 bytes of the payload serialized as canonical JSON: object keys sorted, compared with JavaScript's `localeCompare`, and no whitespace. The canonical form is built by `canonical` in [`app/src/lib/identity_encoding.ts`](./app/src/lib/identity_encoding.ts), and the app's own check is `verify` in [`app/src/lib/identity_verify.ts`](./app/src/lib/identity_verify.ts), which also checks the account assertion when one is present (see [Identity assertions](#identity-assertions)).
+Write doesn't provide a verifier for archives. The app checks the same signatures for the open script (see [Signatures](#signatures)), but not for an exported file. To check an entry yourself, import `author.publicKey` as an Ed25519 public key and verify the base64url-decoded `signature` against the UTF-8 bytes of `{"author": {"id": …, "name": …}, "payload": …}` (or, for older entries, of the payload alone) serialized as canonical JSON: object keys sorted, compared with JavaScript's `localeCompare`, and no whitespace. The canonical form is built by `canonical` in [`app/src/lib/identity_encoding.ts`](./app/src/lib/identity_encoding.ts), and the app's own check is `verify` in [`app/src/lib/identity_verify.ts`](./app/src/lib/identity_verify.ts), which also checks the identity assertion and the forms older releases signed (see [Identity assertions](#identity-assertions)).
 
 ## Get Feedback
 
@@ -232,14 +232,14 @@ Notes, the signed history, saved versions, and your identity or device key are *
 
 **While you preview a version,** Get Feedback sends the current text, not the version on screen. This matches how saving works. To get feedback on an older version, restore it first.
 
-**What happens next.** While the upload runs, the button reads "Uploading…" and is disabled. On success, the browser goes to the `redirect_url` the server returns, resolved against `homepage` (`VITE_HOMEPAGE`). If that URL points at the editor's own origin and the editor isn't served from the homepage's origin (for example `write.subscript.to` versus `subscript.to`), Write moves it onto the homepage's origin so the Subscript sign-in session applies. If the upload fails for any reason, the button shows "Upload failed. Try again." The server's error text isn't shown.
+**What happens next.** While the upload runs, the button reads "Uploading…" and is disabled. On success, the browser goes to the `redirect_url` the server returns, resolved against `homepage` (`VITE_HOMEPAGE`). If that URL points at the editor's own origin and the editor isn't served from the homepage's origin (for example `write.subscript.to` versus `subscript.to`), Write moves it onto the homepage's origin so the Subscript sign-in session applies. Only `http` and `https` addresses are followed. An upload that takes longer than 60 seconds is abandoned, and opening another script cancels it. If the upload fails, a message next to the button says why: the server's `error` text when it sends one, otherwise a general message for that kind of failure. Editing the script, its title, or its details clears the message.
 
-**Sign-in.** The button shows whether or not you're signed in, and Write doesn't check first. The server decides: Subscript needs you signed in, so a signed-out upload is rejected and shows the same "Upload failed. Try again." message, with no prompt to sign in ([#187](https://github.com/sssubscript/write/issues/187)). Sign in with the **Sign In** button (see [Your name](#your-name)) and try again. If Write can't reach the identity provider, the upload is still sent, with an empty `X-CSRF-Token`.
+**Sign-in.** The button shows whether or not you're signed in, and the server decides whether to accept the upload. When it answers 401, or any other 4xx status while you're signed out, the message includes a **Sign in** link to the provider's sign-in page, as long as the provider's config has a `sign_in_endpoint`. Without a `csrf_token` from the identity provider, for example when Write can't reach it, nothing is uploaded and the message asks you to reload the page.
 
 **Running your own backend.** To support Get Feedback when self-hosting or embedding, serve `POST /write/feedback` on the same origin as the editor. Accept the multipart fields above and check the CSRF token against your session. Reply with JSON:
 
 - Success: a 2xx status with `{"redirect_url": "..."}`. A relative URL is resolved against `homepage`.
-- Failure: a non-2xx status with `{"error": "..."}`. A 2xx reply without `redirect_url`, or a reply that isn't JSON, also counts as a failure.
+- Failure: a non-2xx status with `{"error": "..."}`. Write shows the `error` text to the writer. Use 401 when they need to sign in. A 2xx reply without `redirect_url`, or a reply that isn't JSON, also counts as a failure.
 
 ## Sharing and collaboration
 
@@ -264,7 +264,7 @@ The right side of the top bar shows the connection state:
 
 Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name.
 
-On the page, each collaborator's mouse pointer appears as a marker in their color, labelled with their name. Their text carets are not shown yet ([#137](https://github.com/sssubscript/write/issues/137)).
+On the page, each collaborator's mouse pointer and text caret appear in their color, labelled with their name.
 
 ### Stopping sharing
 
@@ -291,14 +291,14 @@ The identity card, at the foot of the left panel, shows who you are signing as.
 
 The **Local device username** is the name collaborators see on your avatar and pointer. It's also attached to every edit, note, and version you sign. Note cards show it on every collaborator's copy. History cards don't show who saved a version. Collaborators already in the room see a new name right away, and edits you sign from then on carry it. Edits and notes you signed earlier keep the name they were signed with.
 
-Click the name to edit it. The new name is saved when you click away from the field. Pressing Enter or Escape does nothing, so an edit you meant to cancel is still saved when the field loses focus ([#168](https://github.com/sssubscript/write/issues/168)). A blank name keeps your previous name, though the field stays blank until you reload.
+Click the name to edit it. Press Enter or click away from the field to save the new name, or press Escape to go back to the old one. Ctrl/Cmd+S in the field saves the name first, so the version is signed with it. A blank name isn't saved: the field goes back to the name in use.
 
 The badge next to the name shows which kind of identity you have:
 
 - **Local device** (a computer icon): you're signing with this browser's device key under the name you chose. Nobody has confirmed who you are.
 - **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, so renaming the device doesn't change it, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
 
-A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page, and signing in brings you back to the page you left, in the same shared room if you were in one. The room key isn't sent to the provider: it stays in this tab's session storage until you return. A default local build has no identity provider, so it never shows the button. It also stays hidden when Write can't reach the provider.
+A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page, and signing in brings you back to the page you left, in the same shared room if you were in one. The room key isn't sent to the provider: it stays in this tab's session storage until you return. A default local build has no identity provider, so it never shows the button. It also stays hidden when the provider's config has no `sign_in_endpoint`, or when Write can't reach the provider or verify its token (see [When the provider fails](#when-the-provider-fails)).
 
 ## Developing
 
@@ -319,7 +319,7 @@ This starts the app at `http://localhost:1430`. By default it connects to public
 | `pnpm dev` | Start the Vite dev server |
 | `pnpm build` | Type-check and build a static production bundle to `app/dist` |
 | `pnpm test` | Run the unit test suite (Vitest) |
-| `pnpm test:e2e` | Run the browser end-to-end tests (Playwright, Chromium) against local dev servers: one default build, and one with `VITE_SUBSCRIPT_ENABLED=true` on the next port for the Get Feedback specs. Run `pnpm --dir app exec playwright install chromium` once first |
+| `pnpm test:e2e` | Run the browser end-to-end tests (Playwright, Chromium) against local dev servers: one default build, and one with `VITE_SUBSCRIPT_ENABLED=true` on the next port for the Get Feedback and identity provider specs. Run `pnpm --dir app exec playwright install chromium` once first |
 | `pnpm lint` | Type-check and run Biome |
 | `pnpm signal` | Run the signaling worker locally with `wrangler dev` |
 
@@ -383,10 +383,10 @@ editor.unmount();
 
 The editor shares the host page's window, document, and URL, so a host page should know the following:
 
-- **Secure context required.** Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts) because it creates its device identity with Web Crypto. Serve the host page over HTTPS, or from `localhost` during development. On a plain-`http` origin with any other hostname, the editor currently stays on "Opening local draft…" with no error message ([#155](https://github.com/sssubscript/write/issues/155)).
+- **Secure context required.** Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts) because it creates its device identity with Web Crypto. Serve the host page over HTTPS, or from `localhost` during development. On a plain-`http` origin with any other hostname, the editor shows "Write couldn't open your draft" with a message that it needs HTTPS or localhost.
 - **Moving the element remounts it.** Re-parenting `<subscript-write>` in the DOM fires disconnect and then connect, so the editor unmounts and fully reopens: it loads the identity again, reopens the script, and reconnects to any share room. Don't move the element casually; place it once where it should stay.
-- **Global keyboard shortcuts.** Write listens for `keydown` on `window`, not only inside the editor. Ctrl/Cmd+S signs a version of the screenplay (except inside dialogs), and in Write mode Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y undo and redo the screenplay (except inside dialogs, `<input>`, and `<textarea>`). In Annotate mode, plain H, S, R, and C pick a markup tool unless focus is in a text field. These handlers call `preventDefault`, so until [#153](https://github.com/sssubscript/write/issues/153) is fixed, the host page's own Ctrl/Cmd+S in its inputs, and its Ctrl/Cmd+Z in a `contenteditable` element, go to Write instead.
-- **Styles.** The stylesheet injected into the host `<head>` (as `<style id="subscript-write-styles">`) is not fully scoped yet: besides rules under `.subscript-write`, it has unscoped class rules such as `.topbar`, `.paragraph`, `.app-shell`, and `.icon-button` that restyle host elements using the same class names ([#154](https://github.com/sssubscript/write/issues/154)). Avoid those class names on the host page until that is fixed.
+- **Keyboard shortcuts.** Write listens for `keydown` on `window`, but handles a shortcut only when focus is inside the editor, or when nothing on the page has focus and the last click or focus was inside the editor. Shortcuts typed in the host page's own fields are left to the host. For the ones it handles, Write calls `preventDefault`: Ctrl/Cmd+S signs a version of the screenplay (except inside dialogs), and in Write mode Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y undo and redo the screenplay (except inside dialogs, `<input>`, and `<textarea>`). In Annotate mode, plain H, S, R, and C pick a markup tool unless focus is in a text field.
+- **Styles.** The stylesheet injected into the host `<head>` (as `<style id="subscript-write-styles">`) applies only inside the editor's root element, `.subscript-write`, so host elements that share a class name such as `.topbar` or `.paragraph` aren't restyled. It relies on CSS [`@scope`](https://developer.mozilla.org/docs/Web/CSS/@scope), so the editor needs a browser that supports it.
 - **Shared URL fragment.** The editor reads and rewrites the host page's `location.hash`. A `#room=…` parameter opens and joins that share room, a `hashchange` that adds one switches the editor to it, and sharing or leaving a shared script sets or removes `room` with `history.replaceState` (other fragment parameters are kept). Hosts that route on the fragment should leave the `room` parameter alone and expect these rewrites.
 - **One editor per page.** Mount a single editor per page. Several editors on one page all open the same last-open local script as separate in-memory documents: edits in one don't appear in the others until reload, and one Ctrl/Cmd+S signs a version in each.
 
@@ -434,9 +434,102 @@ Wrangler uses [`wrangler.jsonc`](./app/wrangler.jsonc) and serves the built Vite
 
 By default, Write creates a self-issued Ed25519 assertion bound to a device-local key. It's cryptographically verifiable but marked `self-issued` — it identifies a device, not an account.
 
-To wire Write up to your own account system, set `VITE_EDITOR_IDP_CONFIG_URL` to a JSON endpoint that returns `issuer`, `audience`, `token_endpoint`, and `jwks_uri`. Its token endpoint must accept the device's public JWK plus a one-time nonce and return an RS256 assertion with a matching `cnf.jwk` claim. Write verifies issuer, audience, nonce, expiry, signing key, and device-key binding before trusting the result. External providers must use HTTPS in production; `http://localhost`, `http://127.0.0.1`, and `http://[::1]` are allowed in development only.
+To wire Write up to your own account system, run an identity provider with three endpoints (a config, a token endpoint, and a key set) and point `VITE_EDITOR_IDP_CONFIG_URL` (`idpConfigUrl` when embedded) at the config. Write then signs with the writer's account name and attaches the provider's token, which ties the account to the device key.
 
-To offer a **Sign In** button, also return a `sign_in_endpoint`, and `"authenticated": false` while the visitor is signed out. Write adds a `return_to` query parameter with the page to go back to after signing in: the path and query when the endpoint is on Write's own origin, such as `/write?draft=1`, or the full URL when it is on another origin. The URL fragment, which can hold a room key, is never included; Write restores it when the writer returns to that page in the same tab. Check `return_to` against the addresses you serve Write from before redirecting to it.
+Endpoint URLs may be absolute, or paths on the origin Write runs on. They must use HTTPS unless they are on that same origin. The dev server (`pnpm dev`) also allows `http://localhost`, `http://127.0.0.1`, and `http://[::1]`.
+
+### Config endpoint
+
+Write sends a `GET` with cookies when it loads and each time it needs a new token. Answer with a 2xx status, even for a signed-out visitor, and this JSON:
+
+```json
+{
+  "issuer": "https://accounts.example.com",
+  "audience": "subscript-editor",
+  "token_endpoint": "https://accounts.example.com/write/token",
+  "jwks_uri": "https://accounts.example.com/write/jwks.json",
+  "sign_in_endpoint": "https://accounts.example.com/sign_in",
+  "authenticated": true,
+  "csrf_token": "…"
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `issuer` | Yes | The provider's URL. Leave off the trailing slash (see [limits](#current-identity-provider-limits)). |
+| `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
+| `token_endpoint` | Yes | Where Write requests a token. |
+| `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
+| `sign_in_endpoint` | No | The sign-in page. Without it there is no **Sign In** button. Write adds a `return_to` query parameter (see [Returning from sign-in](#returning-from-sign-in)). |
+| `authenticated` | No | Send `false` when the visitor is signed out. Only `false` means signed out: with any other value, or none, Write requests a token. |
+| `csrf_token` | No | Sent back as the `X-CSRF-Token` header on the token request, which is empty without it. [Get Feedback](#get-feedback) sends it too, and doesn't work without it. |
+
+### Returning from sign-in
+
+`return_to` is the page to send the writer back to: its path and query when `sign_in_endpoint` is on Write's own origin, such as `/write?draft=1`, or its full URL when the endpoint is on another origin. Check it against the addresses you serve Write from before redirecting to it.
+
+The URL fragment, which can hold a room key, is never included. Write restores it when the writer returns to that page in the same tab.
+
+### Token endpoint
+
+When the visitor is signed in, Write sends a `POST` with cookies, `Content-Type: application/json`, the `X-CSRF-Token` header, and this body:
+
+```json
+{
+  "device_jwk": { "kty": "OKP", "crv": "Ed25519", "x": "…" },
+  "nonce": "…"
+}
+```
+
+`device_jwk` is the device's public key and may have other JWK members, such as `key_ops`. `nonce` is a new random string for each request. Check the session and the CSRF token, then answer with a 2xx status and `{"token": "…"}`. Any other answer counts as a failure.
+
+The token is a JWT signed with RS256. Its header needs `"alg": "RS256"` and a `kid` that names a key in the key set. Its claims are:
+
+| Claim | Required | Value |
+| --- | --- | --- |
+| `iss` | Yes | The config's `issuer`, without a trailing slash |
+| `aud` | Yes | The config's `audience`, or an array that contains it |
+| `sub` | Yes | A stable ID for the account, as a string |
+| `name` | Yes | The account's full name, which the writer signs with |
+| `iat` | Yes | When the token was issued, in seconds since the Unix epoch |
+| `exp` | Yes | When the token expires, in seconds since the Unix epoch |
+| `nonce` | Yes | The `nonce` from the request |
+| `cnf` | Yes | `{"jwk": <the device_jwk from the request>}`. Write compares `kty`, `crv`, and `x`. |
+| `nbf` | No | When the token becomes valid, in seconds since the Unix epoch |
+| `preferred_username` | No | Shown as `@username` on the identity card |
+| `picture` | No | Avatar image URL |
+| `profile` | No | Profile page URL, linked from the name on the identity card. Without it, the card shows an editable name field that doesn't rename the account ([#215](https://github.com/sssubscript/write/issues/215)). |
+
+Write allows 60 seconds of clock difference when it checks `iat`, `nbf`, and `exp`. It keeps using a token until 60 seconds before it expires. The next time it signs something after that, it loads the config again and requests a new token. Give tokens a lifetime well over a minute, such as an hour. Otherwise Write requests a new one for every signature.
+
+The token is stored with every entry the writer signs. Collaborators and anyone given a [signed archive](#signed-archive) can read it, so don't put private data in it or accept it as a login credential elsewhere.
+
+### Key set
+
+`jwks_uri` returns the public RSA signing keys as `{"keys": [{"kty": "RSA", "kid": "…", "n": "…", "e": "AQAB"}]}`. Write requests it without cookies when it is on another origin. Every collaborator's browser needs it to verify account entries, so it must be readable without signing in.
+
+Write loads the keys once per page. When you rotate keys, publish the new key well before you sign with it: a page that loaded the keys earlier rejects tokens signed with the new one until it is reloaded ([#213](https://github.com/sssubscript/write/issues/213)).
+
+### Providers on another origin
+
+If the provider isn't on the same origin as Write, its endpoints need CORS headers:
+
+- **Config and token endpoints**: `Access-Control-Allow-Origin` with Write's exact origin (not `*`) and `Access-Control-Allow-Credentials: true`. The token endpoint must also answer the preflight `OPTIONS` request, allowing `POST` and the `Content-Type` and `X-CSRF-Token` headers.
+- **Key set**: `Access-Control-Allow-Origin: *`, or each origin that opens the scripts.
+
+The session cookie must also be one the browser sends on cross-origin requests. If the provider is on a different site, not just another subdomain, that means `SameSite=None; Secure`, and browsers that block third-party cookies still won't send it.
+
+### When the provider fails
+
+If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button and no error message. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
+
+The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it loads the provider's keys and checks that the token was valid when the entry was signed. Entries signed as the local device verify without the provider.
+
+### Current identity provider limits
+
+- **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
+- **Issuer.** Write removes a trailing slash from the config's `issuer` but not from the token's `iss`, so sign-in fails when `iss` ends with a slash ([#212](https://github.com/sssubscript/write/issues/212)).
+- **Old keys.** Keep every key you have signed tokens with in the key set. Entries whose key is no longer published, or that are audited while the provider is unreachable, show as failed although nothing was changed ([#214](https://github.com/sssubscript/write/issues/214)).
 
 ## Project layout
 

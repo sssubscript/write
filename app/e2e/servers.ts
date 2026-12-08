@@ -2,7 +2,10 @@
 export const port = Number(process.env.E2E_PORT || 1431);
 export const defaultBaseURL = `http://127.0.0.1:${port}`;
 
-/** A second dev server built with `VITE_SUBSCRIPT_ENABLED=true`, for the Get Feedback specs. */
+/**
+ * A second dev server built with `VITE_SUBSCRIPT_ENABLED=true`, for the Get Feedback and
+ * identity provider specs.
+ */
 export const subscriptPort = Number(process.env.E2E_SUBSCRIPT_PORT || port + 1);
 export const subscriptBaseURL = `http://127.0.0.1:${subscriptPort}`;
 
