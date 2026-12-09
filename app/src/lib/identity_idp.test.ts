@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WriteConfig } from "./config";
 import {
+  checkSignature,
   type DeviceIdentity,
   loadIdentity,
   renameIdentity,
@@ -8,6 +9,7 @@ import {
   sign,
   verify,
 } from "./identity";
+import { unpackJwt } from "./identity_jwt";
 
 const databaseName = "subscript-editor-identity";
 const storageKey = "subscript.editor.identity.v1";
@@ -63,6 +65,7 @@ let issuer: RsaSigner;
 let impostor: RsaSigner;
 
 type IdpOptions = {
+  issuer?: string;
   audience?: string;
   configStatus?: number;
   tokenStatus?: number;
@@ -70,6 +73,7 @@ type IdpOptions = {
   jwksBody?: unknown;
   authenticated?: boolean;
   jwksPath?: string;
+  jwksDelayMs?: number;
   token?: (request: TokenRequest, baseClaims: Claims) => Promise<string | undefined>;
 };
 
@@ -83,7 +87,7 @@ const stubIdp = (options: IdpOptions = {}) => {
     if (url.pathname === configPath) {
       return new Response(
         JSON.stringify({
-          issuer: `${location.origin}/`,
+          issuer: options.issuer ?? location.origin,
           audience: options.audience ?? "subscript-editor",
           token_endpoint: tokenPath,
           jwks_uri: jwksPath,
@@ -116,6 +120,8 @@ const stubIdp = (options: IdpOptions = {}) => {
       return new Response(JSON.stringify({ token }), { status: options.tokenStatus ?? 200 });
     }
     if (url.pathname === jwksPath || url.pathname === "/.well-known/subscript-editor-jwks.json") {
+      if (options.jwksDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, options.jwksDelayMs));
       return new Response(JSON.stringify(options.jwksBody ?? { keys: [issuer.publicJwk] }), {
         status: options.jwksStatus ?? 200,
       });
@@ -262,7 +268,7 @@ describe("authoritative identity", () => {
       { text: "INT. STUDIO", createdAt: new Date().toISOString() },
       idpConfig,
     );
-    expect(await verify(entry)).toBe(true);
+    expect(await verify(entry, idpConfig)).toBe(true);
     expect(requests.filter((request) => request.url === jwksPath)).toHaveLength(1);
   });
 
@@ -276,6 +282,24 @@ describe("authoritative identity", () => {
     expect(identity.identity?.username).toBeUndefined();
     expect(identity.identity?.avatarUrl).toBeUndefined();
     expect(identity.identity?.profileUrl).toBeUndefined();
+  });
+
+  it.each([
+    ["neither the config nor the token", "", ""],
+    ["only the config", "/", ""],
+    ["only the token", "", "/"],
+    ["both the config and the token", "/", "/"],
+    ["both, after a path", "/tenant/", "/tenant/"],
+  ])("signs in and verifies with a trailing issuer slash in %s", async (_where, config, claim) => {
+    stubIdp({
+      issuer: `${location.origin}${config}`,
+      token: tokenWith({ iss: `${location.origin}${claim}` }),
+    });
+
+    const identity = await loadIdentity(idpConfig);
+    expect(identity.idp.status).toBe("authoritative");
+    const payload = { text: "INT. STUDIO", createdAt: new Date().toISOString() };
+    expect(await verify(await sign(identity, payload, idpConfig), idpConfig)).toBe(true);
   });
 
   it("accepts a single-string audience", async () => {
@@ -295,6 +319,8 @@ describe("authoritative identity", () => {
     ["assertion has no key id", { token: tokenWith({}, undefined, { kid: 5 }) }],
     ["signature is invalid", { token: tokenWith({}, () => impostor) }],
     ["issuer is wrong", { token: tokenWith({ iss: "https://evil.example" }) }],
+    ["issuer has another path", { token: tokenWith({ iss: `${location.origin}/other/` }) }],
+    ["issuer is missing", { token: tokenWith({ iss: undefined }) }],
     ["audience is wrong", { token: tokenWith({ aud: "someone-else" }) }],
     ["nonce does not match", { token: tokenWith({ nonce: "replayed-nonce" }) }],
     ["assertion has expired", { token: tokenWith({ exp: Math.floor(Date.now() / 1000) - 3600 }) }],
@@ -352,7 +378,87 @@ describe("refresh before signing", () => {
     expect(fetchStub.mock.calls.some(([input]) => String(input).endsWith(tokenPath))).toBe(true);
     expect(identity.identity?.expiresAt).toBeGreaterThan(Date.now() + 60_000);
     expect(entry.author.identity?.assertion).not.toBe(staleAssertion);
-    expect(await verify(entry)).toBe(true);
+    expect(await verify(entry, idpConfig)).toBe(true);
+  });
+});
+
+describe("signing key rotation", () => {
+  let rotated: RsaSigner;
+  beforeEach(async () => {
+    rotated ??= await createRsaSigner("rotated-key");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const expire = (identity: DeviceIdentity) => {
+    identity.identity = { ...identity.identity!, expiresAt: Date.now() + 1000 };
+  };
+  const rotate = (jwksPath: string, options: IdpOptions = {}) =>
+    stubIdp({
+      jwksPath,
+      jwksBody: { keys: [issuer.publicJwk, rotated.publicJwk] },
+      token: tokenWith({}, () => rotated),
+      ...options,
+    });
+  const line = (text: string) => ({ text, createdAt: new Date().toISOString() });
+  const jwksRequests = (idp: ReturnType<typeof stubIdp>) =>
+    idp.requests.filter((request) => request.url === idp.jwksPath).length;
+
+  it("fetches the keys once more and keeps the account", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const before = await sign(identity, line("BEFORE"), idpConfig);
+
+    const idp = rotate(jwksPath);
+    expire(identity);
+    const after = await sign(identity, line("AFTER"), idpConfig);
+
+    expect(identity.idp.status).toBe("authoritative");
+    expect(after.author.name).toBe("Mara Okafor");
+    expect(await Promise.all([before, after].map((entry) => verify(entry, idpConfig)))).toEqual([
+      true,
+      true,
+    ]);
+    expect(jwksRequests(idp)).toBe(1);
+  });
+
+  it("keeps the earlier keys when fetching them again fails", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const before = await sign(identity, line("BEFORE"), idpConfig);
+
+    const idp = rotate(jwksPath, { jwksStatus: 500 });
+    expire(identity);
+    await sign(identity, line("AFTER"), idpConfig);
+
+    expectProviderError(identity);
+    // Without the remembered keys, only the cached key set can verify it.
+    localStorage.clear();
+    expect(await verify(before, idpConfig)).toBe(true);
+    expect(jwksRequests(idp)).toBe(1);
+  });
+
+  it("limits how often entries with an unpublished key fetch the keys", async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    rotate(jwksPath);
+    expire(identity);
+    const entry = await sign(identity, line("ROTATED"), idpConfig);
+
+    // The provider moves its key set, which is then cached without the entry's key.
+    const other = stubIdp();
+    await loadIdentity(idpConfig);
+    const audit = () => Promise.all([verify(entry, idpConfig), verify(entry, idpConfig)]);
+    expect(await audit()).toEqual([false, false]);
+    expect(await audit()).toEqual([false, false]);
+    expect(jwksRequests(other)).toBe(2);
+
+    const published = rotate(other.jwksPath, { jwksDelayMs: 50 });
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+    expect(await audit()).toEqual([true, true]);
+    expect(jwksRequests(published)).toBe(1);
   });
 });
 
@@ -371,19 +477,23 @@ describe("verify", () => {
   it("rejects an author whose identity assertion was removed", async () => {
     const identity = await loadIdentity({});
     const entry = await sign(identity, { text: "V.O." }, {});
-    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
-      false,
-    );
+    expect(
+      await verify({ ...entry, author: { ...entry.author, identity: undefined } }, idpConfig),
+    ).toBe(false);
   });
 
   it("rejects an authoritative record whose author was relabelled or downgraded", async () => {
     const { entry } = await authoritativeEntry();
-    expect(await verify(entry)).toBe(true);
-    expect(await verify({ ...entry, author: { ...entry.author, name: "Mallory" } })).toBe(false);
-    expect(await verify({ ...entry, author: { ...entry.author, id: "fake" } })).toBe(false);
-    expect(await verify({ ...entry, author: { ...entry.author, identity: undefined } })).toBe(
+    expect(await verify(entry, idpConfig)).toBe(true);
+    expect(
+      await verify({ ...entry, author: { ...entry.author, name: "Mallory" } }, idpConfig),
+    ).toBe(false);
+    expect(await verify({ ...entry, author: { ...entry.author, id: "fake" } }, idpConfig)).toBe(
       false,
     );
+    expect(
+      await verify({ ...entry, author: { ...entry.author, identity: undefined } }, idpConfig),
+    ).toBe(false);
   });
 
   it("verifies records signed for the audience the provider's config names", async () => {
@@ -391,29 +501,29 @@ describe("verify", () => {
     const identity = await loadIdentity(idpConfig);
     expect(identity.idp.status).toBe("authoritative");
     const entry = await sign(identity, { text: "EXT. PIER" }, idpConfig);
-    expect(await verify(entry)).toBe(true);
+    expect(await verify(entry, idpConfig)).toBe(true);
 
     // A signed-out reader gets the audience from the config as well.
     stubIdp({ audience: "my-studio", authenticated: false });
     await loadIdentity(idpConfig);
-    expect(await verify(entry)).toBe(true);
+    expect(await verify(entry, idpConfig)).toBe(true);
 
     stubIdp({ audience: "another-studio", authenticated: false });
     await loadIdentity(idpConfig);
-    expect(await verify(entry)).toBe(false);
+    expect(await checkSignature(entry, idpConfig)).toBe("failed");
   });
 
   it("still verifies default-audience records after the provider changes its audience", async () => {
     const { entry } = await authoritativeEntry();
     stubIdp({ audience: "my-studio", authenticated: false });
     await loadIdentity(idpConfig);
-    expect(await verify(entry)).toBe(true);
+    expect(await verify(entry, idpConfig)).toBe(true);
   });
 
   it("rejects a record whose timestamp cannot be parsed", async () => {
     const identity = await loadIdentity({});
     const entry = await sign(identity, { text: "O.S.", createdAt: "not a date" }, {});
-    expect(await verify(entry)).toBe(false);
+    expect(await verify(entry, idpConfig)).toBe(false);
   });
 
   it("rejects a self-issued assertion made for another device key", async () => {
@@ -421,9 +531,9 @@ describe("verify", () => {
     await deleteDatabase();
     const theirs = await loadIdentity({});
     const entry = await sign(mine, { text: "BEAT." }, {});
-    expect(await verify({ ...entry, author: { ...entry.author, identity: theirs.identity } })).toBe(
-      false,
-    );
+    expect(
+      await verify({ ...entry, author: { ...entry.author, identity: theirs.identity } }, idpConfig),
+    ).toBe(false);
   });
 
   it("rejects a self-issued assertion that expired before the record was signed", async () => {
@@ -435,7 +545,9 @@ describe("verify", () => {
   it("rejects an authoritative record signed after the assertion expired", async () => {
     const { identity } = await authoritativeEntry();
     const createdAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-    expect(await verify(await sign(identity, { text: "LATER", createdAt }, idpConfig))).toBe(false);
+    expect(
+      await verify(await sign(identity, { text: "LATER", createdAt }, idpConfig), idpConfig),
+    ).toBe(false);
   });
 
   it("rejects an authoritative assertion presented for a different subject", async () => {
@@ -444,37 +556,67 @@ describe("verify", () => {
       ...entry,
       author: { ...entry.author, identity: { ...entry.author.identity!, subject: "user-99" } },
     };
-    expect(await verify(forged)).toBe(false);
+    expect(await verify(forged, idpConfig)).toBe(false);
   });
 
-  it("rejects an authoritative assertion when its signing keys cannot be loaded", async () => {
-    const { entry } = await authoritativeEntry();
-    stubIdp({ jwksStatus: 500 });
-    const forged: Signed<typeof entry.payload> = {
-      ...entry,
-      author: {
-        ...entry.author,
-        identity: {
-          ...entry.author.identity!,
-          jwksUri: `${location.origin}/.well-known/missing-${jwksCounter}.json`,
-        },
-      },
+  /** An entry by another device in the account's name, whose assertion `impostor` signed. */
+  const forgedEntry = async (entry: Signed<{ text: string; createdAt: string }>, iss: string) => {
+    await deleteDatabase();
+    const forger = await loadIdentity({});
+    const { claims } = unpackJwt(entry.author.identity!.assertion);
+    const assertion = await signJwt({ ...claims, iss, cnf: { jwk: forger.publicKey } }, impostor);
+    const identity = {
+      ...entry.author.identity!,
+      issuer: iss,
+      jwksUri: "https://forger.example/jwks.json",
+      assertion,
     };
-    expect(await verify(forged)).toBe(false);
+    const author = { ...forger, id: entry.author.id, name: entry.author.name, identity };
+    return sign(author, entry.payload, {});
+  };
+
+  /** The configured provider, plus a key set of the forger's own. */
+  const stubIdpAndForger = () => {
+    const { fetchStub } = stubIdp();
+    const requested: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      requested.push(String(input));
+      if (String(input).startsWith("https://forger.example/"))
+        return Response.json({ keys: [impostor.publicJwk] });
+      return fetchStub(input, init);
+    });
+    return requested;
+  };
+
+  it.each([
+    ["the real issuer", location.origin, "failed"],
+    ["an issuer of their own", "https://forger.example", "unchecked"],
+  ])("doesn't trust keys an entry names for %s", async (_issuer, iss, status) => {
+    const { entry } = await authoritativeEntry();
+    const requested = stubIdpAndForger();
+    const forged = await forgedEntry(entry, iss);
+
+    expect(await checkSignature(forged, idpConfig)).toBe(status);
+    expect(await checkSignature(entry, idpConfig)).toBe("verified");
+    expect(requested.filter((url) => url.includes("forger.example"))).toEqual([]);
   });
 
-  it("falls back to the issuer's well-known JWKS when the assertion names none", async () => {
+  it("doesn't verify account entries when no provider is configured", async () => {
     const { entry } = await authoritativeEntry();
     const { requests } = stubIdp();
-    const withoutJwksUri: Signed<typeof entry.payload> = {
-      ...entry,
-      author: { ...entry.author, identity: { ...entry.author.identity!, jwksUri: undefined } },
-    };
-    expect(await verify(withoutJwksUri)).toBe(true);
-    expect(requests.map((request) => request.url)).toContain(
-      "/.well-known/subscript-editor-jwks.json",
-    );
+    expect(await checkSignature(entry, {})).toBe("unchecked");
+    expect(requests).toEqual([]);
   });
+
+  it.each([undefined, "https://old.example/jwks.json"])(
+    "uses the configured key set for an entry that names %s",
+    async (jwksUri) => {
+      const { entry } = await authoritativeEntry();
+      const identity = { ...entry.author.identity!, jwksUri };
+      const renamed = { ...entry, author: { ...entry.author, identity } };
+      expect(await verify(renamed, idpConfig)).toBe(true);
+    },
+  );
 
   it("rejects a record whose assertion is malformed", async () => {
     const { entry } = await authoritativeEntry();
@@ -482,6 +624,129 @@ describe("verify", () => {
       ...entry,
       author: { ...entry.author, identity: { ...entry.author.identity!, assertion: "not-a-jwt" } },
     };
-    expect(await verify(broken)).toBe(false);
+    expect(await verify(broken, idpConfig)).toBe(false);
+  });
+});
+
+describe("checkSignature without the provider's current keys", () => {
+  /** An entry signed with an account, in a page that is then reloaded. */
+  const entryBeforeReload = async () => {
+    const { jwksPath } = stubIdp();
+    const identity = await loadIdentity(idpConfig);
+    const entry = await sign(
+      identity,
+      { text: "EXT. PIER", createdAt: new Date().toISOString() },
+      idpConfig,
+    );
+    return { entry, jwksPath };
+  };
+
+  /** Checks entries as a newly loaded page does, with no provider or key set in memory. */
+  const checkAfterReload = async (entry: Signed<unknown>) => {
+    vi.resetModules();
+    const { checkSignature } = await import("./identity_verify");
+    return checkSignature(entry, idpConfig);
+  };
+
+  const withIdentity = <T>(entry: Signed<T>, changes: Claims): Signed<T> => ({
+    ...entry,
+    author: { ...entry.author, identity: { ...entry.author.identity!, ...changes } },
+  });
+
+  const unavailable: [string, () => Promise<IdpOptions>][] = [
+    ["the key set fails to load", async () => ({ jwksStatus: 500 })],
+    ["the key set is malformed", async () => ({ jwksBody: { keys: "none" } })],
+    [
+      "the key is no longer published",
+      async () => ({ jwksBody: { keys: [(await createRsaSigner("newer-key")).publicJwk] } }),
+    ],
+  ];
+
+  it.each(unavailable)("verifies with the remembered key when %s", async (_reason, options) => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    stubIdp({ ...(await options()), jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it.each(unavailable)("is unchecked on a new device when %s", async (_reason, options) => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    localStorage.clear();
+    stubIdp({ ...(await options()), jwksPath });
+    expect(await checkAfterReload(entry)).toBe("unchecked");
+
+    stubIdp({ jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it("still fails tampered entries on a new device", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    localStorage.clear();
+    stubIdp({ jwksStatus: 500, jwksPath });
+    const tampered = { ...entry, payload: { ...entry.payload, text: "INT. PIER" } };
+    expect(await checkAfterReload(tampered)).toBe("failed");
+    expect(await checkAfterReload(withIdentity(entry, { subject: "user-99" }))).toBe("failed");
+    expect(await checkAfterReload(withIdentity(entry, { issuer: "https://evil.example" }))).toBe(
+      "failed",
+    );
+  });
+
+  it("fails an assertion that the remembered key didn't sign", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    const { claims } = unpackJwt(entry.author.identity!.assertion);
+    const forged = withIdentity(entry, { assertion: await signJwt(claims, impostor) });
+    stubIdp({ jwksStatus: 500, jwksPath });
+    expect(await checkAfterReload(forged)).toBe("failed");
+    stubIdp({ jwksPath });
+    expect(await checkAfterReload(forged)).toBe("failed");
+  });
+
+  it("doesn't use a remembered key for another key set", async () => {
+    const { entry } = await entryBeforeReload();
+    stubIdp({ jwksStatus: 500 });
+    await loadIdentity(idpConfig);
+    expect(await checkAfterReload(entry)).toBe("unchecked");
+  });
+
+  it("verifies with the remembered provider and key when the config is unavailable", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    stubIdp({ configStatus: 503, jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it("remembers the provider's audience while its config is unavailable", async () => {
+    const custom = { audience: "my-studio", token: tokenWith({ aud: "my-studio" }) };
+    const { jwksPath } = stubIdp(custom);
+    const entry = await sign(await loadIdentity(idpConfig), { text: "EXT. PIER" }, idpConfig);
+    stubIdp({ configStatus: 503, jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+
+    localStorage.clear();
+    expect(await checkAfterReload(entry)).toBe("unchecked");
+    stubIdp({ ...custom, jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it("loads the config on a new device, once for all entries, and retries after a failure", async () => {
+    const { entry, jwksPath } = await entryBeforeReload();
+    localStorage.clear();
+    vi.resetModules();
+    const fresh = await import("./identity_verify");
+    const audit = () =>
+      Promise.all([entry, entry].map((item) => fresh.checkSignature(item, idpConfig)));
+
+    stubIdp({ configStatus: 503, jwksPath });
+    expect(await audit()).toEqual(["unchecked", "unchecked"]);
+
+    const up = stubIdp({ jwksPath });
+    expect(await audit()).toEqual(["verified", "verified"]);
+    expect(up.requests.map(({ url }) => url)).toEqual([configPath, jwksPath]);
+  });
+
+  it("doesn't accept a new sign-in made with a remembered key that is no longer published", async () => {
+    const { jwksPath } = await entryBeforeReload();
+    stubIdp({ jwksPath, jwksBody: { keys: [] } });
+    vi.resetModules();
+    const reloaded = await import("./identity");
+    expectProviderError(await reloaded.loadIdentity(idpConfig));
   });
 });

@@ -223,13 +223,19 @@ export async function exportArchive(page: Page) {
   return { filename: file.suggestedFilename(), text, archive: JSON.parse(text) as SignedArchive };
 }
 
-/** Runs the app's own `verify()` from the Vite dev server over each signed entry. */
-export function verifyEntries(page: Page, entries: SignedEntry[]) {
-  return page.evaluate(async (signed) => {
-    const modulePath = "/src/lib/identity_verify.ts";
-    const { verify } = await import(/* @vite-ignore */ modulePath);
-    return Promise.all(signed.map((entry: unknown) => verify(entry) as Promise<boolean>));
-  }, entries);
+/**
+ * Runs the app's own `verify()` from the Vite dev server over each signed entry. Entries signed with
+ * an account need the provider's `idpConfigUrl`.
+ */
+export function verifyEntries(page: Page, entries: SignedEntry[], idpConfigUrl?: string) {
+  return page.evaluate(
+    async ({ signed, config }) => {
+      const modulePath = "/src/lib/identity_verify.ts";
+      const { verify } = await import(/* @vite-ignore */ modulePath);
+      return Promise.all(signed.map((entry: unknown) => verify(entry, config) as Promise<boolean>));
+    },
+    { signed: entries, config: { idpConfigUrl } },
+  );
 }
 
 /** Computes the app's base64url SHA-256 digest of a value, as signed edit operations record it. */

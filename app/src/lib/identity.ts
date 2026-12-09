@@ -14,7 +14,7 @@ export type {
   IdentityProfile,
   Signed,
 } from "./identity_types";
-export { verify } from "./identity_verify";
+export { checkSignature, type SignatureStatus, verify } from "./identity_verify";
 
 const makeSelfAssertion = async (device: StoredDevice): Promise<IdentityProfile> => {
   const now = Math.floor(Date.now() / 1000);

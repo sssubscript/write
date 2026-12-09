@@ -8,16 +8,40 @@ import { TabButton } from "./TabButton";
 type SidebarTab = "notes" | "history";
 type SignedAnnotation = ProjectSnapshot["annotations"][number];
 
-/** Re-verifies every signature whenever signed records are added. */
+type Audit = Awaited<ReturnType<LocalProject["audit"]>>;
+
+const firstRecheckMs = 30_000;
+const longestRecheckMs = 5 * 60_000;
+
+/**
+ * Re-verifies every signature whenever signed records are added. While some can't be checked, also
+ * tries again at growing intervals and when the browser comes back online.
+ */
 function useAudit(project: LocalProject | null, snapshot: ProjectSnapshot) {
-  const [audit, setAudit] = useState({ valid: 0, total: 0 });
+  const [audit, setAudit] = useState<Audit>({ valid: 0, failed: 0, unchecked: 0, total: 0 });
   // Re-run when operations, annotations or versions are added.
   useEffect(() => {
     if (!project) return;
-    let active = true;
-    void project.audit().then((result) => active && setAudit(result));
+    let latestRun = 0;
+    let recheckMs = firstRecheckMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = async () => {
+      clearTimeout(timer);
+      latestRun += 1;
+      const thisRun = latestRun;
+      const result = await project.audit();
+      if (thisRun !== latestRun) return;
+      setAudit(result);
+      if (result.unchecked === 0) return;
+      timer = setTimeout(run, recheckMs);
+      recheckMs = Math.min(recheckMs * 2, longestRecheckMs);
+    };
+    void run();
+    window.addEventListener("online", run);
     return () => {
-      active = false;
+      latestRun += 1;
+      clearTimeout(timer);
+      window.removeEventListener("online", run);
     };
   }, [
     project,
@@ -28,15 +52,28 @@ function useAudit(project: LocalProject | null, snapshot: ProjectSnapshot) {
   return audit;
 }
 
-function AuditStamp({ audit }: { audit: { valid: number; total: number } }) {
+const auditMark = ({ failed, unchecked }: Audit) => {
+  if (failed > 0) return { className: "invalid", symbol: "✓" };
+  if (unchecked > 0) return { className: "unchecked", symbol: "?" };
+  return { className: "verified", symbol: "✓" };
+};
+
+const auditDetail = ({ failed, unchecked }: Audit) => {
+  if (unchecked === 0) return "Ed25519 provenance audit";
+  const uncheckedText = `${unchecked} couldn't be checked`;
+  return failed > 0 ? `${failed} failed, ${uncheckedText}` : uncheckedText;
+};
+
+function AuditStamp({ audit }: { audit: Audit }) {
+  const mark = auditMark(audit);
   return (
     <div className="audit-stamp">
-      <span className={audit.total === audit.valid ? "verified" : "invalid"}>✓</span>
+      <span className={mark.className}>{mark.symbol}</span>
       <div>
         <strong>
           {audit.valid}/{audit.total} signatures verified
         </strong>
-        <small>Ed25519 provenance audit</small>
+        <small>{auditDetail(audit)}</small>
       </div>
     </div>
   );
