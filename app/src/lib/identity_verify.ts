@@ -1,3 +1,4 @@
+import type { WriteConfig } from "./config";
 import {
   asArrayBuffer,
   base64ToBytes,
@@ -11,6 +12,7 @@ import {
   unpackJwt,
   validateClaims,
 } from "./identity_jwt";
+import { configuredProvider } from "./identity_provider";
 import type { Author, Signed } from "./identity_types";
 
 // The identity assertion is signed by the device (self-issued) or the identity provider, so its
@@ -20,6 +22,7 @@ const claimsNameAuthor = (claims: Record<string, unknown>, author: Author) =>
 
 type Identity = NonNullable<Author["identity"]>;
 type IdentifiedAuthor = Author & { identity: Identity };
+type VerifyConfig = Pick<WriteConfig, "idpConfigUrl">;
 type JwtParts = ReturnType<typeof unpackJwt>;
 
 /** A self-issued assertion must be signed with EdDSA by the entry's own device key. */
@@ -58,22 +61,27 @@ const providerClaimsBindAuthor = (claims: Record<string, unknown>, author: Ident
   return claims.sub === author.identity.subject && claimsNameAuthor(claims, author);
 };
 
+/**
+ * The issuer and its keys come from the configured provider. An entry names them too, but whoever
+ * wrote it could have named any issuer together with keys of their own.
+ */
 const verifyProviderIssued = async (
   parts: JwtParts,
   author: IdentifiedAuthor,
   signedAt: number,
+  config: VerifyConfig,
 ) => {
-  const { issuer, jwksUri } = author.identity;
+  const { issuer } = author.identity;
   // Checked before the signature, so a mismatch is a failure even when the keys are unavailable.
   validateClaims(parts.claims, { issuer, audience: "subscript-editor" }, undefined, signedAt);
   if (!providerClaimsBindAuthor(parts.claims, author)) return false;
-  return isStoredAssertionSigned(
-    parts,
-    jwksUri || `${issuer}/.well-known/subscript-editor-jwks.json`,
-  );
+  const provider = await configuredProvider(config);
+  if (issuer !== provider.issuer)
+    throw new SigningKeyUnavailableError("The entry's issuer is not the configured provider.");
+  return isStoredAssertionSigned(parts, provider.jwksUri);
 };
 
-const verifyIdentity = async (author: Author, at: string | undefined) => {
+const verifyIdentity = async (author: Author, at: string | undefined, config: VerifyConfig) => {
   // Every entry the editor signs carries an identity assertion; one without it was stripped.
   if (!author.identity) return false;
   const identified = author as IdentifiedAuthor;
@@ -82,7 +90,7 @@ const verifyIdentity = async (author: Author, at: string | undefined) => {
   if (Number.isNaN(signedAt)) return false;
   return author.identity.assurance === "self-issued"
     ? verifySelfIssued(parts, identified, signedAt)
-    : verifyProviderIssued(parts, identified, signedAt);
+    : verifyProviderIssued(parts, identified, signedAt, config);
 };
 
 const noteTextFields = ["paragraphId", "quote", "body", "kind"] as const;
@@ -122,10 +130,16 @@ const signedForms = <T>(entry: Signed<T>) => {
   ];
 };
 
-/** `unchecked` means the provider's key for the entry is unavailable, not that anything is wrong. */
+/**
+ * `unchecked` means there is no trusted key to check the entry with: the provider's key is
+ * unavailable, or the entry names a provider other than the configured one.
+ */
 export type SignatureStatus = "verified" | "failed" | "unchecked";
 
-export async function checkSignature<T>(entry: Signed<T>): Promise<SignatureStatus> {
+export async function checkSignature<T>(
+  entry: Signed<T>,
+  config: VerifyConfig,
+): Promise<SignatureStatus> {
   try {
     const key = await crypto.subtle.importKey(
       "jwk",
@@ -152,10 +166,12 @@ export async function checkSignature<T>(entry: Signed<T>): Promise<SignatureStat
       "createdAt" in (entry.payload as object)
         ? String((entry.payload as { createdAt?: string }).createdAt)
         : undefined;
-    return (await verifyIdentity(entry.author, createdAt)) ? "verified" : "failed";
+    return (await verifyIdentity(entry.author, createdAt, config)) ? "verified" : "failed";
   } catch (error) {
     return error instanceof SigningKeyUnavailableError ? "unchecked" : "failed";
   }
 }
 
-export const verify = async <T>(entry: Signed<T>) => (await checkSignature(entry)) === "verified";
+/** Without a `config` that names a provider, only entries signed as a local device verify. */
+export const verify = async <T>(entry: Signed<T>, config: VerifyConfig = {}) =>
+  (await checkSignature(entry, config)) === "verified";

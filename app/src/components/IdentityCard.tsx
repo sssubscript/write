@@ -108,6 +108,16 @@ function SignInButton({ identity }: { identity: DeviceIdentity | null }) {
   );
 }
 
+/** Why Write signs as the local device when the provider couldn't confirm the account. */
+function IdentityMessage({ identity }: { identity: DeviceIdentity | null }) {
+  if (!identity?.idp.message) return null;
+  return (
+    <div className="identity-status identity-status-error" role="status">
+      {identity.idp.message}
+    </div>
+  );
+}
+
 /** The signed-in account, or this device's local identity, at the foot of the scene panel. */
 export function IdentityCard(props: IdentityProps) {
   const { identity } = props;
@@ -133,6 +143,7 @@ export function IdentityCard(props: IdentityProps) {
           <span>{profile?.username ? `@${profile.username}` : ""}</span>
         </div>
       </div>
+      <IdentityMessage identity={identity} />
     </>
   );
 }

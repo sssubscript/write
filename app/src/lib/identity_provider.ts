@@ -3,12 +3,15 @@ import type { StoredDevice } from "./identity_device";
 import { randomNonce, samePublicJwk } from "./identity_encoding";
 import {
   type IdpConfiguration,
+  normalizeIssuer,
   PROVIDER_TIMEOUT_MS,
+  SigningKeyUnavailableError,
   trustedIdpUrl,
   verifyJwt,
 } from "./identity_jwt";
 import type { IdentityProfile } from "./identity_types";
 import { withReturnAddress } from "./sign_in_return";
+import { rememberedProvider, rememberProvider, type TrustedProvider } from "./trusted_provider";
 
 export type AuthoritativeIdentityResult = {
   identity: IdentityProfile | null;
@@ -23,17 +26,50 @@ export type IdentityTokenClaims = Record<string, unknown> & {
 };
 
 const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> => {
-  const response = await fetch(trustedIdpUrl(idpUrl), {
+  const configUrl = trustedIdpUrl(idpUrl);
+  const response = await fetch(configUrl, {
     cache: "no-store",
     credentials: "include",
     signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("Identity provider configuration is unavailable.");
   const configuration = (await response.json()) as IdpConfiguration;
-  configuration.issuer = trustedIdpUrl(configuration.issuer).replace(/\/$/, "");
+  configuration.issuer = normalizeIssuer(trustedIdpUrl(configuration.issuer));
   configuration.token_endpoint = trustedIdpUrl(configuration.token_endpoint);
   configuration.jwks_uri = trustedIdpUrl(configuration.jwks_uri);
+  rememberProvider(configUrl, { issuer: configuration.issuer, jwksUri: configuration.jwks_uri });
   return configuration;
+};
+
+const pendingProviders = new Map<string, Promise<TrustedProvider>>();
+
+const loadProvider = async (configUrl: string): Promise<TrustedProvider> => {
+  try {
+    const { issuer, jwks_uri } = await fetchIdpConfiguration(configUrl);
+    return { issuer, jwksUri: jwks_uri };
+  } catch (cause) {
+    throw new SigningKeyUnavailableError("The identity provider is unavailable.", { cause });
+  } finally {
+    pendingProviders.delete(configUrl);
+  }
+};
+
+/**
+ * The provider whose account entries this copy of Write can verify. Throws
+ * `SigningKeyUnavailableError` when none is configured, or when its config was never loaded on this
+ * device and can't be now.
+ */
+export const configuredProvider = async ({
+  idpConfigUrl,
+}: Pick<WriteConfig, "idpConfigUrl">): Promise<TrustedProvider> => {
+  if (!idpConfigUrl) throw new SigningKeyUnavailableError("No identity provider is configured.");
+  const configUrl = trustedIdpUrl(idpConfigUrl);
+  const known = rememberedProvider(configUrl);
+  if (known) return known;
+  // Every entry of an audit asks at once, so they share one request.
+  const pending = pendingProviders.get(configUrl) ?? loadProvider(configUrl);
+  pendingProviders.set(configUrl, pending);
+  return pending;
 };
 
 const signInUrlFor = (configuration: IdpConfiguration) => {

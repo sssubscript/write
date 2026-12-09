@@ -25,6 +25,10 @@ export class SigningKeyUnavailableError extends Error {}
 export const PROVIDER_TIMEOUT_MS = 10_000;
 
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
+const jwksReloads = new Map<string, Promise<SigningJwk[]>>();
+/** When a newly fetched key set last lacked a key, by key set URL and `kid`. */
+const missingKeys = new Map<string, number>();
+const missingKeyRetryMs = 60_000;
 
 export const trustedIdpUrl = (value: string, origin = location.origin) => {
   const url = new URL(value, origin);
@@ -73,10 +77,12 @@ const isSignedWith = async (parts: JwtParts, jwk: SigningJwk) => {
 };
 
 /** Checks the signature with the key the provider publishes now, and remembers a key that fits. */
-const isSignedWithPublishedKey = async (parts: JwtParts, jwksUri: string) => {
-  const kid = signingKeyId(parts);
-  const keys = await loadJwks(jwksUri);
-  const jwk = keys.find((key) => key.kid === kid && key.kty === "RSA");
+const isSignedWithPublishedKey = async (
+  parts: JwtParts,
+  jwksUri: string,
+  { newlyIssued }: { newlyIssued: boolean },
+) => {
+  const jwk = await publishedKey(trustedIdpUrl(jwksUri), signingKeyId(parts), newlyIssued);
   if (!jwk) throw new SigningKeyUnavailableError("Identity signing key was not found.");
   const valid = await isSignedWith(parts, jwk);
   if (valid) rememberKey(trustedIdpUrl(jwksUri), jwk);
@@ -92,7 +98,7 @@ export const isStoredAssertionSigned = async (parts: JwtParts, jwksUri: string) 
   const known = rememberedKeys(trustedIdpUrl(jwksUri), signingKeyId(parts));
   for (const jwk of known) if (await isSignedWith(parts, jwk)) return true;
   try {
-    return await isSignedWithPublishedKey(parts, jwksUri);
+    return await isSignedWithPublishedKey(parts, jwksUri, { newlyIssued: false });
   } catch (error) {
     // The named key is known and doesn't fit, so the signature is wrong even without the provider.
     if (known.length && error instanceof SigningKeyUnavailableError) return false;
@@ -107,11 +113,17 @@ export const verifyJwt = async (
   nonce?: string,
 ) => {
   const parts = unpackJwt(token);
-  if (!(await isSignedWithPublishedKey(parts, configuration.jwks_uri)))
+  if (!(await isSignedWithPublishedKey(parts, configuration.jwks_uri, { newlyIssued: true })))
     throw new Error("Identity assertion signature is invalid.");
   validateClaims(parts.claims, configuration, nonce);
   return parts.claims;
 };
+
+/** Drops one trailing slash, which providers may or may not include in their issuer. */
+export const normalizeIssuer = (issuer: string) => issuer.replace(/\/$/, "");
+
+const isIssuedBy = (claims: Record<string, unknown>, issuer: string) =>
+  typeof claims.iss === "string" && normalizeIssuer(claims.iss) === normalizeIssuer(issuer);
 
 export const validateClaims = (
   claims: Record<string, unknown>,
@@ -121,7 +133,7 @@ export const validateClaims = (
 ) => {
   const instant = Math.floor(at / 1000);
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (claims.iss !== configuration.issuer || !audience.includes(configuration.audience))
+  if (!isIssuedBy(claims, configuration.issuer) || !audience.includes(configuration.audience))
     throw new Error("Identity assertion audience is invalid.");
   if (
     typeof claims.exp !== "number" ||
@@ -150,16 +162,47 @@ const fetchJwks = async (uri: string): Promise<SigningJwk[]> => {
   }
 };
 
-const loadJwks = (uri: string): Promise<SigningJwk[]> => {
-  const trustedUri = trustedIdpUrl(uri);
-  if (!jwksCache.has(trustedUri)) {
-    jwksCache.set(
-      trustedUri,
-      fetchJwks(trustedUri).catch((error) => {
-        jwksCache.delete(trustedUri);
-        throw error;
-      }),
-    );
-  }
-  return jwksCache.get(trustedUri)!;
+const loadJwks = (trustedUri: string): Promise<SigningJwk[]> => {
+  const cached = jwksCache.get(trustedUri);
+  if (cached) return cached;
+  const loading = fetchJwks(trustedUri).catch((error) => {
+    jwksCache.delete(trustedUri);
+    throw error;
+  });
+  jwksCache.set(trustedUri, loading);
+  return loading;
+};
+
+/** Fetches the keys again. Callers share one request, and the cached keys stay if it fails. */
+const reloadJwks = (trustedUri: string): Promise<SigningJwk[]> => {
+  const pending = jwksReloads.get(trustedUri);
+  if (pending) return pending;
+  const reloading = fetchJwks(trustedUri)
+    .then((keys) => {
+      jwksCache.set(trustedUri, Promise.resolve(keys));
+      return keys;
+    })
+    .finally(() => jwksReloads.delete(trustedUri));
+  jwksReloads.set(trustedUri, reloading);
+  return reloading;
+};
+
+const findKey = (keys: SigningJwk[], kid: string) =>
+  keys.find((key) => key.kid === kid && key.kty === "RSA");
+
+/**
+ * The provider's key named `kid`. A key missing from the cached set may have been published since,
+ * so the set is fetched again: always for a newly issued token, and at most once a minute per key
+ * for entries, because every audit checks entries whose key was retired.
+ */
+const publishedKey = async (trustedUri: string, kid: string, newlyIssued: boolean) => {
+  const wasCached = jwksCache.has(trustedUri);
+  const held = findKey(await loadJwks(trustedUri), kid);
+  if (held || !wasCached) return held;
+  const missingKey = JSON.stringify([trustedUri, kid]);
+  const missingSince = missingKeys.get(missingKey) ?? Number.NEGATIVE_INFINITY;
+  if (!newlyIssued && Date.now() - missingSince < missingKeyRetryMs) return undefined;
+  const published = findKey(await reloadJwks(trustedUri), kid);
+  if (!published) missingKeys.set(missingKey, Date.now());
+  return published;
 };
