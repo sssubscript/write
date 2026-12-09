@@ -29,7 +29,7 @@ In **Write** mode, each paragraph on the page is one screenplay element: Scene h
 | **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
 | **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
 | **Delete** at the end of a paragraph | Joins the next paragraph onto the end of this one. |
-| **Cmd/Ctrl+Z** | Undo. |
+| **Cmd/Ctrl+Z** | Undo (see [Undo and redo](#undo-and-redo)). |
 | **Cmd/Ctrl+Shift+Z** or **Cmd/Ctrl+Y** | Redo. |
 | **Cmd/Ctrl+S** | Saves a signed version, labelled "Saved with keyboard shortcut" (see [Saving a version](#saving-a-version)). This also works in Annotate mode. |
 
@@ -45,6 +45,18 @@ Two other controls set an element's type:
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
 **Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
+
+### Undo and redo
+
+**Undo** and **Redo** in the toolbar, or **Cmd/Ctrl+Z** and **Cmd/Ctrl+Shift+Z** (or **Cmd/Ctrl+Y**), step back and forward through your changes to the screenplay.
+
+- **What can be undone.** Paragraph text, splitting and joining paragraphs, adding and removing paragraphs, element-type changes (Tab, Shift+Tab, or the element-type select), scene moves, and notes added or removed in Annotate mode. The title, logline, and genres are not undoable; change them back by hand.
+- **How big one step is.** Edits made less than about half a second apart are merged into one step, so a sentence typed without pausing is undone all at once. Pressing Enter, changing an element's type, moving a scene, and adding or removing a paragraph always start a new step.
+- **Write and Annotate modes.** The keyboard shortcuts work only in Write mode. The toolbar **Undo** and **Redo** buttons work in both modes, and in Annotate mode they undo and redo notes as well as text. Both the buttons and the shortcuts are disabled while you preview a version from **History**.
+- **Shared drafts.** Undo reverses only your own edits, never a collaborator's. Your history still includes edits you made before you shared the script, so after a collaborator has made changes, repeated undos can still remove text you wrote earlier, even text a collaborator has since edited around.
+- **When history is cleared.** Undo history lasts only while the script is open in this tab. It is gone after a reload, and it is cleared when you switch to another script, create a new one, import an FDX file, or use **Edit from here** on a saved version (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
+
+Known limitations: after an undo or redo the caret doesn't always return to where the change was ([#233](https://github.com/sssubscript/write/issues/233)), and the browser's own **Undo** (**Edit › Undo** in the menu bar, or **Undo** in the right-click menu) bypasses this history and can undo something different ([#234](https://github.com/sssubscript/write/issues/234)).
 
 ### Pages
 
@@ -385,7 +397,7 @@ The editor shares the host page's window, document, and URL, so a host page shou
 
 - **Secure context required.** Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts) because it creates its device identity with Web Crypto. Serve the host page over HTTPS, or from `localhost` during development. On a plain-`http` origin with any other hostname, the editor shows "Write couldn't open your draft" with a message that it needs HTTPS or localhost.
 - **Moving the element remounts it.** Re-parenting `<subscript-write>` in the DOM fires disconnect and then connect, so the editor unmounts and fully reopens: it loads the identity again, reopens the script, and reconnects to any share room. Don't move the element casually; place it once where it should stay.
-- **Keyboard shortcuts.** Write listens for `keydown` on `window`, but handles a shortcut only when focus is inside the editor, or when nothing on the page has focus and the last click or focus was inside the editor. Shortcuts typed in the host page's own fields are left to the host. For the ones it handles, Write calls `preventDefault`: Ctrl/Cmd+S signs a version of the screenplay (except inside dialogs), and in Write mode Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y undo and redo the screenplay (except inside dialogs, `<input>`, and `<textarea>`). In Annotate mode, plain H, S, R, and C pick a markup tool unless focus is in a text field.
+- **Keyboard shortcuts.** Write listens for `keydown` on `window`, but handles a shortcut only when focus is inside the editor, or when nothing on the page has focus and the last click or focus was inside the editor. Shortcuts typed in the host page's own fields are left to the host. For the ones it handles, Write calls `preventDefault`: Ctrl/Cmd+S signs a version of the screenplay (except inside dialogs), and in Write mode Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y undo and redo your own edits to the screenplay (except inside dialogs, `<input>`, and `<textarea>`; see [Undo and redo](#undo-and-redo)). In Annotate mode, plain H, S, R, and C pick a markup tool unless focus is in a text field.
 - **Styles.** The stylesheet injected into the host `<head>` (as `<style id="subscript-write-styles">`) applies only inside the editor's root element, `.subscript-write`, so host elements that share a class name such as `.topbar` or `.paragraph` aren't restyled. It relies on CSS [`@scope`](https://developer.mozilla.org/docs/Web/CSS/@scope), so the editor needs a browser that supports it.
 - **Shared URL fragment.** The editor reads and rewrites the host page's `location.hash`. A `#room=…` parameter opens and joins that share room, a `hashchange` that adds one switches the editor to it, and sharing or leaving a shared script sets or removes `room` with `history.replaceState` (other fragment parameters are kept). Hosts that route on the fragment should leave the `room` parameter alone and expect these rewrites.
 - **One editor per page.** Mount a single editor per page. Several editors on one page all open the same last-open local script as separate in-memory documents: edits in one don't appear in the others until reload, and one Ctrl/Cmd+S signs a version in each.
