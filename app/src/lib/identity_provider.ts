@@ -37,7 +37,11 @@ const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> 
   configuration.issuer = normalizeIssuer(trustedIdpUrl(configuration.issuer));
   configuration.token_endpoint = trustedIdpUrl(configuration.token_endpoint);
   configuration.jwks_uri = trustedIdpUrl(configuration.jwks_uri);
-  rememberProvider(configUrl, { issuer: configuration.issuer, jwksUri: configuration.jwks_uri });
+  rememberProvider(configUrl, {
+    issuer: configuration.issuer,
+    jwksUri: configuration.jwks_uri,
+    audience: configuration.audience,
+  });
   return configuration;
 };
 
@@ -45,8 +49,8 @@ const pendingProviders = new Map<string, Promise<TrustedProvider>>();
 
 const loadProvider = async (configUrl: string): Promise<TrustedProvider> => {
   try {
-    const { issuer, jwks_uri } = await fetchIdpConfiguration(configUrl);
-    return { issuer, jwksUri: jwks_uri };
+    const { issuer, jwks_uri, audience } = await fetchIdpConfiguration(configUrl);
+    return { issuer, jwksUri: jwks_uri, audience };
   } catch (cause) {
     throw new SigningKeyUnavailableError("The identity provider is unavailable.", { cause });
   } finally {
