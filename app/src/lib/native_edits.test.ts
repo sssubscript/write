@@ -49,6 +49,8 @@ const editing = () => {
   const project = {
     updateParagraph: vi.fn(),
     deleteParagraph: vi.fn(async () => undefined),
+    undo: vi.fn(),
+    redo: vi.fn(),
   };
   const target: ScreenplayEditing = {
     project: project as unknown as LocalProject,
@@ -137,5 +139,24 @@ describe("guardNativeEdit", () => {
     window.getSelection()?.addRange(rangeOver([heading, 4], [action, 4]));
     guardNativeEdit(beforeInput("deleteContent", []), target);
     expect(project.updateParagraph).toHaveBeenCalledWith("p1", "INT. walks in.");
+  });
+
+  it.each([
+    ["historyUndo", "undo"],
+    ["historyRedo", "redo"],
+  ] as const)("runs the document's %s history instead of the browser's", (inputType, action) => {
+    const [heading] = renderParagraphs();
+    const { target, project } = editing();
+    const event = beforeInput(inputType, [rangeOver([heading, 4], [heading, 4])]);
+    guardNativeEdit(event, target);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(project[action]).toHaveBeenCalledOnce();
+    expect(project.updateParagraph).not.toHaveBeenCalled();
+  });
+
+  it("cancels the browser's undo without a document to undo", () => {
+    const event = beforeInput("historyUndo", []);
+    guardNativeEdit(event, null);
+    expect(event.preventDefault).toHaveBeenCalled();
   });
 });

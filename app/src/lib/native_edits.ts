@@ -39,15 +39,51 @@ const selectRange = (range: AbstractRange) => {
   selection.addRange(live);
 };
 
+// The browser's own Undo and Redo (Edit › Undo, the context menu, `execCommand("undo")`) would
+// replay its contentEditable history, which Write's key handlers bypass, so they run Write's.
+const historyActions: Record<string, "undo" | "redo"> = {
+  historyUndo: "undo",
+  historyRedo: "redo",
+};
+
+/**
+ * Undoes the browser's own Undo or Redo after it has changed the page, for the script-run
+ * `execCommand("undo")` and `execCommand("redo")`, which skip `beforeinput`: puts every paragraph
+ * back to the document's text, then runs the document's undo history instead. React writes a
+ * paragraph's text with `textContent`, so restoring it the same way keeps React in step. Returns
+ * whether `event` was such an input.
+ */
+export const revertNativeHistoryInput = (
+  event: InputEvent,
+  host: HTMLElement,
+  editing: ScreenplayEditing,
+) => {
+  const historyAction = historyActions[event.inputType];
+  if (!historyAction) return false;
+  const texts = new Map(editing.paragraphs.map((paragraph) => [paragraph.id, paragraph.text]));
+  for (const editor of host.querySelectorAll<HTMLElement>(paragraphEditorSelector)) {
+    const text = texts.get(editor.dataset.paragraphId ?? "");
+    if (text !== undefined && editor.textContent !== text) editor.textContent = text;
+  }
+  editing.project[historyAction]();
+  return true;
+};
+
 /**
  * Keeps native edits that bypass the key handlers, such as IME and on-screen keyboard input,
  * spellcheck replacements, the context menu's Delete, and drag and drop, from changing the page
  * beyond one paragraph's text. React owns the paragraph elements, so a browser edit that
  * removes one leaves React to remove it again later, which throws `NotFoundError` from
  * `removeChild`. Such an edit is applied to the document instead when it deletes or types text,
- * and cancelled otherwise.
+ * and cancelled otherwise. The browser's Undo and Redo run the document's undo history instead.
  */
 export const guardNativeEdit = (event: InputEvent, editing: ScreenplayEditing | null) => {
+  const historyAction = historyActions[event.inputType];
+  if (historyAction) {
+    event.preventDefault();
+    editing?.project[historyAction]();
+    return;
+  }
   const ranges = editRanges(event);
   if (!editsBeyondOneParagraph(ranges)) return;
   event.preventDefault();
