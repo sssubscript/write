@@ -87,9 +87,12 @@ async function expectAllVerified(page: Page) {
   return entries;
 }
 
-/** Forgets the provider keys this browser has used, as if the script were opened on a new device. */
-const forgetProviderKeys = (page: Page) =>
-  page.evaluate(() => localStorage.removeItem("subscript.editor.provider-keys.v1"));
+/** Forgets the provider and its keys, as if the script were opened on a new device. */
+const forgetProvider = (page: Page) =>
+  page.evaluate(() => {
+    localStorage.removeItem("subscript.editor.trusted-providers.v1");
+    localStorage.removeItem("subscript.editor.provider-keys.v1");
+  });
 
 test.describe("signed in", () => {
   test("the card shows the account, and its signatures verify before and after a reload", async ({
@@ -292,7 +295,7 @@ test.describe("provider failures", () => {
     const { length } = await expectAllVerified(page);
 
     provider.network = "unreachable";
-    await forgetProviderKeys(page);
+    await forgetProvider(page);
     await reloadDraft(page);
     await expect(auditStamp(page)).toContainText(`0/${length} signatures verified`);
     await expect(auditStamp(page)).toContainText(`${length} couldn't be checked`);
@@ -354,7 +357,7 @@ test.describe("provider configuration and keys", () => {
     await expectAllVerified(page);
   });
 
-  test.fixme("an entry naming the real issuer with someone else's keys fails (#211)", async ({
+  test("an entry naming the real issuer with someone else's keys fails (#211)", async ({
     page,
     provider,
   }) => {
@@ -402,6 +405,14 @@ test.describe("provider configuration and keys", () => {
     );
     expect(forged.author.identity).toEqual(author.identity);
 
-    expect(await verifyEntries(page, [note, forged])).toEqual([true, false]);
+    const rogueRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url() === rogueJwksUri) rogueRequests.push(request.url());
+    });
+    expect(await verifyEntries(page, [note, forged], "/write/identity/config")).toEqual([
+      true,
+      false,
+    ]);
+    expect(rogueRequests).toEqual([]);
   });
 });

@@ -635,7 +635,7 @@ export class LocalProject {
       ...this.annotationStore.toArray(),
       ...this.checkpointStore.toArray(),
     ];
-    const results = await Promise.all(entries.map(checkSignature));
+    const results = await Promise.all(entries.map((entry) => checkSignature(entry, this.config)));
     const count = (status: SignatureStatus) => results.filter((result) => result === status).length;
     return {
       valid: count("verified"),
