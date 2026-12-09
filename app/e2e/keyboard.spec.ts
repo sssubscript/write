@@ -119,6 +119,51 @@ test("Undo after Tab restores the previous element type", async ({ page }) => {
   ]);
 });
 
+// Edit › Undo and the context menu's Undo send a cancelable `beforeinput`; script-run
+// `execCommand` skips it and changes the page before its `input`. Both run Write's undo history.
+const nativeHistory = (page: Page, command: "undo" | "redo") =>
+  page.evaluate((name) => document.execCommand(name), command);
+
+const menuHistory = (page: Page, inputType: "historyUndo" | "historyRedo") =>
+  page.evaluate((type) => {
+    const event = new InputEvent("beforeinput", {
+      inputType: type,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.querySelector(".paragraph-editor")?.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, inputType);
+
+test("the browser's own Undo and Redo run Write's undo history", async ({ page }) => {
+  const expectHeading = (text: string) =>
+    expect.poll(() => renderedParagraphs(page)).toEqual([{ type: "scene-heading", text }]);
+  await typeParagraphs(page, ["INT. HOUSE"]);
+  // Pause past the undo manager's 500 ms capture window so each typing run is its own step.
+  await page.waitForTimeout(600);
+  await page.keyboard.type(" - DAY");
+  await page.waitForTimeout(600);
+
+  expect(await menuHistory(page, "historyUndo")).toBe(true);
+  await expectHeading("INT. HOUSE");
+  expect(await menuHistory(page, "historyRedo")).toBe(true);
+  await expectHeading("INT. HOUSE - DAY");
+
+  await nativeHistory(page, "undo");
+  await expectHeading("INT. HOUSE");
+  await nativeHistory(page, "redo");
+  await expectHeading("INT. HOUSE - DAY");
+  await page.waitForTimeout(600);
+  await page.keyboard.type("!");
+  await page.waitForTimeout(600);
+  // After Write's own undo, the browser's Undo keeps stepping back through Write's history.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectHeading("INT. HOUSE - DAY");
+  await nativeHistory(page, "undo");
+
+  await expectParagraphsSaved(page, [{ type: "scene-heading", text: "INT. HOUSE" }]);
+});
+
 test("Tab keeps the caret where it was so typing continues in place", async ({ page }) => {
   await typeParagraphs(page, ["ONE", "two", "three"]);
   await moveCaretInParagraph(page, "start");
