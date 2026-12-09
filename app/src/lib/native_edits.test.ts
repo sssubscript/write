@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScreenplayParagraph } from "./fdx";
-import { editsBeyondOneParagraph, guardNativeEdit } from "./native_edits";
+import { editsBeyondOneParagraph, guardNativeEdit, revertNativeHistoryInput } from "./native_edits";
 import type { LocalProject } from "./project";
 import type { ScreenplayEditing } from "./screenplay_editing";
 
@@ -158,5 +158,39 @@ describe("guardNativeEdit", () => {
     const event = beforeInput("historyUndo", []);
     guardNativeEdit(event, null);
     expect(event.preventDefault).toHaveBeenCalled();
+  });
+});
+
+describe("revertNativeHistoryInput", () => {
+  const input = (inputType: string) => ({ inputType }) as InputEvent;
+  const hostOf = (text: Text) =>
+    text.parentElement?.closest(".paragraph")?.parentElement as HTMLElement;
+
+  it("restores the page and runs the document's history after the browser's own undo", () => {
+    const [heading, action] = renderParagraphs();
+    const host = hostOf(heading);
+    heading.data = "INT. HOUSE - DA";
+    const { target, project } = editing();
+    expect(revertNativeHistoryInput(input("historyUndo"), host, target)).toBe(true);
+    expect(host.querySelector('[data-paragraph-id="p1"]')?.textContent).toBe("INT. HOUSE - DAY");
+    expect(action.parentElement?.textContent).toBe("Mara walks in.");
+    expect(project.undo).toHaveBeenCalledOnce();
+    expect(project.updateParagraph).not.toHaveBeenCalled();
+  });
+
+  it("runs the document's redo after the browser's own redo", () => {
+    const [heading] = renderParagraphs();
+    const host = hostOf(heading);
+    const { target, project } = editing();
+    expect(revertNativeHistoryInput(input("historyRedo"), host, target)).toBe(true);
+    expect(project.redo).toHaveBeenCalledOnce();
+  });
+
+  it("leaves other input to be synced", () => {
+    const [heading] = renderParagraphs();
+    const host = hostOf(heading);
+    const { target, project } = editing();
+    expect(revertNativeHistoryInput(input("insertText"), host, target)).toBe(false);
+    expect(project.undo).not.toHaveBeenCalled();
   });
 });
