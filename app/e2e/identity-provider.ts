@@ -50,6 +50,7 @@ export class StubProvider {
   issuedTokens = 0;
   /** The URL and body of every request, joined, including sign-in page loads. */
   readonly requests: string[] = [];
+  private held: Route[] = [];
 
   async attach(page: Page) {
     await page.route("**/write/identity/*", (route) => this.answer(route));
@@ -85,7 +86,20 @@ export class StubProvider {
   private async answer(route: Route) {
     this.record(route);
     if (this.network === "unreachable") return route.abort("connectionrefused");
-    if (this.network === "hanging") return;
+    if (this.network === "hanging") {
+      this.held.push(route);
+      return;
+    }
+    return this.respond(route);
+  }
+
+  /** Answers the requests left hanging, and any later ones, normally. */
+  async recover() {
+    this.network = "up";
+    await Promise.all(this.held.splice(0).map((route) => this.respond(route)));
+  }
+
+  private respond(route: Route) {
     switch (new URL(route.request().url()).pathname) {
       case "/write/identity/config":
         return route.fulfill({

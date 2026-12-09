@@ -23,7 +23,8 @@ export type Author = {
 export type DeviceIdentity = Author & {
   privateKey: CryptoKey;
   idp: {
-    status: "authoritative" | "signed-out" | "error";
+    /** `pending` while the provider has yet to answer and the device identity stands in. */
+    status: "authoritative" | "signed-out" | "error" | "pending";
     message?: string;
     signInUrl?: string;
     csrfToken?: string;

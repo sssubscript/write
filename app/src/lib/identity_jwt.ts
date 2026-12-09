@@ -21,7 +21,9 @@ type JwtParts = {
 /** The key an assertion names can't be had, so its signature is neither valid nor invalid. */
 export class SigningKeyUnavailableError extends Error {}
 
-const jwksTimeoutMs = 10_000;
+/** How long one request to the identity provider may take before it counts as failed. */
+export const PROVIDER_TIMEOUT_MS = 10_000;
+
 const jwksCache = new Map<string, Promise<SigningJwk[]>>();
 const jwksReloads = new Map<string, Promise<SigningJwk[]>>();
 /** When a newly fetched key set last lacked a key, by key set URL and `kid`. */
@@ -159,7 +161,7 @@ const fetchJwks = async (uri: string): Promise<SigningJwk[]> => {
   try {
     const response = await fetch(uri, {
       cache: "no-store",
-      signal: AbortSignal.timeout(jwksTimeoutMs),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`The key set answered ${response.status}.`);
     const body = (await response.json()) as { keys?: SigningJwk[] };

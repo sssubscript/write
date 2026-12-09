@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import type { ScreenplayParagraph } from "../lib/fdx";
-import { type DeviceIdentity, insecureContextMessage, loadIdentity } from "../lib/identity";
+import { type DeviceIdentity, insecureContextMessage, openIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
   initialScriptId,
@@ -24,6 +24,8 @@ type SessionGuard = { active: boolean; opened: LocalProject | null };
 
 type SessionOptions = {
   config: WriteConfig;
+  /** The identity in use when switching scripts. */
+  identity: DeviceIdentity | null;
   projectId: string;
   room: string | null;
   title: string;
@@ -43,12 +45,14 @@ async function openSession(
   guard: SessionGuard,
   options: SessionOptions,
   onOpened: (identity: DeviceIdentity, project: LocalProject) => void,
+  onIdentity: (identity: DeviceIdentity) => void,
 ) {
-  const identity = await loadIdentity(options.config).catch((error) => {
+  const opening = await openIdentity(options.config, options.identity).catch((error) => {
     if (guard.active) throw error;
     return null;
   });
-  if (!guard.active || !identity) return;
+  if (!guard.active || !opening) return;
+  const { identity, late } = opening;
   const project = await LocalProject.open(identity, options.config, {
     projectId: options.projectId,
     initialTitle: options.title,
@@ -59,6 +63,11 @@ async function openSession(
   if (!guard.active) return project.destroy();
   if (importedParagraphs(options)) options.pendingImport.current = null;
   onOpened(identity, project);
+  // The provider answered after the script opened, so switch the open script to its answer.
+  const answer = await late?.catch(() => null);
+  if (!guard.active || !answer) return;
+  project.setIdentity(answer);
+  onIdentity(answer);
 }
 
 const sharedRoom = () => new URLSearchParams(location.hash.slice(1)).get("room");
@@ -133,6 +142,8 @@ export function useProjectSession(
   onLeave: () => void = () => {},
 ) {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
+  const currentIdentity = useRef(identity);
+  currentIdentity.current = identity;
   const [project, setProject] = useState<LocalProject | null>(null);
   // The share room in the URL, if any.
   const [room, setRoom] = useState(returnedRoom);
@@ -154,14 +165,22 @@ export function useProjectSession(
   useEffect(() => {
     const guard: SessionGuard = { active: true, opened: null };
     const joined = joinedRoom(room, projectId);
-    const options = { config, projectId, room: joined, title: pendingProjectTitle, pendingImport };
+    const options = {
+      config,
+      identity: currentIdentity.current,
+      projectId,
+      room: joined,
+      title: pendingProjectTitle,
+      pendingImport,
+    };
     setOpenError(null);
-    openSession(guard, options, (loadedIdentity, loadedProject) => {
+    const onOpened = (loadedIdentity: DeviceIdentity, loadedProject: LocalProject) => {
       setIdentity(loadedIdentity);
       setProject(loadedProject);
       focus.setFocusParagraphId(loadedProject.snapshot().paragraphs[0]?.id || null);
       joinSharedRoom(loadedProject, joined, analytics);
-    }).catch((error: unknown) => {
+    };
+    openSession(guard, options, onOpened, setIdentity).catch((error: unknown) => {
       if (!guard.active) return;
       console.error(error);
       setOpenError(openErrorMessage(error));

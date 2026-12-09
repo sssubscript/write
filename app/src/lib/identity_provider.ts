@@ -4,6 +4,7 @@ import { randomNonce, samePublicJwk } from "./identity_encoding";
 import {
   type IdpConfiguration,
   normalizeIssuer,
+  PROVIDER_TIMEOUT_MS,
   SigningKeyUnavailableError,
   trustedIdpUrl,
   verifyJwt,
@@ -24,15 +25,12 @@ export type IdentityTokenClaims = Record<string, unknown> & {
   exp: number;
 };
 
-const fetchIdpConfiguration = async (
-  idpUrl: string,
-  signal?: AbortSignal,
-): Promise<IdpConfiguration> => {
+const fetchIdpConfiguration = async (idpUrl: string): Promise<IdpConfiguration> => {
   const configUrl = trustedIdpUrl(idpUrl);
   const response = await fetch(configUrl, {
     cache: "no-store",
     credentials: "include",
-    signal,
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("Identity provider configuration is unavailable.");
   const configuration = (await response.json()) as IdpConfiguration;
@@ -47,13 +45,11 @@ const fetchIdpConfiguration = async (
   return configuration;
 };
 
-const configTimeoutMs = 10_000;
 const pendingProviders = new Map<string, Promise<TrustedProvider>>();
 
 const loadProvider = async (configUrl: string): Promise<TrustedProvider> => {
   try {
-    const signal = AbortSignal.timeout(configTimeoutMs);
-    const { issuer, jwks_uri, audience } = await fetchIdpConfiguration(configUrl, signal);
+    const { issuer, jwks_uri, audience } = await fetchIdpConfiguration(configUrl);
     return { issuer, jwksUri: jwks_uri, audience };
   } catch (cause) {
     throw new SigningKeyUnavailableError("The identity provider is unavailable.", { cause });
@@ -96,6 +92,7 @@ const requestIdentityToken = async (
     credentials: "include",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": configuration.csrf_token || "" },
     body: JSON.stringify({ device_jwk: device.publicKey, nonce }),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("Identity provider rejected this device key.");
   const { token } = (await response.json()) as { token?: string };
