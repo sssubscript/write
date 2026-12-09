@@ -115,12 +115,15 @@ test.describe("signed in", () => {
     provider.tokenLifetimeSeconds = 30;
     await openSignedIn(page);
     provider.tokenDelayMs = 500;
-    const issued = provider.issuedTokens;
+    const identityRequests = () =>
+      provider.requests.filter((request) => request.includes("/write/identity/")).length;
+    const requested = identityRequests();
     await typeParagraphs(page, SCENE);
+    // A refresh was asked for while typing, and each answer takes 500 ms.
+    expect(identityRequests()).toBeGreaterThan(requested);
     await expect
       .poll(async () => (await renderedParagraphs(page)).map(({ text }) => text))
       .toEqual(SCENE);
-    expect(provider.issuedTokens).toBeGreaterThan(issued);
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 
