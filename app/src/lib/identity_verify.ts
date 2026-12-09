@@ -7,6 +7,7 @@ import {
   samePublicJwk,
 } from "./identity_encoding";
 import {
+  defaultAudience,
   isStoredAssertionSigned,
   SigningKeyUnavailableError,
   unpackJwt,
@@ -14,6 +15,7 @@ import {
 } from "./identity_jwt";
 import { configuredProvider } from "./identity_provider";
 import type { Author, Signed } from "./identity_types";
+import type { TrustedProvider } from "./trusted_provider";
 
 // The identity assertion is signed by the device (self-issued) or the identity provider, so its
 // claims fix the author's display name, and for a self-issued assertion the device id as well.
@@ -39,7 +41,7 @@ const verifySelfIssued = async (parts: JwtParts, author: IdentifiedAuthor, signe
     return false;
   validateClaims(
     parts.claims,
-    { issuer: author.identity.issuer, audience: "subscript-editor" },
+    { issuer: author.identity.issuer, audience: defaultAudience },
     undefined,
     signedAt,
   );
@@ -62,8 +64,8 @@ const providerClaimsBindAuthor = (claims: Record<string, unknown>, author: Ident
 };
 
 /**
- * The issuer and its keys come from the configured provider. An entry names them too, but whoever
- * wrote it could have named any issuer together with keys of their own.
+ * The issuer, its keys and its audience come from the configured provider. An entry names an issuer
+ * and keys too, but whoever wrote it could have named any issuer together with keys of their own.
  */
 const verifyProviderIssued = async (
   parts: JwtParts,
@@ -72,14 +74,36 @@ const verifyProviderIssued = async (
   config: VerifyConfig,
 ) => {
   const { issuer } = author.identity;
+  let provider: TrustedProvider | undefined;
+  let unavailable: SigningKeyUnavailableError | undefined;
+  try {
+    provider = await configuredProvider(config);
+  } catch (error) {
+    if (!(error instanceof SigningKeyUnavailableError)) throw error;
+    unavailable = error;
+  }
   // Checked before the signature, so a mismatch is a failure even when the keys are unavailable.
-  validateClaims(parts.claims, { issuer, audience: "subscript-editor" }, undefined, signedAt);
+  // Without the provider, the audience can't be judged, so only the rest is.
+  const audience = provider ? acceptedAudiences(provider) : claimedAudiences(parts);
+  validateClaims(parts.claims, { issuer, audience }, undefined, signedAt);
   if (!providerClaimsBindAuthor(parts.claims, author)) return false;
-  const provider = await configuredProvider(config);
+  if (!provider) throw unavailable;
   if (issuer !== provider.issuer)
     throw new SigningKeyUnavailableError("The entry's issuer is not the configured provider.");
   return isStoredAssertionSigned(parts, provider.jwksUri);
 };
+
+/**
+ * The configured audience, plus the default so that entries signed before a provider changed its
+ * audience still verify.
+ */
+const acceptedAudiences = (provider: TrustedProvider) =>
+  provider.audience ? [provider.audience, defaultAudience] : [defaultAudience];
+
+const claimedAudiences = ({ claims }: JwtParts) =>
+  (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter(
+    (value): value is string => typeof value === "string",
+  );
 
 const verifyIdentity = async (author: Author, at: string | undefined, config: VerifyConfig) => {
   // Every entry the editor signs carries an identity assertion; one without it was stripped.

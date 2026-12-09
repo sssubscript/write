@@ -66,6 +66,7 @@ let impostor: RsaSigner;
 
 type IdpOptions = {
   issuer?: string;
+  audience?: string;
   configStatus?: number;
   tokenStatus?: number;
   jwksStatus?: number;
@@ -87,7 +88,7 @@ const stubIdp = (options: IdpOptions = {}) => {
       return new Response(
         JSON.stringify({
           issuer: options.issuer ?? location.origin,
-          audience: "subscript-editor",
+          audience: options.audience ?? "subscript-editor",
           token_endpoint: tokenPath,
           jwks_uri: jwksPath,
           csrf_token: "csrf-123",
@@ -495,6 +496,30 @@ describe("verify", () => {
     ).toBe(false);
   });
 
+  it("verifies records signed for the audience the provider's config names", async () => {
+    stubIdp({ audience: "my-studio", token: tokenWith({ aud: "my-studio" }) });
+    const identity = await loadIdentity(idpConfig);
+    expect(identity.idp.status).toBe("authoritative");
+    const entry = await sign(identity, { text: "EXT. PIER" }, idpConfig);
+    expect(await verify(entry, idpConfig)).toBe(true);
+
+    // A signed-out reader gets the audience from the config as well.
+    stubIdp({ audience: "my-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await verify(entry, idpConfig)).toBe(true);
+
+    stubIdp({ audience: "another-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await checkSignature(entry, idpConfig)).toBe("failed");
+  });
+
+  it("still verifies default-audience records after the provider changes its audience", async () => {
+    const { entry } = await authoritativeEntry();
+    stubIdp({ audience: "my-studio", authenticated: false });
+    await loadIdentity(idpConfig);
+    expect(await verify(entry, idpConfig)).toBe(true);
+  });
+
   it("rejects a record whose timestamp cannot be parsed", async () => {
     const identity = await loadIdentity({});
     const entry = await sign(identity, { text: "O.S.", createdAt: "not a date" }, {});
@@ -685,6 +710,19 @@ describe("checkSignature without the provider's current keys", () => {
   it("verifies with the remembered provider and key when the config is unavailable", async () => {
     const { entry, jwksPath } = await entryBeforeReload();
     stubIdp({ configStatus: 503, jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+  });
+
+  it("remembers the provider's audience while its config is unavailable", async () => {
+    const custom = { audience: "my-studio", token: tokenWith({ aud: "my-studio" }) };
+    const { jwksPath } = stubIdp(custom);
+    const entry = await sign(await loadIdentity(idpConfig), { text: "EXT. PIER" }, idpConfig);
+    stubIdp({ configStatus: 503, jwksPath });
+    expect(await checkAfterReload(entry)).toBe("verified");
+
+    localStorage.clear();
+    expect(await checkAfterReload(entry)).toBe("unchecked");
+    stubIdp({ ...custom, jwksPath });
     expect(await checkAfterReload(entry)).toBe("verified");
   });
 

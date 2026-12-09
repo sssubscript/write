@@ -117,21 +117,31 @@ export const verifyJwt = async (
   return parts.claims;
 };
 
+/** The audience of identity assertions the editor issues itself, and the usual one for providers. */
+export const defaultAudience = "subscript-editor";
+
 /** Drops one trailing slash, which providers may or may not include in their issuer. */
 export const normalizeIssuer = (issuer: string) => issuer.replace(/\/$/, "");
 
 const isIssuedBy = (claims: Record<string, unknown>, issuer: string) =>
   typeof claims.iss === "string" && normalizeIssuer(claims.iss) === normalizeIssuer(issuer);
 
+/** What an assertion is checked against. With several audiences, it needs to name one of them. */
+type ExpectedClaims = { issuer: string; audience: string | string[] };
+
 export const validateClaims = (
   claims: Record<string, unknown>,
-  configuration: Pick<IdpConfiguration, "issuer" | "audience">,
+  configuration: ExpectedClaims,
   nonce?: string,
   at = Date.now(),
 ) => {
   const instant = Math.floor(at / 1000);
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!isIssuedBy(claims, configuration.issuer) || !audience.includes(configuration.audience))
+  const accepted = [configuration.audience].flat();
+  if (
+    !isIssuedBy(claims, configuration.issuer) ||
+    !accepted.some((expected) => audience.includes(expected))
+  )
     throw new Error("Identity assertion audience is invalid.");
   if (
     typeof claims.exp !== "number" ||

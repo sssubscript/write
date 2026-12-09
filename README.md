@@ -457,7 +457,7 @@ Write sends a `GET` with cookies when it loads and each time it needs a new toke
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `issuer` | Yes | The provider's URL, with or without a trailing slash. |
-| `audience` | Yes | The value the token's `aud` claim must contain. Use `subscript-editor` (see [limits](#current-identity-provider-limits)). |
+| `audience` | Yes | The value the token's `aud` claim must contain. The signature audit also accepts `subscript-editor`, so entries signed with it still verify after you switch to another value. |
 | `token_endpoint` | Yes | Where Write requests a token. |
 | `jwks_uri` | Yes | Where Write loads the keys that verify tokens. |
 | `sign_in_endpoint` | No | The sign-in page. Without it there is no **Sign In** button. Write adds a `return_to` query parameter (see [Returning from sign-in](#returning-from-sign-in)). |
@@ -523,12 +523,11 @@ The session cookie must also be one the browser sends on cross-origin requests. 
 
 If the config, token, or key request fails, or the token doesn't pass the checks above, Write signs as the local device. The identity card shows the device name and the **Local device** badge, with no **Sign In** button, and a message below the card says the account could not be verified. The same happens when a token refresh fails while a script is open: entries signed from then on carry the device name. Reload the page to try the provider again. A provider that accepts the request but never answers keeps the script from opening ([#209](https://github.com/sssubscript/write/issues/209)).
 
-The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it checks that the token was valid when the entry was signed, and that one of the provider's keys signed it. The issuer and the key set address always come from the config at `VITE_EDITOR_IDP_CONFIG_URL` (`idpConfigUrl` when embedded), never from the entry. An entry from any other issuer counts as "couldn't be checked", and so does every account entry when no provider is configured. Each browser remembers the config's issuer and key set address, and the keys that have verified a token, so entries signed with those keys still verify while the provider is unreachable. If the config or the key isn't remembered and can't be loaded within 10 seconds, the entry counts as "couldn't be checked", not as failed. Entries signed as the local device verify without the provider.
+The signature audit (see [Signatures](#signatures)) also needs the provider. To verify an entry signed with an account, it checks that the token was valid when the entry was signed, and that one of the provider's keys signed it. The issuer, the key set address, and the expected audience always come from the config at `VITE_EDITOR_IDP_CONFIG_URL` (`idpConfigUrl` when embedded), never from the entry. An entry from any other issuer counts as "couldn't be checked", and so does every account entry when no provider is configured. Each browser remembers the config's issuer, key set address, and audience, and the keys that have verified a token, so entries signed with those keys still verify while the provider is unreachable. If the config or the key isn't remembered and can't be loaded within 10 seconds, the entry counts as "couldn't be checked", not as failed. Entries signed as the local device verify without the provider.
 
 ### Current identity provider limits
 
 - **Changing the issuer.** Keep `issuer` the same. After a change, entries signed under the old issuer show as "couldn't be checked". You can move the key set to a new `jwks_uri` as long as it still has the old keys.
-- **Audience.** Use `subscript-editor`. Sign-in works with another `audience`, but the audit then reports every entry signed with the account as failed ([#210](https://github.com/sssubscript/write/issues/210)).
 - **Old keys.** Keep every key you have signed tokens with in the key set. Once a key is no longer published, its entries verify only in browsers that have already used that key, and elsewhere they show as "couldn't be checked". Removing a leaked key from the key set doesn't make those browsers stop accepting entries signed with it, but new sign-ins always need a published key.
 
 ## Project layout

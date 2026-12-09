@@ -1,14 +1,19 @@
-// The issuer and key set address of each configured identity provider, as its own config endpoint
-// gave them. Account entries are checked against these, never against what an entry says.
+// The issuer, key set address and audience of each configured identity provider, as its own config
+// endpoint gave them. Account entries are checked against these, never against what an entry says.
 
-export type TrustedProvider = { issuer: string; jwksUri: string };
+/** `audience` is missing for providers remembered before it was recorded. */
+export type TrustedProvider = { issuer: string; jwksUri: string; audience?: string };
 
 const storageKey = "subscript.editor.trusted-providers.v1";
 const loadedProviders = new Map<string, TrustedProvider>();
 
 const isTrustedProvider = (value: unknown): value is TrustedProvider => {
   const provider = value as Partial<TrustedProvider> | null | undefined;
-  return typeof provider?.issuer === "string" && typeof provider.jwksUri === "string";
+  return (
+    typeof provider?.issuer === "string" &&
+    typeof provider.jwksUri === "string" &&
+    (provider.audience === undefined || typeof provider.audience === "string")
+  );
 };
 
 const readProviders = (): Record<string, unknown> => {
