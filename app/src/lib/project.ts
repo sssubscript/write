@@ -432,13 +432,15 @@ export class LocalProject {
     const paragraph: ScreenplayParagraph = { id: crypto.randomUUID(), type, text: "" };
     const createdAt = new Date().toISOString();
     this.logWhenSigned(
-      digest(placement(paragraph)).then((after): EditOperation => ({
-        id: crypto.randomUUID(),
-        kind: "insert",
-        paragraphId: paragraph.id,
-        after,
-        createdAt,
-      })),
+      digest(placement(paragraph)).then(
+        (after): EditOperation => ({
+          id: crypto.randomUUID(),
+          kind: "insert",
+          paragraphId: paragraph.id,
+          after,
+          createdAt,
+        }),
+      ),
     );
     this.doc.transact(() => {
       insertParagraphAt(this.paragraphStore, index, mapParagraph(paragraph));
@@ -488,14 +490,16 @@ export class LocalProject {
       text: paragraphText(paragraphs[index]),
     };
     this.logWhenSigned(
-      Promise.all([digest(deleted), digest(null)]).then(([before, after]): EditOperation => ({
-        id: crypto.randomUUID(),
-        kind: "delete",
-        paragraphId: id,
-        before,
-        after,
-        createdAt,
-      })),
+      Promise.all([digest(deleted), digest(null)]).then(
+        ([before, after]): EditOperation => ({
+          id: crypto.randomUUID(),
+          kind: "delete",
+          paragraphId: id,
+          before,
+          after,
+          createdAt,
+        }),
+      ),
     );
     this.doc.transact(() => {
       removeParagraph(this.paragraphStore, paragraphs[index]);
@@ -513,14 +517,16 @@ export class LocalProject {
     if (!paragraph || paragraph.get("type") === type) return;
     const createdAt = new Date().toISOString();
     this.logWhenSigned(
-      Promise.all([digest(paragraph.get("type")), digest(type)]).then(([before, after]): EditOperation => ({
-        id: crypto.randomUUID(),
-        kind: "type",
-        paragraphId: id,
-        before,
-        after,
-        createdAt,
-      })),
+      Promise.all([digest(paragraph.get("type")), digest(type)]).then(
+        ([before, after]): EditOperation => ({
+          id: crypto.randomUUID(),
+          kind: "type",
+          paragraphId: id,
+          before,
+          after,
+          createdAt,
+        }),
+      ),
     );
     this.doc.transact(() => {
       setParagraphType(this.paragraphStore, paragraph, type);

@@ -41,26 +41,6 @@ async function openSignedIn(page: Page) {
   await expect(verifiedBadge(page)).toBeVisible();
 }
 
-/**
- * Types SCENE when every signature requests a token. Enter moves the caret only once the new
- * paragraph is signed, so this waits for the caret before typing the next one.
- */
-async function typeSceneWithRefreshes(page: Page) {
-  await page.locator(".paragraph-editor").first().click();
-  for (const [index, text] of SCENE.entries()) {
-    if (index > 0) await page.keyboard.press("Enter");
-    await page.waitForFunction((expected) => {
-      const anchor = window.getSelection()?.anchorNode;
-      const editors = [...document.querySelectorAll(".paragraph-editor")];
-      return editors.findIndex((editor) => editor.contains(anchor ?? null)) === expected;
-    }, index);
-    await page.keyboard.type(text);
-  }
-  await expect
-    .poll(async () => (await renderedParagraphs(page)).map(({ text }) => text))
-    .toEqual(SCENE);
-}
-
 async function reloadDraft(page: Page) {
   await page.reload();
   await expect(paragraphs(page).first()).toBeVisible();
@@ -125,6 +105,22 @@ test.describe("signed in", () => {
 
     expect(provider.issuedTokens).toBeGreaterThan(issued);
     await expect(noteAuthors(page)).toHaveText(["Mara Okafor"]);
+    expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
+  });
+
+  test("text typed right after Enter goes into the new paragraph during a slow refresh (#229)", async ({
+    page,
+    provider,
+  }) => {
+    provider.tokenLifetimeSeconds = 30;
+    await openSignedIn(page);
+    provider.tokenDelayMs = 500;
+    const issued = provider.issuedTokens;
+    await typeParagraphs(page, SCENE);
+    await expect
+      .poll(async () => (await renderedParagraphs(page)).map(({ text }) => text))
+      .toEqual(SCENE);
+    expect(provider.issuedTokens).toBeGreaterThan(issued);
     expect(assurances(await expectAllVerified(page))).toEqual(["authoritative"]);
   });
 
@@ -247,7 +243,7 @@ test.describe("provider failures", () => {
   }) => {
     provider.tokenLifetimeSeconds = 30;
     await openSignedIn(page);
-    await typeSceneWithRefreshes(page);
+    await typeParagraphs(page, SCENE);
     await addNote(page, "Signed with the account");
     await expect(accountMessage(page)).toHaveCount(0);
 
@@ -327,7 +323,7 @@ test.describe("provider configuration and keys", () => {
     // Short enough that Write asks for a new token for every signature.
     provider.tokenLifetimeSeconds = 30;
     await openSignedIn(page);
-    await typeSceneWithRefreshes(page);
+    await typeParagraphs(page, SCENE);
     await addNote(page, "Signed with k1");
 
     provider.signingKey = createSigningKey("k2");

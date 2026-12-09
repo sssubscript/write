@@ -235,6 +235,7 @@ describe("LocalProject text edits and history", () => {
     await project.flushPendingEdits();
     await project.changeParagraphType("action-1", "dialogue");
     await project.insertParagraph("action-1", "parenthetical");
+    await project.flushPendingEdits();
     expect(project.snapshot().canUndo).toBe(true);
 
     expect(project.undo()).toBe(true);
@@ -303,6 +304,7 @@ describe("LocalProject structure changes", () => {
     const project = await openProject();
     const inserted = await project.insertParagraph("scene-1", "action");
     expect(ids(project)[1]).toBe(inserted);
+    await project.flushPendingEdits();
     expect(lastOperation(project).payload).toMatchObject({ kind: "insert", paragraphId: inserted });
     expect(await verify(lastOperation(project))).toBe(true);
 
@@ -319,6 +321,7 @@ describe("LocalProject structure changes", () => {
     const first = ids(project)[0];
     const inserted = await project.insertParagraphBefore(first, "scene-heading");
     expect(ids(project).slice(0, 2)).toEqual([inserted, first]);
+    await project.flushPendingEdits();
     expect(lastOperation(project).payload).toMatchObject({ kind: "insert", paragraphId: inserted });
     expect(await verify(lastOperation(project))).toBe(true);
 
@@ -408,6 +411,7 @@ describe("LocalProject structure changes", () => {
     const removed = project.snapshot().paragraphs[1];
     expect(await project.deleteParagraph("action-1")).toBe("scene-1");
     expect(ids(project)).not.toContain("action-1");
+    await project.flushPendingEdits();
     expect(lastOperation(project).payload).toMatchObject({
       kind: "delete",
       paragraphId: "action-1",
@@ -416,6 +420,37 @@ describe("LocalProject structure changes", () => {
     });
     expect(await project.deleteParagraph("scene-1")).toBe("scene-1");
     expect(await project.deleteParagraph("missing")).toBeNull();
+  });
+
+  it("changes the structure before its operation is signed (#229)", async () => {
+    const project = await openProject();
+    const count = project.snapshot().operations.length;
+    // A signature can wait on a token refresh; the paragraphs must not.
+    const inserting = project.insertParagraph("scene-1", "action");
+    const insertingBefore = project.insertParagraphBefore("scene-1", "transition");
+    const retyping = project.changeParagraphType("action-2", "character");
+    const deleting = project.deleteParagraph("scene-3");
+    expect(ids(project)).toHaveLength(6);
+    expect(ids(project)).not.toContain("scene-3");
+    expect(project.snapshot().paragraphs.map(({ type }) => type)).toEqual([
+      "transition",
+      "scene-heading",
+      "action",
+      "action",
+      "scene-heading",
+      "character",
+    ]);
+    expect(project.snapshot().operations).toHaveLength(count);
+
+    await Promise.all([inserting, insertingBefore, retyping, deleting]);
+    await project.flushPendingEdits();
+    const kinds = project
+      .snapshot()
+      .operations.slice(count)
+      .map(({ payload }) => payload.kind);
+    expect(kinds.sort()).toEqual(["delete", "insert", "insert", "type"]);
+    for (const operation of project.snapshot().operations.slice(count))
+      expect(await verify(operation)).toBe(true);
   });
 
   it("refuses to delete the last paragraph", async () => {
@@ -428,6 +463,7 @@ describe("LocalProject structure changes", () => {
     const project = await openProject();
     await project.changeParagraphType("action-2", "character");
     expect(project.snapshot().paragraphs[3].type).toBe("character");
+    await project.flushPendingEdits();
     expect(lastOperation(project).payload).toMatchObject({
       kind: "type",
       paragraphId: "action-2",

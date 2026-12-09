@@ -32,6 +32,8 @@ export class StubProvider {
   /** How the provider answers: normally, with a connection error, or never. */
   network: "up" | "unreachable" | "hanging" = "up";
   tokenStatus = 200;
+  /** How long the token endpoint takes to answer, in milliseconds. */
+  tokenDelayMs = 0;
   /** The issuer, used both in the config and as the `iss` claim. */
   issuer = "https://idp.test";
   audience = "subscript-editor";
@@ -106,7 +108,8 @@ export class StubProvider {
     }
   }
 
-  private answerToken(route: Route) {
+  private async answerToken(route: Route) {
+    if (this.tokenDelayMs) await new Promise((resolve) => setTimeout(resolve, this.tokenDelayMs));
     if (this.tokenStatus !== 200) return route.fulfill({ status: this.tokenStatus });
     const { device_jwk, nonce } = route.request().postDataJSON();
     this.issuedTokens += 1;
