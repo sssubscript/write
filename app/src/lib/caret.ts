@@ -1,5 +1,5 @@
 import { textPosition } from "./caret_geometry";
-import { closestFromNode, textOffsetIn } from "./dom_selection";
+import { closestFromNode, firstSelectionRange, textOffsetIn } from "./dom_selection";
 
 /** The contentEditable editor element of a paragraph in Write mode, if rendered. */
 export const paragraphEditor = (paragraphId: string) =>
@@ -61,6 +61,20 @@ export const selectedEditorParagraphId = () => {
   );
   if (!paragraph?.closest(".screenplay-editable")) return undefined;
   return paragraph.dataset.paragraphId || null;
+};
+
+/**
+ * Where the selection starts in a Write-mode paragraph editor, as a paragraph id and text offset;
+ * null when it is not in one.
+ */
+export const selectedEditorCaret = () => {
+  const range = firstSelectionRange();
+  const editor = closestFromNode(range?.startContainer, ".paragraph-editor[data-paragraph-id]");
+  if (!range || !editor?.closest(".screenplay-editable")) return null;
+  return {
+    paragraphId: editor.dataset.paragraphId!,
+    offset: textOffsetIn(editor, range.startContainer, range.startOffset),
+  };
 };
 
 const editorsIn = (root: HTMLElement) => [

@@ -21,6 +21,7 @@ import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
 import { useCursorPublisher } from "./hooks/useCursorPublisher";
 import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
 import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
+import { useHistoryCaret } from "./hooks/useHistoryCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { usePages } from "./hooks/usePages";
@@ -67,6 +68,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
   const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
   useCursorPublisher(project);
+  useHistoryCaret(project, focusRequest.focusParagraph);
   useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);
   useToolShortcuts(shell, mode, setTool);
   const editing = useScreenplayEditing({

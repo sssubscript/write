@@ -20,6 +20,7 @@ import {
   reorderSceneParagraphs,
   updateYText,
 } from "./project_document";
+import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import {
@@ -97,6 +98,12 @@ export class LocalProject {
   private readonly undoManager = new Y.UndoManager([this.paragraphStore, this.annotationStore], {
     trackedOrigins: new Set([localOrigin]),
     captureTimeout: 500,
+  });
+  private readonly historyCarets = new HistoryCarets(this.undoManager, (paragraphId) => {
+    const paragraph = this.paragraphStore
+      .toArray()
+      .find((candidate) => candidate.get("id") === paragraphId);
+    return paragraph ? paragraphText(paragraph).length : null;
   });
   private listeners = new Set<() => void>();
   private readonly collaboration: ProjectCollaboration;
@@ -329,10 +336,18 @@ export class LocalProject {
     this.markActivity();
   }
 
+  /**
+   * Lets undo and redo put the editor's caret back where the change happened: `current` reads
+   * the caret before each change, and `restore` moves it after an undo or redo.
+   */
+  trackHistoryCaret(tracking: HistoryCaretTracking | null) {
+    this.historyCarets.track(tracking);
+  }
+
   undo() {
     if (!this.undoManager.undoStack.length) return false;
     this.discardPendingEdits();
-    this.undoManager.undo();
+    this.historyCarets.step(() => this.undoManager.undo());
     this.markActivity();
     return true;
   }
@@ -340,7 +355,7 @@ export class LocalProject {
   redo() {
     if (!this.undoManager.redoStack.length) return false;
     this.discardPendingEdits();
-    this.undoManager.redo();
+    this.historyCarets.step(() => this.undoManager.redo());
     this.markActivity();
     return true;
   }
