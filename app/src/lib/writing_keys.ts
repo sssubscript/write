@@ -75,10 +75,13 @@ const deleteForward = async (context: WritingKeyContext) => {
   else await mergeFollowingParagraph(context);
 };
 
+// Signing the commit can wait on a token refresh, so the new element and the caret move first;
+// otherwise text typed in the meantime would land in the previous paragraph.
 const startNextElement = async ({ paragraph, project, text, insertElement }: WritingKeyContext) => {
   project.updateParagraph(paragraph.id, text);
-  await project.commitParagraph(paragraph.id);
+  const committed = project.commitParagraph(paragraph.id);
   await insertElement(paragraph.id, nextParagraphType(paragraph.type));
+  await committed;
 };
 
 const precedingParagraph = ({ paragraph, paragraphs }: WritingKeyContext) =>
@@ -91,12 +94,13 @@ const pushParagraphDown = async (context: WritingKeyContext) => {
   const { paragraph, project, text } = context;
   const previous = precedingParagraph(context);
   project.updateParagraph(paragraph.id, text);
-  await project.commitParagraph(paragraph.id);
+  const committed = project.commitParagraph(paragraph.id);
   context.setCaret(0);
   await project.insertParagraphBefore(
     paragraph.id,
     previous ? nextParagraphType(previous.type) : paragraph.type,
   );
+  await committed;
 };
 
 // Changing the type keeps the caret, or the selection, where it was in the paragraph.
@@ -110,10 +114,11 @@ const cycleElementType = async ({
   focusParagraph,
 }: WritingKeyContext) => {
   project.updateParagraph(paragraph.id, text);
-  await project.commitParagraph(paragraph.id);
+  const committed = project.commitParagraph(paragraph.id);
   const type = cycleParagraphType(paragraph.type, shiftKey ? -1 : 1);
   await project.changeParagraphType(paragraph.id, type);
   focusParagraph(paragraph.id, { start, end });
+  await committed;
 };
 
 const deleteEmptyParagraphBackward = async ({

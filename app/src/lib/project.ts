@@ -103,6 +103,7 @@ export class LocalProject {
   private snapshotCache: ProjectSnapshot | null = null;
   private pendingEdits = new PendingEdits();
   private committingEdits = new Map<string, Promise<void>>();
+  private signingOperations = new Set<Promise<void>>();
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
 
@@ -113,6 +114,24 @@ export class LocalProject {
     await this.identityUpdate;
     return signPayload(this.identity, payload, this.config);
   };
+
+  /**
+   * Adds the operation to the log once it is signed. Signing can wait on a token refresh, so
+   * edits that move the caret apply to the document first and are logged here afterwards.
+   */
+  private logWhenSigned(operation: Promise<EditOperation>) {
+    const documentId = this.meta.get("documentId");
+    const signing = operation
+      .then(this.sign)
+      .then((signed) => {
+        if (this.meta.get("documentId") !== documentId) return;
+        this.doc.transact(() => this.operationStore.push([signed]), localOrigin);
+      })
+      .finally(() => this.signingOperations.delete(signing));
+    // flushPendingEdits reports a failed signature; this only keeps it from going unhandled.
+    signing.catch(() => undefined);
+    this.signingOperations.add(signing);
+  }
 
   private constructor(
     private identity: DeviceIdentity,
@@ -327,9 +346,17 @@ export class LocalProject {
   }
 
   async flushPendingEdits() {
-    while (this.pendingEdits.scheduledIds().length || this.committingEdits.size) {
+    while (
+      this.pendingEdits.scheduledIds().length ||
+      this.committingEdits.size ||
+      this.signingOperations.size
+    ) {
       const pending = this.pendingEdits.scheduledIds().map((id) => this.commitParagraph(id));
-      await Promise.all([...pending, ...this.committingEdits.values()]);
+      await Promise.all([
+        ...pending,
+        ...this.committingEdits.values(),
+        ...this.signingOperations.values(),
+      ]);
     }
   }
 
@@ -403,16 +430,18 @@ export class LocalProject {
     placement: (paragraph: ScreenplayParagraph) => unknown,
   ) {
     const paragraph: ScreenplayParagraph = { id: crypto.randomUUID(), type, text: "" };
-    const operation = await this.sign({
-      id: crypto.randomUUID(),
-      kind: "insert",
-      paragraphId: paragraph.id,
-      after: await digest(placement(paragraph)),
-      createdAt: new Date().toISOString(),
-    } satisfies EditOperation);
+    const createdAt = new Date().toISOString();
+    this.logWhenSigned(
+      digest(placement(paragraph)).then((after): EditOperation => ({
+        id: crypto.randomUUID(),
+        kind: "insert",
+        paragraphId: paragraph.id,
+        after,
+        createdAt,
+      })),
+    );
     this.doc.transact(() => {
       insertParagraphAt(this.paragraphStore, index, mapParagraph(paragraph));
-      this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
     this.markActivity();
@@ -452,24 +481,27 @@ export class LocalProject {
     if (index < 0) return null;
     const previousValue = paragraphs[Math.max(0, index - 1)].get("id");
     const previous = typeof previousValue === "string" ? previousValue : null;
-    const operation = await this.sign({
-      id: crypto.randomUUID(),
-      kind: "delete",
-      paragraphId: id,
-      before: await digest({
-        id: paragraphs[index].get("id"),
-        type: paragraphs[index].get("type"),
-        text: paragraphText(paragraphs[index]),
-      }),
-      after: await digest(null),
-      createdAt: new Date().toISOString(),
-    } satisfies EditOperation);
+    const createdAt = new Date().toISOString();
+    const deleted = {
+      id: paragraphs[index].get("id"),
+      type: paragraphs[index].get("type"),
+      text: paragraphText(paragraphs[index]),
+    };
+    this.logWhenSigned(
+      Promise.all([digest(deleted), digest(null)]).then(([before, after]): EditOperation => ({
+        id: crypto.randomUUID(),
+        kind: "delete",
+        paragraphId: id,
+        before,
+        after,
+        createdAt,
+      })),
+    );
     this.doc.transact(() => {
       removeParagraph(this.paragraphStore, paragraphs[index]);
       // Notes anchored to the deleted paragraph have nothing left to point at,
       // matching how deleting annotated text inside a paragraph drops its notes.
       removeParagraphAnnotations(this.annotationStore, id);
-      this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
     this.markActivity();
@@ -479,17 +511,19 @@ export class LocalProject {
   async changeParagraphType(id: string, type: ScreenplayParagraph["type"]) {
     const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
     if (!paragraph || paragraph.get("type") === type) return;
-    const operation = await this.sign({
-      id: crypto.randomUUID(),
-      kind: "type",
-      paragraphId: id,
-      before: await digest(paragraph.get("type")),
-      after: await digest(type),
-      createdAt: new Date().toISOString(),
-    } satisfies EditOperation);
+    const createdAt = new Date().toISOString();
+    this.logWhenSigned(
+      Promise.all([digest(paragraph.get("type")), digest(type)]).then(([before, after]): EditOperation => ({
+        id: crypto.randomUUID(),
+        kind: "type",
+        paragraphId: id,
+        before,
+        after,
+        createdAt,
+      })),
+    );
     this.doc.transact(() => {
       setParagraphType(this.paragraphStore, paragraph, type);
-      this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.stopCapturing();
     this.markActivity();
