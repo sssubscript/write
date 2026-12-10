@@ -426,7 +426,8 @@
 }
 
 @media (max-width: 420px) {
-  .share-button { display: none; }
+  /* Only the topbar Share draft button; dialogs reuse .share-button for their primary action (#257). */
+  .topbar-actions .share-button { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
