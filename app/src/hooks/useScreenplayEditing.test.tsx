@@ -1,7 +1,9 @@
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EditorMode } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
+import type { LocalProject } from "../lib/project";
 import type { PendingCaret } from "./useEditorCaret";
 import { useScreenplayEditing } from "./useScreenplayEditing";
 
@@ -12,17 +14,21 @@ const paragraphs: ScreenplayParagraph[] = [
   { id: "second", type: "action", text: "Ann cooks." },
 ];
 
-// The screenplay before its project has loaded: the editor is on screen, but there is no
-// project to apply edits to yet.
-function Editor({ focusParagraph }: { focusParagraph: (id: string | null) => void }) {
+let editing: ReturnType<typeof useScreenplayEditing>;
+
+// The screenplay editor; by default before its project has loaded, when the editor is on
+// screen but there is no project to apply edits to yet.
+function Editor({
+  focusParagraph,
+  project = null,
+  mode = "write",
+}: {
+  focusParagraph: (id: string | null) => void;
+  project?: LocalProject | null;
+  mode?: EditorMode;
+}) {
   const pendingCaret = useRef<PendingCaret | null>(null);
-  const editing = useScreenplayEditing({
-    project: null,
-    mode: "write",
-    paragraphs,
-    pendingCaret,
-    focusParagraph,
-  });
+  editing = useScreenplayEditing({ project, mode, paragraphs, pendingCaret, focusParagraph });
   return (
     <div
       className="screenplay-editable"
@@ -48,12 +54,14 @@ function Editor({ focusParagraph }: { focusParagraph: (id: string | null) => voi
 let root: Root | null = null;
 let host: HTMLElement;
 
-const render = () => {
+const render = (project: LocalProject | null = null, mode: EditorMode = "write") => {
   const focusParagraph = vi.fn();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<Editor focusParagraph={focusParagraph} />));
+  act(() =>
+    root!.render(<Editor focusParagraph={focusParagraph} project={project} mode={mode} />),
+  );
   return focusParagraph;
 };
 
@@ -117,5 +125,52 @@ describe("useScreenplayEditing without a project", () => {
     const focusParagraph = render();
     await act(async () => host.querySelector("button")!.click());
     expect(focusParagraph).not.toHaveBeenCalled();
+  });
+});
+
+// A project that only records Write's undo history; these edits never reach its document.
+const historyProject = () => {
+  const project = { undo: vi.fn(), redo: vi.fn() };
+  return { project, local: project as unknown as LocalProject };
+};
+
+const nativeInput = (type: "beforeinput" | "input", inputType: string) =>
+  new InputEvent(type, { inputType, bubbles: true, cancelable: true });
+
+describe("useScreenplayEditing with the browser's Undo and Redo", () => {
+  it.each([
+    ["historyUndo", "undo"],
+    ["historyRedo", "redo"],
+  ] as const)("runs Write's %s history instead in Write mode", (inputType, action) => {
+    const { project, local } = historyProject();
+    render(local);
+    const event = nativeInput("beforeinput", inputType);
+    editing.guardNativeEdit(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(project[action]).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the browser's Undo alone outside Write mode", () => {
+    const { project, local } = historyProject();
+    render(local, "annotate");
+    const event = nativeInput("beforeinput", "historyUndo");
+    editing.guardNativeEdit(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(project.undo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["historyUndo", "undo"],
+    ["historyRedo", "redo"],
+  ] as const)("reverts a script-run %s and runs Write's history", (inputType, action) => {
+    const { project, local } = historyProject();
+    render(local);
+    const [first] = editors();
+    // The browser's own history has already changed the page by the time `input` fires.
+    first.textContent = "INT. HALL";
+    dispatch(first, nativeInput("input", inputType));
+    expect(project[action]).toHaveBeenCalledTimes(1);
+    // The early return skips syncing the browser's text into the document.
+    expect(editors().map((element) => element.textContent)).toEqual(["INT. KITCHEN", "Ann cooks."]);
   });
 });
