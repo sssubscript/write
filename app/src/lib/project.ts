@@ -13,12 +13,12 @@ import {
 import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
-  migrateParagraphTextToYText,
+  migrateAllParagraphTextToYText,
   paragraphText,
   parseStoredGenres,
   readParagraph,
   reorderSceneParagraphs,
-  updateYText,
+  updateParagraphText,
 } from "./project_document";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
@@ -40,11 +40,13 @@ import type {
   TextDelta,
 } from "./project_types";
 import {
-  currentVersionIdOf,
-  findCheckpoint,
-  newCheckpoint,
-  shouldCreateVersion,
-} from "./project_versions";
+  findRestorableVersion,
+  planVersion,
+  recordVersion,
+  restoreVersion,
+  type VersionStores,
+} from "./project_version_commits";
+import { currentVersionIdOf } from "./project_versions";
 
 export { canDeleteAnnotation } from "./project_annotations";
 export {
@@ -95,6 +97,12 @@ export class LocalProject {
   private readonly annotationStore = this.doc.getArray<Signed<Annotation>>("annotations");
   private readonly operationStore = this.doc.getArray<Signed<EditOperation>>("operations");
   private readonly checkpointStore = this.doc.getArray<Signed<Checkpoint>>("checkpoints");
+  private readonly versionStores: VersionStores = {
+    meta: this.meta,
+    paragraphStore: this.paragraphStore,
+    annotationStore: this.annotationStore,
+    checkpointStore: this.checkpointStore,
+  };
   private readonly undoManager = new Y.UndoManager([this.paragraphStore, this.annotationStore], {
     trackedOrigins: new Set([localOrigin]),
     captureTimeout: 500,
@@ -174,13 +182,16 @@ export class LocalProject {
       await project.persistence.whenSynced;
       project.migrateParagraphText();
       project.migrateParagraphOrder();
-      if (project.paragraphStore.length === 0 && seedEmpty) {
-        if (initialParagraphs?.length)
-          await project.replaceDocument(initialTitle, initialParagraphs);
-        else project.createDocument(initialTitle);
-      }
+      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs);
       return project;
     });
+  }
+
+  /** Starts a new script in a project that has none, from `paragraphs` when there are any. */
+  private async seedIfEmpty(title: string, paragraphs: ScreenplayParagraph[] | undefined) {
+    if (this.paragraphStore.length > 0) return;
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs);
+    else this.createDocument(title);
   }
 
   // Two peers moving the same scene concurrently each re-insert a copy of it; keep one copy.
@@ -195,9 +206,7 @@ export class LocalProject {
   };
 
   private migrateParagraphText() {
-    this.doc.transact(() => {
-      for (const paragraph of this.paragraphStore) migrateParagraphTextToYText(paragraph);
-    }, localOrigin);
+    this.doc.transact(() => migrateAllParagraphTextToYText(this.paragraphStore), localOrigin);
   }
 
   // Documents written before paragraphs had order keys or scenes read in array order or by
@@ -328,8 +337,7 @@ export class LocalProject {
     this.pendingEdits.noteBefore(id, paragraphText(paragraph));
     let change: TextDelta | null = null;
     this.doc.transact(() => {
-      const sharedText = paragraph.get("text");
-      if (sharedText instanceof Y.Text) change = updateYText(sharedText, text);
+      change = updateParagraphText(paragraph, text);
     }, localOrigin);
     if (!change) return;
     this.pendingEdits.record(id, text, change, () => void this.commitParagraph(id));
@@ -345,17 +353,17 @@ export class LocalProject {
   }
 
   undo() {
-    if (!this.undoManager.undoStack.length) return false;
-    this.discardPendingEdits();
-    this.historyCarets.step(() => this.undoManager.undo());
-    this.markActivity();
-    return true;
+    return this.stepHistory(this.undoManager.undoStack, () => this.undoManager.undo());
   }
 
   redo() {
-    if (!this.undoManager.redoStack.length) return false;
+    return this.stepHistory(this.undoManager.redoStack, () => this.undoManager.redo());
+  }
+
+  private stepHistory(stack: unknown[], run: () => Y.UndoManager["undoStack"][number] | null) {
+    if (!stack.length) return false;
     this.discardPendingEdits();
-    this.historyCarets.step(() => this.undoManager.redo());
+    this.historyCarets.step(run);
     this.markActivity();
     return true;
   }
@@ -608,58 +616,46 @@ export class LocalProject {
 
   async commit(message: string, kind: Checkpoint["kind"] = "manual") {
     if (kind === "manual") this.clearIdleCommitTimer();
-    const state = {
-      paragraphs: this.snapshot().paragraphs,
-      annotations: this.annotationStore.toArray(),
-    };
-    const stateHash = await digest(state);
-    const checkpoints = this.checkpointStore.toArray();
-    const currentVersionId = currentVersionIdOf(this.meta);
-    const currentVersion = findCheckpoint(checkpoints, currentVersionId);
-    if (!shouldCreateVersion(kind, stateHash, currentVersion?.payload.stateHash)) {
-      // The script matches the current version, so nothing is left unsaved.
-      if (currentVersion && this.hasUnsavedChanges) {
-        this.hasUnsavedChanges = false;
-        this.emit();
-      }
-      return currentVersion?.payload.id || null;
-    }
-    const payload = newCheckpoint(checkpoints, currentVersion, {
-      parent: currentVersionId,
+    const plan = await planVersion(this.versionStores, {
       kind,
       message,
-      stateHash,
       operationCount: this.operationStore.length,
-      state,
+      state: {
+        paragraphs: this.snapshot().paragraphs,
+        annotations: this.annotationStore.toArray(),
+      },
     });
-    const commit = await this.sign(payload);
-    this.doc.transact(() => {
-      this.checkpointStore.push([commit]);
-      this.meta.set("currentVersionId", payload.id);
-    }, localOrigin);
-    this.hasUnsavedChanges = false;
-    this.emit();
+    return plan.payload ? this.saveVersion(plan.payload) : this.keepCurrentVersion(plan.current);
+  }
+
+  private async saveVersion(payload: Checkpoint) {
+    const version = await this.sign(payload);
+    this.doc.transact(() => recordVersion(this.versionStores, version), localOrigin);
+    this.markSaved();
     return payload.id;
   }
 
+  /** The script matches the current version, so nothing is left unsaved. */
+  private keepCurrentVersion(current: Signed<Checkpoint> | undefined) {
+    if (current && this.hasUnsavedChanges) this.markSaved();
+    return current?.payload.id || null;
+  }
+
   async checkout(commitId: string) {
-    const commit = this.checkpointStore.toArray().find((entry) => entry.payload.id === commitId);
-    const state = commit?.payload.state;
-    if (!commit || !state) return false;
+    const version = findRestorableVersion(this.versionStores, commitId);
+    if (!version) return false;
     await this.flushPendingEdits();
     this.clearIdleCommitTimer();
     this.discardPendingEdits();
-    this.doc.transact(() => {
-      this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.paragraphStore.push(withOrderKeys(state.paragraphs));
-      this.annotationStore.delete(0, this.annotationStore.length);
-      this.annotationStore.push(state.annotations);
-      this.meta.set("currentVersionId", commit.payload.id);
-    }, localOrigin);
+    this.doc.transact(() => restoreVersion(this.versionStores, version), localOrigin);
     this.undoManager.clear();
+    this.markSaved();
+    return true;
+  }
+
+  private markSaved() {
     this.hasUnsavedChanges = false;
     this.emit();
-    return true;
   }
 
   private discardPendingEdits() {

@@ -78,6 +78,17 @@ export const migrateParagraphTextToYText = (paragraph: Y.Map<unknown>) => {
   paragraph.set("text", text);
 };
 
+/** Gives every paragraph in the store a shared text, for documents saved before they had one. */
+export const migrateAllParagraphTextToYText = (paragraphs: Iterable<Y.Map<unknown>>) => {
+  for (const paragraph of paragraphs) migrateParagraphTextToYText(paragraph);
+};
+
+/** Changes a paragraph's shared text to `next`; null when it has none or nothing changed. */
+export const updateParagraphText = (paragraph: Y.Map<unknown>, next: string) => {
+  const sharedText = paragraph.get("text");
+  return sharedText instanceof Y.Text ? updateYText(sharedText, next) : null;
+};
+
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
