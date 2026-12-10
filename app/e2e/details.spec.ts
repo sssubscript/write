@@ -230,6 +230,29 @@ const kitchenLast = rendered([
 ]);
 
 /** Imports the three-scene script and shows the Scenes tab, which importing switches away from. */
+// #257: the phone rule that hides Share draft also hid every dialog's primary button.
+test.describe("Screenplay details dialog at phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false });
+
+  test("Save details is visible and saves when tapped", async ({ page }) => {
+    await openFreshDraft(page);
+    await expect(page.getByRole("button", { name: "Share draft" })).toBeHidden();
+    await page.getByRole("button", { name: "Edit screenplay details" }).tap();
+    await expect(detailsDialog(page)).toBeVisible();
+
+    await logline(page).fill("A courier crosses the city before dawn.");
+    const save = detailsDialog(page).getByRole("button", { name: "Save details" });
+    await expect(save).toBeVisible();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await save.tap();
+    await expect(detailsDialog(page)).toBeHidden();
+
+    await reload(page);
+    await page.getByRole("button", { name: "Edit screenplay details" }).tap();
+    await expect(logline(page)).toHaveValue("A courier crosses the city before dawn.");
+  });
+});
+
 async function openSceneScript(page: Page) {
   await openFreshDraft(page);
   await importFdx(page, "Scenes.fdx", fdxDocument(sceneScript));

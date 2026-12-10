@@ -27,7 +27,7 @@ import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { compactLayoutQuery, narrowPhoneQuery, useMediaQuery } from "./hooks/useMediaQuery";
 import { usePages } from "./hooks/usePages";
-import { usePanelCollapse } from "./hooks/usePanelCollapse";
+import { useDrawerDismiss, usePanelCollapse } from "./hooks/usePanelCollapse";
 import { useProjectSession, useSavedScriptTitle } from "./hooks/useProjectSession";
 import { useProjectSnapshot } from "./hooks/useProjectSnapshot";
 import { useScreenplayEditing } from "./hooks/useScreenplayEditing";
@@ -57,6 +57,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const panels = usePanelCollapse();
   const compactLayout = useMediaQuery(compactLayoutQuery);
   const narrowPhone = useMediaQuery(narrowPhoneQuery);
+  useDrawerDismiss(shell, !panels.scenesCollapsed || !panels.notesCollapsed, panels.closeDrawer);
 
   useEffect(() => {
     persistFirstTouch(window.location.href, document.referrer);
@@ -167,7 +168,11 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
           scripts={session.scripts}
           projectId={session.projectId}
           workingVersionLabel={history.workingVersionLabel}
-          onSwitchScript={(projectId) => session.switchScript(projectId, exitPreview)}
+          onPickScene={panels.closeDrawer}
+          onSwitchScript={(projectId) => {
+            panels.closeDrawer();
+            session.switchScript(projectId, exitPreview);
+          }}
           onNewScript={() => session.setNewScriptOpen(true)}
           identity={identity}
           onRenameIdentity={session.onRenameIdentity}

@@ -64,10 +64,12 @@ export function SceneList({
   project,
   scenes,
   isHistoryPreview,
+  onPick,
 }: {
   project: LocalProject | null;
   scenes: ScreenplayParagraph[];
   isHistoryPreview: boolean;
+  onPick?: () => void;
 }) {
   const drag = useSceneDrag(project, scenes);
 
@@ -84,7 +86,10 @@ export function SceneList({
             onDragOver={(event) => drag.preview(scene, event)}
             onDrop={drag.complete}
             onDragEnd={drag.cancel}
-            onClick={() => scrollToParagraph(scene.id)}
+            onClick={() => {
+              scrollToParagraph(scene.id);
+              onPick?.();
+            }}
           >
             <span>{String(index + 1).padStart(2, "0")}</span>
             {sceneLabel(scene, index)}

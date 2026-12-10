@@ -51,6 +51,7 @@ export function ScenePanel(props: {
   scripts: ScriptRecord[];
   projectId: string;
   workingVersionLabel: string;
+  onPickScene: () => void;
   onSwitchScript: (projectId: string) => void;
   onNewScript: () => void;
   identity: DeviceIdentity | null;
@@ -86,6 +87,7 @@ export function ScenePanel(props: {
           project={props.project}
           scenes={props.scenes}
           isHistoryPreview={props.isHistoryPreview}
+          onPick={props.onPickScene}
         />
       ) : (
         <ScriptList

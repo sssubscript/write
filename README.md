@@ -320,7 +320,7 @@ Write shrinks to fit narrower windows by hiding parts of the top bar and side pa
 - At **1180px and below**, the wordmark is hidden and the right (notes) panel narrows from 320px to 280px.
 - At **760px and below** (phone widths):
   - The left panel becomes a drawer that slides in over the script. Open and close it with the panel button at the left of the top bar. It starts closed when you haven't set it before, and it closes when the window narrows to this width.
-  - The right panel (Notes and History) becomes a drawer that slides in from the right, opened and closed with the right panel button in the top bar. It always starts closed, and opening either drawer closes the other.
+  - The right panel (Notes and History) becomes a drawer that slides in from the right, opened and closed with the right panel button in the top bar. It always starts closed, opening either drawer closes the other, and tapping outside it or pressing Escape closes it.
   - **Import FDX** moves into the **•••** Document menu, alongside export and **Save version**. The genre chips are hidden.
   - The element-type select moves to the right edge of the paragraph (the left edge for Transitions).
 - At **560px and below**, **New script** leaves the top bar. You can still start one from the **Scripts** tab in the left panel.
@@ -328,7 +328,7 @@ Write shrinks to fit narrower windows by hiding parts of the top bar and side pa
 
 ### Collapsing the side panels
 
-Wider than 760px, each side panel has a collapse button: the left panel's sits in the top bar above the panel's right edge, and the right panel's sits at the panel's top-left corner. **Hide left panel** / **Hide right panel** collapses the panel to a narrow 42px strip, and the same button (**Show left panel** / **Show right panel**) brings it back. Whether each panel is collapsed is remembered across visits, in this browser's local storage under `subscript.editor.panel-preferences.v1`. At phone widths the panel buttons open and close the drawers instead. The left drawer's choice is saved the same way; the right drawer's isn't, so it doesn't change the desktop setting.
+Wider than 760px, each side panel has a collapse button: the left panel's sits in the top bar above the panel's right edge, and the right panel's sits at the panel's top-left corner. **Hide left panel** / **Hide right panel** collapses the panel to a narrow 42px strip, and the same button (**Show left panel** / **Show right panel**) brings it back. Whether each panel is collapsed is remembered across visits, in this browser's local storage under `subscript.editor.panel-preferences.v1`. At phone widths the panel buttons open and close the drawers instead. The right drawer's state is never saved, so it doesn't change the desktop setting.
 
 ### Known limitations
 

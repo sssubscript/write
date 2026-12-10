@@ -382,7 +382,6 @@
     transform: translateX(0);
     transition: transform 180ms ease;
   }
-  :scope.is-scenes-collapsed .scene-panel { pointer-events: none; transform: translateX(-100%); }
   .provenance-panel {
     position: fixed;
     z-index: 20;
@@ -394,7 +393,8 @@
     transform: translateX(0);
     transition: transform 180ms ease;
   }
-  :scope.is-notes-collapsed .provenance-panel { pointer-events: none; transform: translateX(100%); }
+  :scope.is-notes-collapsed .provenance-panel { pointer-events: none; box-shadow: none; transform: translateX(100%); }
+  :scope.is-scenes-collapsed .scene-panel { pointer-events: none; box-shadow: none; transform: translateX(-100%); }
   .panel-visibility-button:not(.panel-visibility-button-right) { left: 8px; display: grid; }
   .document-title { padding: 0 10px 0 50px; }
   .document-title__input { max-width: calc(100vw - 76px); font-size: 17px; }
@@ -449,7 +449,8 @@
 }
 
 @media (max-width: 420px) {
-  .topbar-actions > .share-button { display: none; }
+  /* Only the topbar Share draft button; dialogs reuse .share-button for their primary action (#257). */
+  .topbar-actions .share-button { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

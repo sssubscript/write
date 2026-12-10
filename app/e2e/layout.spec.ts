@@ -361,8 +361,7 @@ test.describe("phone scenes drawer", () => {
     await expect(shell(page)).toHaveClass(/is-scenes-collapsed/);
   });
 
-  // Waits on #247: the drawer stays open over the script.
-  test.fixme("picking a scene closes the drawer and leaves the scene heading visible", async ({
+  test("picking a scene closes the drawer and leaves the scene heading visible", async ({
     page,
   }) => {
     await openDrawer(page);
@@ -375,19 +374,19 @@ test.describe("phone scenes drawer", () => {
     ).toBeInViewport();
   });
 
-  test.fixme("tapping outside the drawer closes it", async ({ page }) => {
+  test("tapping outside the drawer closes it", async ({ page }) => {
     await openDrawer(page);
     await page.touchscreen.tap(340, 400);
     await expect(shell(page)).toHaveClass(/is-scenes-collapsed/);
   });
 
-  test.fixme("Escape closes the drawer", async ({ page }) => {
+  test("Escape closes the drawer", async ({ page }) => {
     await openDrawer(page);
     await page.keyboard.press("Escape");
     await expect(shell(page)).toHaveClass(/is-scenes-collapsed/);
   });
 
-  test.fixme("reloading at phone width opens with the drawer closed", async ({ page }) => {
+  test("reloading at phone width opens with the drawer closed", async ({ page }) => {
     await openDrawer(page);
     await reload(page);
     await expect(shell(page)).toHaveClass(/is-scenes-collapsed/);

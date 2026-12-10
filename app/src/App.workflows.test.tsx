@@ -1166,7 +1166,7 @@ describe("layout", () => {
           removeEventListener: () => undefined,
         }) as unknown as MediaQueryList,
     );
-    // Both panels were left open, but the notes drawer still starts closed on a phone.
+    // Both panels were left open, but both drawers still start closed on a phone.
     localStorage.setItem(
       "subscript.editor.panel-preferences.v1",
       JSON.stringify({ scenesCollapsed: false, notesCollapsed: false }),
@@ -1174,7 +1174,9 @@ describe("layout", () => {
     await setup();
     const shell = host.querySelector(".app-shell")!;
     expect(shell.classList).toContain("is-notes-collapsed");
-    expect(shell.classList).not.toContain("is-scenes-collapsed");
+    expect(shell.classList).toContain("is-scenes-collapsed");
+    await click(button("Show left panel", host));
+    await waitFor(() => !shell.classList.contains("is-scenes-collapsed"));
 
     // Opening the notes drawer closes the scenes drawer so they don't cover each other.
     await click(button("Show right panel", host));
