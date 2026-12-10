@@ -367,7 +367,7 @@
     height: 100dvh;
   }
   .topbar { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; }
-  .wordmark, .provenance-panel, .connection, .presence-stack, .import-button, .icon-button, .panel-visibility-button-right { display: none; }
+  .wordmark, .connection, .presence-stack, .import-button { display: none; }
   .scene-panel {
     position: fixed;
     z-index: 20;
@@ -382,6 +382,18 @@
     transform: translateX(0);
     transition: transform 180ms ease;
   }
+  .provenance-panel {
+    position: fixed;
+    z-index: 20;
+    top: 52px;
+    right: 0;
+    bottom: 0;
+    width: min(320px, calc(100vw - 40px));
+    box-shadow: -18px 0 32px #070b1199;
+    transform: translateX(0);
+    transition: transform 180ms ease;
+  }
+  :scope.is-notes-collapsed .provenance-panel { pointer-events: none; box-shadow: none; transform: translateX(100%); }
   :scope.is-scenes-collapsed .scene-panel { pointer-events: none; box-shadow: none; transform: translateX(-100%); }
   .panel-visibility-button:not(.panel-visibility-button-right) { left: 8px; display: grid; }
   .document-title { padding: 0 10px 0 50px; }
@@ -389,6 +401,7 @@
   .document-logline, .document-genre { display: none; }
   .topbar-actions { position: relative; gap: 5px; padding-right: 7px; }
   .topbar-actions .quiet-button, .topbar-actions .share-button, .topbar-actions .feedback-button { height: 32px; padding: 0 9px; font-size: 10px; white-space: nowrap; }
+  .topbar-actions .panel-visibility-button-right { position: static; width: 32px; min-width: 32px; padding: 0; }
   .topbar-actions .feedback-button { min-width: 126px; padding-right: 12px; padding-left: 12px; border-radius: 9px; }
   .topbar-actions .feedback-button-label { font-size: 11.5px; }
   .editor-stage { grid-column: 1; }

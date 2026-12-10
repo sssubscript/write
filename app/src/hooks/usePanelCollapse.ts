@@ -22,8 +22,10 @@ const shownCollapsed = (scenes: ScenesPanel) =>
 
 /**
  * Collapsed state of the left (scenes) and right (notes) panels, persisted across visits.
- * At phone width the scenes panel is a drawer that starts closed whenever the window becomes
- * narrow or loads narrow; `closeDrawer` closes it after navigation.
+ * At phone width both panels are drawers over the script. They start closed whenever the window
+ * becomes narrow or loads narrow, opening one closes the other, and `closeDrawer` closes them
+ * after navigation. The notes drawer's state is never persisted, so it can't overwrite the
+ * desktop preference.
  */
 export function usePanelCollapse() {
   const [scenes, setScenes] = useState<ScenesPanel>(() => ({
@@ -34,6 +36,7 @@ export function usePanelCollapse() {
   const [notesCollapsed, setNotesCollapsed] = useState(
     () => initialPanelPreferences().notesCollapsed,
   );
+  const [notesDrawerOpen, setNotesDrawerOpen] = useState(false);
   const scenesCollapsed = shownCollapsed(scenes);
 
   const setScenesCollapsed = useCallback((value: SetStateAction<boolean>) => {
@@ -49,6 +52,7 @@ export function usePanelCollapse() {
     setScenes((current) =>
       current.compact && !current.drawerCollapsed ? { ...current, drawerCollapsed: true } : current,
     );
+    setNotesDrawerOpen(false);
   }, []);
 
   useEffect(() => {
@@ -61,6 +65,7 @@ export function usePanelCollapse() {
           ? current
           : { ...current, compact: event.matches, drawerCollapsed: true },
       );
+      setNotesDrawerOpen(false);
     };
     compactLayout.addEventListener("change", followLayout);
     return () => compactLayout.removeEventListener("change", followLayout);
@@ -70,12 +75,31 @@ export function usePanelCollapse() {
     savePanelPreferences({ scenesCollapsed: scenes.preferred, notesCollapsed });
   }, [notesCollapsed, scenes.preferred]);
 
-  return { scenesCollapsed, setScenesCollapsed, notesCollapsed, setNotesCollapsed, closeDrawer };
+  const toggleScenes = () => {
+    if (scenes.compact && scenesCollapsed) setNotesDrawerOpen(false);
+    setScenesCollapsed(!scenesCollapsed);
+  };
+  const toggleNotes = () => {
+    if (!scenes.compact) {
+      setNotesCollapsed(!notesCollapsed);
+      return;
+    }
+    if (!notesDrawerOpen) setScenesCollapsed(true);
+    setNotesDrawerOpen(!notesDrawerOpen);
+  };
+
+  return {
+    scenesCollapsed,
+    notesCollapsed: scenes.compact ? !notesDrawerOpen : notesCollapsed,
+    toggleScenes,
+    toggleNotes,
+    closeDrawer,
+  };
 }
 
 /**
- * Closes the phone scenes drawer on Escape or on a pointer press outside the drawer and the
- * panel toggle buttons, while the drawer is open.
+ * Closes the phone drawers on Escape or on a pointer press outside the drawers, the panel toggle
+ * buttons, and portaled menus and dialogs, while a drawer is open.
  */
 export function useDrawerDismiss(
   shell: HTMLElement | null,
@@ -90,7 +114,8 @@ export function useDrawerDismiss(
     const dismissOutside = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element) || !shell.contains(target)) return;
-      if (target.closest(".scene-panel, .panel-visibility-button")) return;
+      if (target.closest(".scene-panel, .provenance-panel, .panel-visibility-button")) return;
+      if (target.closest(".subscript-write-portal-root")) return;
       closeDrawer();
     };
     document.addEventListener("keydown", dismissOnEscape);

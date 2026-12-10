@@ -161,7 +161,7 @@ test.describe("responsive breakpoints", () => {
       logline: false,
       wordmark: false,
       importFdx: false,
-      menu: false,
+      menu: true,
       provenance: false,
       newScript: true,
       share: true,
@@ -171,7 +171,7 @@ test.describe("responsive breakpoints", () => {
       logline: false,
       wordmark: false,
       importFdx: false,
-      menu: false,
+      menu: true,
       provenance: false,
       newScript: false,
       share: true,
@@ -181,7 +181,7 @@ test.describe("responsive breakpoints", () => {
       logline: false,
       wordmark: false,
       importFdx: false,
-      menu: false,
+      menu: true,
       provenance: false,
       newScript: false,
       share: false,
@@ -202,7 +202,6 @@ test.describe("responsive breakpoints", () => {
           [page.locator(".wordmark-logo"), row.wordmark],
           [page.getByRole("button", { name: "Import FDX" }), row.importFdx],
           [documentMenu(page), row.menu],
-          [page.locator(".provenance-panel"), row.provenance],
           [page.getByRole("button", { name: "New script" }), row.newScript],
           [page.getByRole("button", { name: "Share draft" }), row.share],
         ];
@@ -210,6 +209,11 @@ test.describe("responsive breakpoints", () => {
           if (visible) await expect(locator).toBeVisible();
           else await expect(locator).toBeHidden();
         }
+        // At phone widths the notes panel is a closed drawer off the right edge.
+        const notes = expect(page.locator(".provenance-panel"));
+        if (row.provenance) await notes.toBeInViewport();
+        else await notes.not.toBeInViewport();
+        await expect(rightToggle(page)).toBeVisible();
         const { scrollWidth, innerWidth } = await horizontalOverflow(page);
         expect(scrollWidth).toBe(innerWidth);
       });
@@ -274,8 +278,8 @@ test.describe("features at 390px", () => {
     await openFreshDraft(page);
   });
 
-  // Waits on #245: these controls are hidden at phone width with no replacement.
-  test.fixme("Notes and History can be reached by tapping", async ({ page }) => {
+  test("Notes and History can be reached by tapping", async ({ page }) => {
+    await page.getByRole("button", { name: "Show right panel" }).tap();
     await page.getByRole("tab", { name: /Notes/ }).tap();
     await expect(page.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("tab", { name: /History/ }).tap();
@@ -283,21 +287,22 @@ test.describe("features at 390px", () => {
       "aria-selected",
       "true",
     );
+    await expect(page.getByRole("button", { name: "Save signed version" })).toBeInViewport();
   });
 
-  test.fixme("export, save version, and import can be reached by tapping", async ({ page }) => {
+  test("export, save version, and import can be reached by tapping", async ({ page }) => {
     await documentMenu(page).tap();
     await expect(page.getByRole("menuitem", { name: "Export Final Draft" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Save version" })).toBeVisible();
-    await page.keyboard.press("Escape");
 
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Import FDX" }).tap();
+    await page.getByRole("menuitem", { name: "Import FDX" }).tap();
     await chooser;
   });
 
-  test.fixme("Share can be reached by tapping", async ({ page }) => {
-    await page.getByRole("button", { name: "Share draft" }).tap();
+  test("Share can be reached by tapping", async ({ page }) => {
+    await documentMenu(page).tap();
+    await page.getByRole("menuitem", { name: "Share draft" }).tap();
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 });

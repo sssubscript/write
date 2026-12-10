@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startSignIn } from "../lib/sign_in_return";
-import { ImportButton, TransferStatus } from "./TopbarActions";
+import { DocumentMenu, ImportButton, TransferStatus, useFdxPicker } from "./TopbarActions";
 
 vi.mock("../lib/sign_in_return", () => ({ startSignIn: vi.fn() }));
 
@@ -23,10 +23,20 @@ afterEach(() => {
   vi.mocked(startSignIn).mockClear();
 });
 
+function ImportHarness({ onImport }: { onImport: (file: File) => void }) {
+  const picker = useFdxPicker(onImport);
+  return (
+    <>
+      <ImportButton onClick={picker.open} />
+      {picker.input}
+    </>
+  );
+}
+
 describe("ImportButton", () => {
   const renderImport = () => {
     const onImport = vi.fn();
-    act(() => root.render(<ImportButton onImport={onImport} />));
+    act(() => root.render(<ImportHarness onImport={onImport} />));
     const button = [...container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent === "Import FDX",
     );

@@ -21,16 +21,26 @@ const mockViewport = (compact: boolean) =>
 function Shell() {
   const panels = usePanelCollapse();
   const [shell, setShell] = useState<HTMLDivElement | null>(null);
-  useDrawerDismiss(shell, !panels.scenesCollapsed, panels.closeDrawer);
+  useDrawerDismiss(shell, !panels.scenesCollapsed || !panels.notesCollapsed, panels.closeDrawer);
   return (
-    <div ref={setShell} data-collapsed={String(panels.scenesCollapsed)}>
-      <button
-        className="panel-visibility-button"
-        type="button"
-        onClick={() => panels.setScenesCollapsed((value) => !value)}
-      >
+    <div
+      ref={setShell}
+      data-collapsed={String(panels.scenesCollapsed)}
+      data-notes-collapsed={String(panels.notesCollapsed)}
+    >
+      <button className="panel-visibility-button" type="button" onClick={panels.toggleScenes}>
         toggle
       </button>
+      <button
+        className="panel-visibility-button notes-toggle"
+        type="button"
+        onClick={panels.toggleNotes}
+      >
+        notes
+      </button>
+      <aside className="provenance-panel">
+        <span className="notes-body">notes body</span>
+      </aside>
       <aside className="scene-panel">
         <button type="button" className="scene" onClick={panels.closeDrawer}>
           scene
@@ -51,6 +61,8 @@ const render = () =>
     root.render(<Shell />);
   });
 const collapsed = () => host.querySelector("[data-collapsed]")?.getAttribute("data-collapsed");
+const notesCollapsed = () =>
+  host.querySelector("[data-notes-collapsed]")?.getAttribute("data-notes-collapsed");
 const el = (selector: string) => host.querySelector(selector) as HTMLElement;
 const press = (target: Element) =>
   act(() => {
@@ -132,6 +144,57 @@ describe("phone scenes drawer", () => {
     await openDrawer();
     await escape();
     expect(collapsed()).toBe("true");
+  });
+});
+
+describe("phone notes drawer", () => {
+  it("starts closed at phone width even when an open notes panel was saved", async () => {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ scenesCollapsed: true, notesCollapsed: false }),
+    );
+    mockViewport(true);
+    await render();
+    expect(notesCollapsed()).toBe("true");
+  });
+
+  it("opening either drawer closes the other, without saving the notes drawer", async () => {
+    mockViewport(true);
+    await render();
+    await openDrawer();
+    await click(el(".notes-toggle"));
+    expect(notesCollapsed()).toBe("false");
+    expect(collapsed()).toBe("true");
+    await click(el(".panel-visibility-button"));
+    expect(collapsed()).toBe("false");
+    expect(notesCollapsed()).toBe("true");
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")?.notesCollapsed).toBe(false);
+  });
+
+  it("closes on a press outside it, but not inside it, and on Escape", async () => {
+    mockViewport(true);
+    await render();
+    await click(el(".notes-toggle"));
+    await press(el(".notes-body"));
+    expect(notesCollapsed()).toBe("false");
+    await press(el(".page"));
+    expect(notesCollapsed()).toBe("true");
+    await click(el(".notes-toggle"));
+    await escape();
+    expect(notesCollapsed()).toBe("true");
+  });
+});
+
+describe("desktop notes panel", () => {
+  it("toggles and saves the notes panel", async () => {
+    mockViewport(false);
+    await render();
+    expect(notesCollapsed()).toBe("false");
+    await click(el(".notes-toggle"));
+    expect(notesCollapsed()).toBe("true");
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")?.notesCollapsed).toBe(true);
+    await press(el(".page"));
+    expect(notesCollapsed()).toBe("true");
   });
 });
 
