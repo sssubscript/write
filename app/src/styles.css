@@ -382,7 +382,7 @@
     transform: translateX(0);
     transition: transform 180ms ease;
   }
-  :scope.is-scenes-collapsed .scene-panel { pointer-events: none; transform: translateX(-100%); }
+  :scope.is-scenes-collapsed .scene-panel { pointer-events: none; box-shadow: none; transform: translateX(-100%); }
   .panel-visibility-button:not(.panel-visibility-button-right) { left: 8px; display: grid; }
   .document-title { padding: 0 10px 0 50px; }
   .document-title__input { max-width: calc(100vw - 76px); font-size: 17px; }

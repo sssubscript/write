@@ -3,46 +3,63 @@ import { loadPanelPreferences, savePanelPreferences } from "../lib/panel_prefere
 
 const compactLayoutQuery = "(max-width: 760px)";
 
-const initialPanelPreferences = () =>
-  loadPanelPreferences(
-    typeof window !== "undefined" && window.matchMedia(compactLayoutQuery).matches,
-  );
+const isCompactLayout = () =>
+  typeof window !== "undefined" && window.matchMedia(compactLayoutQuery).matches;
+
+const initialPanelPreferences = () => loadPanelPreferences(isCompactLayout());
 
 type ScenesPanel = {
-  /** The collapsed state the user last chose; the only scenes value that is persisted. */
+  /** The collapsed state the user last chose at desktop width; the only scenes value persisted. */
   preferred: boolean;
-  /** Collapsed automatically because the window narrowed to phone width. */
-  autoCollapsed: boolean;
+  /** The window is at phone width, where the scenes panel is a drawer over the script. */
+  compact: boolean;
+  /** The phone drawer's own collapsed state. It starts closed and is never persisted. */
+  drawerCollapsed: boolean;
 };
 
-/** Collapsed state of the left (scenes) and right (notes) panels, persisted across visits. */
+const shownCollapsed = (scenes: ScenesPanel) =>
+  scenes.compact ? scenes.drawerCollapsed : scenes.preferred;
+
+/**
+ * Collapsed state of the left (scenes) and right (notes) panels, persisted across visits.
+ * At phone width the scenes panel is a drawer that starts closed whenever the window becomes
+ * narrow or loads narrow; `closeDrawer` closes it after navigation.
+ */
 export function usePanelCollapse() {
   const [scenes, setScenes] = useState<ScenesPanel>(() => ({
     preferred: initialPanelPreferences().scenesCollapsed,
-    autoCollapsed: false,
+    compact: isCompactLayout(),
+    drawerCollapsed: true,
   }));
   const [notesCollapsed, setNotesCollapsed] = useState(
     () => initialPanelPreferences().notesCollapsed,
   );
-  const scenesCollapsed = scenes.autoCollapsed || scenes.preferred;
+  const scenesCollapsed = shownCollapsed(scenes);
 
   const setScenesCollapsed = useCallback((value: SetStateAction<boolean>) => {
-    setScenes((current) => ({
-      preferred:
-        typeof value === "function" ? value(current.autoCollapsed || current.preferred) : value,
-      autoCollapsed: false,
-    }));
+    setScenes((current) => {
+      const next = typeof value === "function" ? value(shownCollapsed(current)) : value;
+      return current.compact
+        ? { ...current, drawerCollapsed: next }
+        : { ...current, preferred: next };
+    });
+  }, []);
+
+  const closeDrawer = useCallback(() => {
+    setScenes((current) =>
+      current.compact && !current.drawerCollapsed ? { ...current, drawerCollapsed: true } : current,
+    );
   }, []);
 
   useEffect(() => {
     const compactLayout = window.matchMedia(compactLayoutQuery);
-    // Narrowing to phone width collapses the drawer only for as long as the window stays narrow;
+    // Narrowing to phone width closes the drawer only for as long as the window stays narrow;
     // widening again brings back whatever the user last chose.
     const followLayout = (event: MediaQueryListEvent) => {
       setScenes((current) =>
-        current.autoCollapsed === event.matches
+        current.compact === event.matches
           ? current
-          : { ...current, autoCollapsed: event.matches },
+          : { ...current, compact: event.matches, drawerCollapsed: true },
       );
     };
     compactLayout.addEventListener("change", followLayout);
@@ -53,5 +70,34 @@ export function usePanelCollapse() {
     savePanelPreferences({ scenesCollapsed: scenes.preferred, notesCollapsed });
   }, [notesCollapsed, scenes.preferred]);
 
-  return { scenesCollapsed, setScenesCollapsed, notesCollapsed, setNotesCollapsed };
+  return { scenesCollapsed, setScenesCollapsed, notesCollapsed, setNotesCollapsed, closeDrawer };
+}
+
+/**
+ * Closes the phone scenes drawer on Escape or on a pointer press outside the drawer and the
+ * panel toggle buttons, while the drawer is open.
+ */
+export function useDrawerDismiss(
+  shell: HTMLElement | null,
+  open: boolean,
+  closeDrawer: () => void,
+) {
+  useEffect(() => {
+    if (!shell || !open) return;
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) closeDrawer();
+    };
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !shell.contains(target)) return;
+      if (target.closest(".scene-panel, .panel-visibility-button")) return;
+      closeDrawer();
+    };
+    document.addEventListener("keydown", dismissOnEscape);
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => {
+      document.removeEventListener("keydown", dismissOnEscape);
+      document.removeEventListener("pointerdown", dismissOutside);
+    };
+  }, [shell, open, closeDrawer]);
 }
