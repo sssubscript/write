@@ -65,30 +65,33 @@ export function PresenceSummary({
   );
 }
 
-export function ImportButton({ onImport }: { onImport: (file: File) => void }) {
-  const fileInput = useRef<HTMLInputElement>(null);
+/** A hidden Final Draft file picker, opened by Import FDX in the top bar or the Document menu. */
+export function useFdxPicker(onImport: (file: File) => void) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (file) onImport(file);
     event.currentTarget.value = "";
   };
-  return (
-    <>
-      <button
-        className="quiet-button import-button"
-        type="button"
-        onClick={() => fileInput.current?.click()}
-      >
-        Import FDX
-      </button>
+  return {
+    open: () => inputRef.current?.click(),
+    input: (
       <input
-        ref={fileInput}
+        ref={inputRef}
         hidden
         type="file"
         accept=".fdx,application/xml,text/xml"
         onChange={handleChange}
       />
-    </>
+    ),
+  };
+}
+
+export function ImportButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="quiet-button import-button" type="button" onClick={onClick}>
+      Import FDX
+    </button>
   );
 }
 
@@ -97,11 +100,17 @@ export function DocumentMenu({
   onExportFile,
   onExportArchive,
   onSaveVersion,
+  onImport,
+  onShare,
 }: {
   portalRoot: HTMLElement | null;
   onExportFile: () => void;
   onExportArchive: () => void;
   onSaveVersion: () => void;
+  /** Adds Import FDX to the menu, for phone widths where its top-bar button is hidden. */
+  onImport?: () => void;
+  /** Adds Share draft to the menu, for narrow phones where its top-bar button is hidden. */
+  onShare?: () => void;
 }) {
   return (
     <DropdownMenu.Root>
@@ -112,6 +121,16 @@ export function DocumentMenu({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={portalRoot}>
         <DropdownMenu.Content className="menu" align="end">
+          {onShare && (
+            <DropdownMenu.Item className="menu-item" onSelect={onShare}>
+              Share draft
+            </DropdownMenu.Item>
+          )}
+          {onImport && (
+            <DropdownMenu.Item className="menu-item" onSelect={onImport}>
+              Import FDX
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item className="menu-item" onSelect={onExportFile}>
             Export Final Draft
           </DropdownMenu.Item>

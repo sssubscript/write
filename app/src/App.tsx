@@ -16,6 +16,7 @@ import {
   PanelToggleButton,
   PresenceSummary,
   TransferStatus,
+  useFdxPicker,
 } from "./components/TopbarActions";
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
 import { useCursorPublisher } from "./hooks/useCursorPublisher";
@@ -24,6 +25,7 @@ import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryCaret } from "./hooks/useHistoryCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { compactLayoutQuery, narrowPhoneQuery, useMediaQuery } from "./hooks/useMediaQuery";
 import { usePages } from "./hooks/usePages";
 import { usePanelCollapse } from "./hooks/usePanelCollapse";
 import { useProjectSession, useSavedScriptTitle } from "./hooks/useProjectSession";
@@ -53,6 +55,8 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
   const [shell, setShell] = useState<HTMLDivElement | null>(null);
   const panels = usePanelCollapse();
+  const compactLayout = useMediaQuery(compactLayoutQuery);
+  const narrowPhone = useMediaQuery(narrowPhoneQuery);
 
   useEffect(() => {
     persistFirstTouch(window.location.href, document.referrer);
@@ -90,6 +94,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   });
   const details = useDetailsDraft(snapshot);
   const sharing = useShareDraft(project, session.projectId);
+  const fdxPicker = useFdxPicker(transfer.startImport);
   const { pages, pageWrap } = usePages(history.viewedParagraphs, singlePageMode);
   const scenes = useMemo(
     () => history.viewedParagraphs.filter((paragraph) => paragraph.type === "scene-heading"),
@@ -116,12 +121,12 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             <PanelToggleButton
               side="left"
               collapsed={panels.scenesCollapsed}
-              onToggle={() => panels.setScenesCollapsed(toggle)}
+              onToggle={panels.toggleScenes}
             />
             <PanelToggleButton
               side="right"
               collapsed={panels.notesCollapsed}
-              onToggle={() => panels.setNotesCollapsed(toggle)}
+              onToggle={panels.toggleNotes}
             />
             <button
               className="quiet-button new-script-button"
@@ -130,12 +135,15 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             >
               New script
             </button>
-            <ImportButton onImport={transfer.startImport} />
+            <ImportButton onClick={fdxPicker.open} />
+            {fdxPicker.input}
             <DocumentMenu
               portalRoot={portalRoot}
               onExportFile={transfer.exportFile}
               onExportArchive={transfer.exportArchive}
               onSaveVersion={() => setCheckpointOpen(true)}
+              onImport={compactLayout ? fdxPicker.open : undefined}
+              onShare={narrowPhone ? sharing.share : undefined}
             />
             <button className="share-button" type="button" onClick={sharing.share}>
               Share draft
