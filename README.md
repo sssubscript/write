@@ -105,7 +105,7 @@ Choose **Save details** to apply your changes. Like the title, details are not s
 The selected genres appear as chips next to the title, followed by the logline. On narrower windows the top bar drops them to make room:
 
 - At window widths of **1400px and below**, the logline is hidden, so on a typical 1280–1366px laptop you only see it in the Details dialog.
-- At phone widths (**760px and below**), the genre chips are hidden as well.
+- At phone widths (**760px and below**), the genre chips are hidden as well (see [Phones and narrow windows](#phones-and-narrow-windows)).
 
 ### Scenes
 
@@ -311,6 +311,32 @@ The badge next to the name shows which kind of identity you have:
 - **Verified** (a check badge): you've signed in with an account through the site's identity provider. The card shows your account's full name, linked to your profile when the provider gives one, and your `@username` when it has one. You sign with your account's name, which can't be edited on the card, and your edits carry an assertion from the provider (see [Identity assertions](#identity-assertions)).
 
 A **Sign In** button appears above the card only when the site has an identity provider configured (`VITE_EDITOR_IDP_CONFIG_URL`, or `idpConfigUrl` when embedded) and you aren't signed in. It goes to the provider's sign-in page, and signing in brings you back to the page you left, in the same shared room if you were in one. The room key isn't sent to the provider: it stays in this tab's session storage until you return. A default local build has no identity provider, so it never shows the button. It also stays hidden when the provider's config has no `sign_in_endpoint`, or when Write can't reach the provider or verify its token (see [When the provider fails](#when-the-provider-fails)).
+
+## Phones and narrow windows
+
+Write shrinks to fit narrower windows by hiding parts of the top bar and side panels. Each width below includes every change listed above it.
+
+- At **1400px and below**, the logline, the connection status, and the presence avatars are hidden from the top bar, and pages are drawn at about 83% size.
+- At **1180px and below**, the wordmark is hidden and the right (notes) panel narrows from 320px to 280px.
+- At **760px and below** (phone widths):
+  - The left panel becomes a drawer that slides in over the script. Open and close it with the panel button at the left of the top bar. It starts closed when you haven't set it before, and it closes when the window narrows to this width.
+  - The right panel (Notes and History), **Import FDX**, the **•••** Document menu (export and **Save version**), the genre chips, and the right panel button are hidden.
+  - The element-type select moves to the right edge of the paragraph (the left edge for Transitions).
+- At **560px and below**, **New script** leaves the top bar. You can still start one from the **Scripts** tab in the left panel.
+- At **420px and below**, **Share draft** is hidden.
+
+### Collapsing the side panels
+
+Wider than 760px, each side panel has a collapse button: the left panel's sits in the top bar above the panel's right edge, and the right panel's sits at the panel's top-left corner. **Hide left panel** / **Hide right panel** collapses the panel to a narrow 42px strip, and the same button (**Show left panel** / **Show right panel**) brings it back. Whether each panel is collapsed is remembered across visits, in this browser's local storage under `subscript.editor.panel-preferences.v1`. At phone widths the left panel button opens and closes the drawer instead, and that choice is saved the same way.
+
+### Known limitations
+
+These phone-width problems are open:
+
+- [#245](https://github.com/sssubscript/write/issues/245): Notes, History, export, import, **Save version**, and (at 420px and below) **Share draft** have no control on screen at phone width.
+- [#246](https://github.com/sssubscript/write/issues/246): on phones the element-type select covers the paragraph's text and can't be tapped, so you can't change an element's type by touch.
+- [#247](https://github.com/sssubscript/write/issues/247): the scenes drawer stays open over the script after you pick a scene, tap outside it, or press Escape, and reopens after a reload.
+- [#248](https://github.com/sssubscript/write/issues/248): narrowing a desktop window to phone width collapses the left panel, and it stays collapsed after you widen the window and reload.
 
 ## Developing
 
