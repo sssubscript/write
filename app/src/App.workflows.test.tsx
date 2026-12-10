@@ -1123,6 +1123,37 @@ describe("layout", () => {
     expect(shell.classList).not.toContain("is-scenes-collapsed");
     for (const listener of listeners) listener({ matches: true } as MediaQueryListEvent);
     await waitFor(() => shell.classList.contains("is-scenes-collapsed"));
+    await sleep(20);
+    expect(JSON.stringify(localStorage)).toMatch(/scenesCollapsed\\":false/);
+
+    for (const listener of listeners) listener({ matches: false } as MediaQueryListEvent);
+    await waitFor(() => !shell.classList.contains("is-scenes-collapsed"));
+    expect(JSON.stringify(localStorage)).toMatch(/scenesCollapsed\\":false/);
+  });
+
+  it("keeps an explicitly hidden left panel hidden after a phone-width resize", async () => {
+    const listeners: Array<(event: MediaQueryListEvent) => void> = [];
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
+            listeners.push(listener),
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    await setup();
+    const shell = host.querySelector(".app-shell")!;
+    await click(button("Hide left panel", host));
+    await waitFor(() => shell.classList.contains("is-scenes-collapsed"));
+
+    for (const listener of listeners) listener({ matches: true } as MediaQueryListEvent);
+    await sleep(20);
+    for (const listener of listeners) listener({ matches: false } as MediaQueryListEvent);
+    await sleep(20);
+    expect(shell.classList).toContain("is-scenes-collapsed");
+    expect(JSON.stringify(localStorage)).toMatch(/scenesCollapsed\\":true/);
   });
 
   it("keeps notes, history, import, share, and the document menu reachable on a phone", async () => {
