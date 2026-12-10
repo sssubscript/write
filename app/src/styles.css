@@ -415,8 +415,18 @@
   .paragraph-parenthetical { --element-gutter-offset: 26.388889%; width: 72%; margin-left: 19%; }
   .paragraph-dialogue { --element-gutter-offset: 10.97561%; width: 82%; margin-left: 9%; }
   .element-type-placeholder { display: none; }
-  .element-type-select { top: -2px; left: auto; right: 4px; width: auto; background: #ebeae5; opacity: 0; }
-  .paragraph-transition .element-type-select { left: 4px; right: auto; }
+  /*
+   * Phones have no gutter and touch has no hover (emulated mouse events leave .is-hovered on the
+   * last tapped paragraph), so the select belongs to the paragraph with the caret. That
+   * paragraph makes room above its text, and the select sits there above the text editor so a
+   * tap reaches it. Keep the room while the select itself has focus.
+   */
+  .paragraph.is-active, .paragraph:has(> .element-type-select:focus) { padding-top: 26px; }
+  .paragraph.is-active > .annotation-backdrop, .paragraph:has(> .element-type-select:focus) > .annotation-backdrop { top: 26px; }
+  .element-type-select { z-index: 2; top: 0; left: auto; right: 0; width: auto; height: 22px; background: #ebeae5; opacity: 0; visibility: hidden; }
+  .paragraph.is-hovered .element-type-select { opacity: 0; }
+  .paragraph.is-active .element-type-select, .element-type-select:focus { opacity: 1; visibility: visible; }
+  .paragraph-transition .element-type-select { left: 0; right: auto; }
   .paragraph textarea, .dialog-content input, .dialog-content textarea { font-size: 16px; }
   .dialog-content { width: calc(100vw - 24px); padding: 18px; }
 }

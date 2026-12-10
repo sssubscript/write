@@ -6,8 +6,11 @@ const measureParagraphHeights = (pageWrap: HTMLElement | null) => {
   const heights: Record<string, number> = {};
   pageWrap?.querySelectorAll<HTMLElement>(".paragraph[data-paragraph-id]").forEach((element) => {
     const style = getComputedStyle(element);
+    // Phones make room above the caret paragraph for its element-type select; that room is not
+    // printed, so leave it out of the paragraph's height.
     heights[element.dataset.paragraphId || ""] =
-      element.getBoundingClientRect().height +
+      element.getBoundingClientRect().height -
+      Number.parseFloat(style.paddingTop) +
       Number.parseFloat(style.marginTop) +
       Number.parseFloat(style.marginBottom);
   });
