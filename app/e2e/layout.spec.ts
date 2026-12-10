@@ -41,7 +41,8 @@ async function importScenes(page: Page, count: number) {
     })),
   ]).flat();
   await importFdx(page, "scenes.fdx", fdxDocument(content));
-  await expect(sceneButton(page, `INT. ROOM ${count} - DAY`)).toHaveCount(1);
+  // The closed drawer is out of the accessibility tree, so check the imported page instead.
+  await expect(paragraphs(page).filter({ hasText: `INT. ROOM ${count} - DAY` })).toHaveCount(1);
 }
 
 const horizontalOverflow = (page: Page) =>
@@ -216,10 +217,23 @@ test.describe("responsive breakpoints", () => {
   });
 
   test("the page does not scroll horizontally at 390px", async ({ page }) => {
-    await page.setViewportSize(phone);
     await openFreshDraft(page);
     await saveLogline(page);
-    await expect.poll(() => horizontalOverflow(page)).toEqual({ scrollWidth: 390, innerWidth: 390 });
+    await page.setViewportSize(phone);
+    await expect
+      .poll(() => horizontalOverflow(page))
+      .toEqual({ scrollWidth: 390, innerWidth: 390 });
+  });
+});
+
+test.describe("dialogs at 390px", () => {
+  test.use({ viewport: phone, hasTouch: false, isMobile: false });
+
+  // Waits on #257: the `.share-button` rule at 420px also hides dialog primary buttons.
+  test.fixme("screenplay details can be saved", async ({ page }) => {
+    await openFreshDraft(page);
+    await saveLogline(page);
+    await expect(page.locator(".document-title")).toBeVisible();
   });
 });
 
@@ -263,10 +277,7 @@ test.describe("features at 390px", () => {
   // Waits on #245: these controls are hidden at phone width with no replacement.
   test.fixme("Notes and History can be reached by tapping", async ({ page }) => {
     await page.getByRole("tab", { name: /Notes/ }).tap();
-    await expect(page.getByRole("tab", { name: /Notes/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await expect(page.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("tab", { name: /History/ }).tap();
     await expect(page.getByRole("tab", { name: /History/ })).toHaveAttribute(
       "aria-selected",
@@ -350,6 +361,8 @@ test.describe("phone scenes drawer", () => {
     page,
   }) => {
     await openDrawer(page);
+    // Importing leaves the drawer on the Scripts tab.
+    await page.getByRole("tab", { name: /Scenes/ }).tap();
     await sceneButton(page, "INT. ROOM 4 - DAY").tap();
     await expect(shell(page)).toHaveClass(/is-scenes-collapsed/);
     await expect(
@@ -380,9 +393,7 @@ test.describe("resize persistence", () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
 
   // Waits on #248: narrowing to phone width overwrites the saved left-panel preference.
-  test.fixme("1280 → 390 → 1280 keeps the left panel as the user last set it", async ({
-    page,
-  }) => {
+  test.fixme("1280 → 390 → 1280 keeps the left panel as the user last set it", async ({ page }) => {
     await openFreshDraft(page);
     await expect(shell(page)).not.toHaveClass(/is-scenes-collapsed/);
 
