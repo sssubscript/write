@@ -59,9 +59,7 @@ const render = (project: LocalProject | null = null, mode: EditorMode = "write")
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() =>
-    root!.render(<Editor focusParagraph={focusParagraph} project={project} mode={mode} />),
-  );
+  act(() => root!.render(<Editor focusParagraph={focusParagraph} project={project} mode={mode} />));
   return focusParagraph;
 };
 
