@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { type SetStateAction, useCallback, useEffect, useState } from "react";
 import { loadPanelPreferences, savePanelPreferences } from "../lib/panel_preferences";
 
 const compactLayoutQuery = "(max-width: 760px)";
@@ -8,47 +8,74 @@ const isCompactLayout = () =>
 
 const initialPanelPreferences = () => loadPanelPreferences(isCompactLayout());
 
+type ScenesPanel = {
+  /** The collapsed state the user last chose at desktop width; the only scenes value persisted. */
+  preferred: boolean;
+  /** The window is at phone width, where the scenes panel is a drawer over the script. */
+  compact: boolean;
+  /** The phone drawer's own collapsed state. It starts closed and is never persisted. */
+  drawerCollapsed: boolean;
+};
+
+const shownCollapsed = (scenes: ScenesPanel) =>
+  scenes.compact ? scenes.drawerCollapsed : scenes.preferred;
+
 /**
  * Collapsed state of the left (scenes) and right (notes) panels, persisted across visits.
- * At phone width the scenes panel is a drawer: it always starts closed, and `closeDrawer`
- * closes it after navigation.
+ * At phone width the scenes panel is a drawer that starts closed whenever the window becomes
+ * narrow or loads narrow; `closeDrawer` closes it after navigation.
  */
 export function usePanelCollapse() {
-  const [scenesCollapsed, setScenesCollapsed] = useState(
-    () => isCompactLayout() || initialPanelPreferences().scenesCollapsed,
-  );
+  const [scenes, setScenes] = useState<ScenesPanel>(() => ({
+    preferred: initialPanelPreferences().scenesCollapsed,
+    compact: isCompactLayout(),
+    drawerCollapsed: true,
+  }));
   const [notesCollapsed, setNotesCollapsed] = useState(
     () => initialPanelPreferences().notesCollapsed,
   );
+  const scenesCollapsed = shownCollapsed(scenes);
+
+  const setScenesCollapsed = useCallback((value: SetStateAction<boolean>) => {
+    setScenes((current) => {
+      const next = typeof value === "function" ? value(shownCollapsed(current)) : value;
+      return current.compact
+        ? { ...current, drawerCollapsed: next }
+        : { ...current, preferred: next };
+    });
+  }, []);
+
+  const closeDrawer = useCallback(() => {
+    setScenes((current) =>
+      current.compact && !current.drawerCollapsed ? { ...current, drawerCollapsed: true } : current,
+    );
+  }, []);
 
   useEffect(() => {
     const compactLayout = window.matchMedia(compactLayoutQuery);
-    const collapseDrawer = (event: MediaQueryListEvent) => {
-      if (event.matches) setScenesCollapsed(true);
+    // Narrowing to phone width closes the drawer only for as long as the window stays narrow;
+    // widening again brings back whatever the user last chose.
+    const followLayout = (event: MediaQueryListEvent) => {
+      setScenes((current) =>
+        current.compact === event.matches
+          ? current
+          : { ...current, compact: event.matches, drawerCollapsed: true },
+      );
     };
-    compactLayout.addEventListener("change", collapseDrawer);
-    return () => compactLayout.removeEventListener("change", collapseDrawer);
+    compactLayout.addEventListener("change", followLayout);
+    return () => compactLayout.removeEventListener("change", followLayout);
   }, []);
 
   useEffect(() => {
-    // The phone drawer's open state is never saved, so a phone reload starts with it closed
-    // and a desktop's saved left-panel choice survives a visit at phone width.
-    const savedScenesCollapsed = isCompactLayout()
-      ? loadPanelPreferences(false).scenesCollapsed
-      : scenesCollapsed;
-    savePanelPreferences({ scenesCollapsed: savedScenesCollapsed, notesCollapsed });
-  }, [notesCollapsed, scenesCollapsed]);
-
-  const closeDrawer = useCallback(() => {
-    if (isCompactLayout()) setScenesCollapsed(true);
-  }, []);
+    savePanelPreferences({ scenesCollapsed: scenes.preferred, notesCollapsed });
+  }, [notesCollapsed, scenes.preferred]);
 
   return { scenesCollapsed, setScenesCollapsed, notesCollapsed, setNotesCollapsed, closeDrawer };
 }
 
 /**
- * Closes the phone scenes drawer on Escape or on a pointer press outside the drawer and its
- * toggle button, while the drawer is open.
+ * Closes the phone scenes drawer on Escape or on a pointer press outside the drawer and the
+ * panel toggle buttons, while the drawer is open.
  */
 export function useDrawerDismiss(
   shell: HTMLElement | null,
