@@ -1,5 +1,13 @@
 import { asArrayBuffer, base64ToBytes, parseJsonBase64 } from "./identity_encoding";
+import { trustedIdpUrl, validateClaims } from "./identity_jwt_claims";
 import { rememberedKeys, rememberKey, type SigningJwk } from "./provider_keys";
+
+export {
+  defaultAudience,
+  normalizeIssuer,
+  trustedIdpUrl,
+  validateClaims,
+} from "./identity_jwt_claims";
 
 export type IdpConfiguration = {
   issuer: string;
@@ -29,18 +37,6 @@ const jwksReloads = new Map<string, Promise<SigningJwk[]>>();
 /** When a newly fetched key set last lacked a key, by key set URL and `kid`. */
 const missingKeys = new Map<string, number>();
 const missingKeyRetryMs = 60_000;
-
-export const trustedIdpUrl = (value: string, origin = location.origin) => {
-  const url = new URL(value, origin);
-  const sameOrigin = url.origin === origin && ["http:", "https:"].includes(url.protocol);
-  const localDevelopmentProvider =
-    import.meta.env.DEV &&
-    url.protocol === "http:" &&
-    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol !== "https:" && !sameOrigin && !localDevelopmentProvider)
-    throw new Error("Identity provider endpoints must use HTTPS.");
-  return url.toString();
-};
 
 export const unpackJwt = (token: string): JwtParts => {
   const [header, claims, signature, ...rest] = token.split(".");
@@ -117,44 +113,6 @@ export const verifyJwt = async (
     throw new Error("Identity assertion signature is invalid.");
   validateClaims(parts.claims, configuration, nonce);
   return parts.claims;
-};
-
-/** The audience of identity assertions the editor issues itself, and the usual one for providers. */
-export const defaultAudience = "subscript-editor";
-
-/** Drops one trailing slash, which providers may or may not include in their issuer. */
-export const normalizeIssuer = (issuer: string) => issuer.replace(/\/$/, "");
-
-const isIssuedBy = (claims: Record<string, unknown>, issuer: string) =>
-  typeof claims.iss === "string" && normalizeIssuer(claims.iss) === normalizeIssuer(issuer);
-
-/** What an assertion is checked against. With several audiences, it needs to name one of them. */
-type ExpectedClaims = { issuer: string; audience: string | string[] };
-
-export const validateClaims = (
-  claims: Record<string, unknown>,
-  configuration: ExpectedClaims,
-  nonce?: string,
-  at = Date.now(),
-) => {
-  const instant = Math.floor(at / 1000);
-  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  const accepted = [configuration.audience].flat();
-  if (
-    !isIssuedBy(claims, configuration.issuer) ||
-    !accepted.some((expected) => audience.includes(expected))
-  )
-    throw new Error("Identity assertion audience is invalid.");
-  if (
-    typeof claims.exp !== "number" ||
-    typeof claims.iat !== "number" ||
-    claims.exp < instant - 60 ||
-    claims.iat > instant + 60
-  )
-    throw new Error("Identity assertion is outside its validity window.");
-  if (typeof claims.nbf === "number" && claims.nbf > instant + 60)
-    throw new Error("Identity assertion is not active yet.");
-  if (nonce && claims.nonce !== nonce) throw new Error("Identity assertion nonce does not match.");
 };
 
 const fetchJwks = async (uri: string): Promise<SigningJwk[]> => {

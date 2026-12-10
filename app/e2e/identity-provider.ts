@@ -21,6 +21,10 @@ export function signAssertion(key: SigningKey, claims: Record<string, unknown>) 
   return `${input}.${createSign("RSA-SHA256").update(input).sign(key.privateKey, "base64url")}`;
 }
 
+type RouteHandler = (route: Route) => Promise<void>;
+
+const notFound: RouteHandler = (route) => route.fulfill({ status: 404 });
+
 /**
  * A stand-in for the identity provider the Subscript build uses by default
  * (`/write/identity/config`). `attach` answers its config, token, JWKS and sign-in endpoints for a
@@ -83,14 +87,18 @@ export class StubProvider {
     this.requests.push(`${request.url()} ${request.postData() ?? ""}`);
   }
 
-  private async answer(route: Route) {
-    this.record(route);
-    if (this.network === "unreachable") return route.abort("connectionrefused");
-    if (this.network === "hanging") {
+  /** How each `network` state treats a request to the provider's endpoints. */
+  private readonly networkHandlers: Record<StubProvider["network"], RouteHandler> = {
+    up: (route) => this.respond(route),
+    unreachable: (route) => route.abort("connectionrefused"),
+    hanging: async (route) => {
       this.held.push(route);
-      return;
-    }
-    return this.respond(route);
+    },
+  };
+
+  private answer(route: Route) {
+    this.record(route);
+    return this.networkHandlers[this.network](route);
   }
 
   /** Answers the requests left hanging, and any later ones, normally. */
@@ -99,27 +107,28 @@ export class StubProvider {
     await Promise.all(this.held.splice(0).map((route) => this.respond(route)));
   }
 
+  /** The provider's endpoints, by path. */
+  private readonly endpoints: Record<string, RouteHandler> = {
+    "/write/identity/config": (route) => route.fulfill({ json: this.configuration() }),
+    "/write/identity/token": (route) => this.answerToken(route),
+    "/write/identity/jwks": (route) => route.fulfill({ json: jwks(this.publishedKeys) }),
+  };
+
+  private configuration() {
+    return {
+      issuer: this.issuer,
+      audience: this.audience,
+      token_endpoint: "/write/identity/token",
+      jwks_uri: "/write/identity/jwks",
+      sign_in_endpoint: "/users/sign_in",
+      csrf_token: "csrf-e2e-token",
+      authenticated: this.authenticated,
+    };
+  }
+
   private respond(route: Route) {
-    switch (new URL(route.request().url()).pathname) {
-      case "/write/identity/config":
-        return route.fulfill({
-          json: {
-            issuer: this.issuer,
-            audience: this.audience,
-            token_endpoint: "/write/identity/token",
-            jwks_uri: "/write/identity/jwks",
-            sign_in_endpoint: "/users/sign_in",
-            csrf_token: "csrf-e2e-token",
-            authenticated: this.authenticated,
-          },
-        });
-      case "/write/identity/token":
-        return this.answerToken(route);
-      case "/write/identity/jwks":
-        return route.fulfill({ json: jwks(this.publishedKeys) });
-      default:
-        return route.fulfill({ status: 404 });
-    }
+    const endpoint = this.endpoints[new URL(route.request().url()).pathname] ?? notFound;
+    return endpoint(route);
   }
 
   private async answerToken(route: Route) {
