@@ -1125,6 +1125,67 @@ describe("layout", () => {
     await waitFor(() => shell.classList.contains("is-scenes-collapsed"));
   });
 
+  it("keeps notes, history, import, share, and the document menu reachable on a phone", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes("760px") || query.includes("420px"),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    // Both panels were left open, but the notes drawer still starts closed on a phone.
+    localStorage.setItem(
+      "subscript.editor.panel-preferences.v1",
+      JSON.stringify({ scenesCollapsed: false, notesCollapsed: false }),
+    );
+    await setup();
+    const shell = host.querySelector(".app-shell")!;
+    expect(shell.classList).toContain("is-notes-collapsed");
+    expect(shell.classList).not.toContain("is-scenes-collapsed");
+
+    // Opening the notes drawer closes the scenes drawer so they don't cover each other.
+    await click(button("Show right panel", host));
+    await waitFor(() => !shell.classList.contains("is-notes-collapsed"));
+    expect(shell.classList).toContain("is-scenes-collapsed");
+    expect(host.querySelector(".provenance-panel")?.textContent).toMatch(/History/i);
+    await click(button("Show left panel", host));
+    await waitFor(() => shell.classList.contains("is-notes-collapsed"));
+    // The notes drawer's state isn't saved over the desktop preference.
+    expect(JSON.parse(localStorage.getItem("subscript.editor.panel-preferences.v1")!)).toEqual({
+      scenesCollapsed: false,
+      notesCollapsed: false,
+    });
+
+    await openMenu(button("Document menu", host));
+    expect(
+      [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent),
+    ).toEqual([
+      "Share draft",
+      "Import FDX",
+      "Export Final Draft",
+      "Export signed archive",
+      "Save version",
+    ]);
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    await click(menuItem("Import FDX"));
+    await waitFor(() => picked.mock.calls.length === 1);
+
+    await openMenu(button("Document menu", host));
+    await click(menuItem("Share draft"));
+    expect((await dialog()).textContent).toMatch(/invite|link/i);
+  });
+
+  it("leaves Import FDX and Share draft out of the document menu on wider screens", async () => {
+    await setup();
+    await openMenu(button("Document menu", host));
+    expect(
+      [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent),
+    ).toEqual(["Export Final Draft", "Export signed archive", "Save version"]);
+  });
+
   it("switches between paged and single-page views and highlights the hovered element", async () => {
     await setup();
     await click(button("Single page", host));
