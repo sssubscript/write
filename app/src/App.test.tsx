@@ -161,6 +161,38 @@ describe("analytics bridge", () => {
     handle.unmount();
     await new Promise((resolve) => setTimeout(resolve, 100));
   }, 15000);
+
+  it("counts an imported Final Draft script as created, then opened", async () => {
+    Element.prototype.scrollTo ??= () => undefined;
+    const capture = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const handle = mount(host, { analytics: { capture, setPersonPropertiesOnce: vi.fn() } });
+    await waitFor(() => firstParagraph(host));
+    await waitFor(() => capture.mock.calls.length > 0);
+    // The draft opened automatically on a first visit is not one the writer created.
+    expect(capture.mock.calls.map(([event]) => event)).not.toContain("document created");
+
+    const fdx = `<FinalDraft DocumentType="Script" Version="3"><Content>
+<Paragraph Type="Scene Heading"><Text>EXT. FIELD - DAY</Text></Paragraph>
+</Content></FinalDraft>`;
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [{ name: "Imported Pilot.fdx", text: async () => fdx }],
+    });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(
+      () => capture.mock.calls.filter(([event]) => event === "document opened").length > 1,
+    );
+
+    expect(capture.mock.calls.slice(1)).toEqual([
+      ["document created", {}],
+      ["document opened", { shared: false }],
+    ]);
+    handle.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }, 15000);
 });
 
 describe("Final Draft import", () => {

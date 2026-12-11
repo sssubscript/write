@@ -449,12 +449,12 @@ Write calls `capture(event, properties)` for these events:
 | Event | Properties | Fires when |
 | --- | --- | --- |
 | `document opened` | `shared` | A script opens in the editor: on every page load and reload, after **New script › Create blank script**, after **Import FDX**, and when switching scripts in the Scripts list. |
-| `document created` | none | **New script › Create blank script** only, just before that script's `document opened`. |
+| `document created` | none | **New script › Create blank script** and **Import FDX**, just before that script's `document opened`. |
 | `document exported` | `format`: `fdx` or `subscript` | Once per **Export Final Draft** (`fdx`) and once per **Export signed archive** (`subscript`). |
 | `feedback shared` | `format`: `fdx` | After a successful **Get Feedback** upload, just before the page navigates to Subscript. |
 
 - **`shared`** is `true` when the script opened through an invite link, or on a reload while the URL still holds `#room=…`. It is `false` for a script opened at `/`, even one that was shared before. **Share draft** on the open script emits no event, so `shared` stays `false` until the script is next opened.
-- **`document created`** does not fire for **Import FDX**, which also creates a new script but emits only `document opened` ([#269](https://github.com/sssubscript/write/issues/269) tracks fixing this), or for the local draft Write creates by itself on a first visit.
+- **`document created`** does not fire for the local draft Write creates by itself on a first visit, since the writer did not create it.
 - **`feedback shared`** is followed immediately by a full-page navigation. A bridge that batches or sends asynchronously can lose it: flush the event, or send it with `navigator.sendBeacon` (for PostHog, `posthog.capture(event, properties, { transport: "sendBeacon" })`).
 
 #### First-touch attribution
