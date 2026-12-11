@@ -212,6 +212,8 @@ export function useProjectSession(
     setRoom(null);
   };
 
+  // Every script the writer creates, blank or imported, counts as created. The draft opened
+  // automatically on a first visit does not go through here, so it is never counted.
   const openNewScript = (nextProjectId: string, title: string) => {
     flushSync(() => {
       leaveSharedRoom();
@@ -226,6 +228,7 @@ export function useProjectSession(
     saveLastOpenedScript(nextProjectId);
     document.querySelector<HTMLElement>(".editor-stage")?.scrollTo({ top: 0 });
     focus.focusParagraph(null);
+    analytics.track("document created");
   };
 
   const openImportedScript = (title: string, paragraphs: ScreenplayParagraph[]) => {
@@ -236,7 +239,6 @@ export function useProjectSession(
 
   const createScript = () => {
     openNewScript(crypto.randomUUID(), newScriptTitle.trim() || "Untitled screenplay");
-    analytics.track("document created");
   };
 
   const switchScript = (nextProjectId: string, onLeave: () => void) => {
