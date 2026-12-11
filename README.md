@@ -263,7 +263,7 @@ Anyone with the link can join and edit. There are no roles, no read-only or comm
 
 ### Opening an invite link
 
-Opening an invite link opens the shared script as a new entry in your **Scripts** list. Your other scripts, including your local draft, are never merged into the room. The new script starts empty and fills in once a collaborator who has the script is in the room. Opening the same link again on this device reopens that script.
+Opening an invite link opens the shared script as a new entry in your **Scripts** list. Your other scripts, including your local draft, are never merged into the room. The new script starts empty and fills in once a collaborator who has the script is in the room. Opening the same link again on this device reopens that script and rejoins its room, including when you paste it into a tab where that script is already open but local only.
 
 The shared script is saved on your device like any other script, so it's still there, with its edits, after you leave the room.
 

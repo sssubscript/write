@@ -195,6 +195,27 @@ test("pasting an invite link into an open tab joins the room (#140)", async ({ a
   await expect.poll(() => texts(bob.page)).toEqual(PILOT);
 });
 
+test("pasting the invite link for the reopened shared script rejoins its room (#261)", async ({
+  alice,
+  bob,
+}) => {
+  const { link, bobPage } = await sharedPilot(alice, bob);
+  await expect(connection(bobPage)).toHaveText("2 in room");
+
+  // Opening Write without the link reopens the shared script, local only.
+  await bobPage.goto("/");
+  await expect(title(bobPage)).toHaveValue("Shared Pilot");
+  await expect(connection(bobPage)).toHaveText("Local only");
+
+  // Pasting the invite link only changes the fragment, so the page doesn't reload.
+  await bobPage.goto(link);
+  await expect(connection(bobPage)).toHaveText("2 in room");
+  await expect(connection(alice.page)).toHaveText("2 in room");
+  await clickEndOf(bobPage, "Mara climbs the stairs.");
+  await bobPage.keyboard.type(" Back again.");
+  await expect.poll(() => texts(alice.page)).toContain("Mara climbs the stairs. Back again.");
+});
+
 test.describe("presence", () => {
   /** Bob names himself, then joins Alice's shared draft. */
   async function namedBob(alice: Writer, bob: Writer) {
