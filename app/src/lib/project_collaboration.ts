@@ -14,6 +14,7 @@ export class ProjectCollaboration {
   private provider: WebrtcProvider | null = null;
   private connectAttempt = 0;
   private peerCount = 0;
+  private joinedRoom: string | null = null;
 
   constructor(
     private readonly doc: Y.Doc,
@@ -24,6 +25,11 @@ export class ProjectCollaboration {
 
   get peers() {
     return this.peerCount;
+  }
+
+  /** The invite secret of the room this project last joined, or null while it stays local. */
+  get room() {
+    return this.joinedRoom;
   }
 
   get connected() {
@@ -37,6 +43,7 @@ export class ProjectCollaboration {
    */
   async connect(secret: string) {
     const attempt = ++this.connectAttempt;
+    this.joinedRoom = secret;
     this.provider?.destroy();
     this.provider = null;
     const topic = await signalingTopicFor(secret);
@@ -92,6 +99,7 @@ export class ProjectCollaboration {
     this.connectAttempt++;
     this.provider?.destroy();
     this.provider = null;
+    this.joinedRoom = null;
     this.peerCount = 0;
     this.onChange();
   }

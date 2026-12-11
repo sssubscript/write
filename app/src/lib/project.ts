@@ -719,6 +719,11 @@ export class LocalProject {
     return this.collaboration.connect(secret);
   }
 
+  /** The invite secret of the room this project joined, or null while it stays local. */
+  get room() {
+    return this.collaboration.room;
+  }
+
   /** Adopts a renamed device identity, or a late account identity, for collaborators' presence and newly signed edits. */
   setIdentity(identity: DeviceIdentity) {
     this.identity = identity;
