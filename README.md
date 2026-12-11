@@ -431,7 +431,7 @@ The editor shares the host page's window, document, and URL, so a host page shou
 
 ### Analytics bridge
 
-Write sends no analytics on its own: it loads no analytics SDK, holds no keys, and makes no analytics requests. A host page that embeds Write can inject a bridge, either as the `analytics` option to `mount()` or, for the custom element, as `window.subscriptWriteAnalytics` (set before or after the editor mounts), and forward what it receives to its own analytics:
+Write sends no analytics on its own: it loads no analytics SDK, holds no keys, and makes no analytics requests. A host page that embeds Write can inject a bridge, either as the `analytics` option to `mount()` or, for the custom element, as `window.subscriptWriteAnalytics`, and forward what it receives to its own analytics:
 
 ```js
 window.subscriptWriteAnalytics = {
@@ -440,7 +440,35 @@ window.subscriptWriteAnalytics = {
 };
 ```
 
-Without a bridge every call is a silent no-op. Write emits `document created`, `document opened` (`shared`), `document exported` (`format`: `fdx` or `subscript`), and `feedback shared` (`format`), and passes first-touch attribution (`utm_source`, `utm_medium`, `utm_campaign`, `referring_domain`, `landing_page`) recorded on the first visit to `setPersonPropertiesOnce`. A bridge set after the editor mounts receives first-touch on its first event, before that event is captured. Events never carry document content, titles, or file names; properties outside each event's allowlist are dropped.
+Without a bridge every call is a silent no-op, and a bridge that throws never breaks the editor. Events never carry document content, titles, or file names; properties outside each event's allowlist are dropped.
+
+#### Events
+
+Write calls `capture(event, properties)` for these events:
+
+| Event | Properties | Fires when |
+| --- | --- | --- |
+| `document opened` | `shared` | A script opens in the editor: on every page load and reload, after **New script › Create blank script**, after **Import FDX**, and when switching scripts in the Scripts list. |
+| `document created` | none | **New script › Create blank script** only, just before that script's `document opened`. |
+| `document exported` | `format`: `fdx` or `subscript` | Once per **Export Final Draft** (`fdx`) and once per **Export signed archive** (`subscript`). |
+| `feedback shared` | `format`: `fdx` | After a successful **Get Feedback** upload, just before the page navigates to Subscript. |
+
+- **`shared`** is `true` when the script opened through an invite link, or on a reload while the URL still holds `#room=…`. It is `false` for a script opened at `/`, even one that was shared before. **Share draft** on the open script emits no event, so `shared` stays `false` until the script is next opened.
+- **`document created`** does not fire for **Import FDX**, which also creates a new script but emits only `document opened` ([#269](https://github.com/sssubscript/write/issues/269) tracks fixing this), or for the local draft Write creates by itself on a first visit.
+- **`feedback shared`** is followed immediately by a full-page navigation. A bridge that batches or sends asynchronously can lose it: flush the event, or send it with `navigator.sendBeacon` (for PostHog, `posthog.capture(event, properties, { transport: "sendBeacon" })`).
+
+#### First-touch attribution
+
+On a visitor's first visit, Write stores first-touch attribution in `localStorage`. Later visits never overwrite it, even with different UTM parameters. The stored values are:
+
+- `utm_source`, `utm_medium`, `utm_campaign`: from the landing URL's query, trimmed and cut to 200 characters; omitted when absent or empty.
+- `referring_domain`: the host name of `document.referrer`, or `$direct` when there is none.
+- `landing_page`: the landing URL's origin and path only. The query string and fragment are dropped, so room keys in `#room=…` never reach the bridge.
+
+Write passes the stored values to `setPersonPropertiesOnce` each time the editor mounts (or, for a bridge set later, on its first event), not only on the first visit, so the bridge should map it to a set-once call that ignores values already stored.
+
+- **A bridge set after mount still receives it.** `capture` is looked up on every event, and a `window.subscriptWriteAnalytics` set or replaced after mount receives the stored first-touch through `setPersonPropertiesOnce` on its first event, just before that event is captured.
+- **Development builds call it twice.** The standalone app's development build (`pnpm dev`) runs under React StrictMode, which mounts the editor twice, so `setPersonPropertiesOnce` is called twice per load. Production builds call it once.
 
 ## Self-hosting
 
