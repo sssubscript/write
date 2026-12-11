@@ -1516,6 +1516,47 @@ describe("collaboration", () => {
     await waitFor(() => providers.at(-1)?.password === "next-room");
     expect(providers).toHaveLength(2);
   });
+
+  it("rejoins the open script's room from its pasted invite link (#261)", async () => {
+    const room = () => new URLSearchParams(location.hash.slice(1)).get("room");
+    const connection = () => host.querySelector(".connection")?.textContent;
+    await setup();
+    await type(0, "INT. SHARED - DAY");
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    const shared = await waitFor(() => providers.find((p) => room() && p.password === room()));
+    const link = room()!;
+
+    // A link to the room the open script already joined changes nothing.
+    location.hash = `room=${link}&mode=edit`;
+    await sleep(100);
+    expect(providers.at(-1)).toBe(shared);
+    expect(shared.destroyed).toBe(false);
+
+    // Leave the shared script, then reopen it: it opens local only.
+    await click(host.querySelector<HTMLButtonElement>(".new-script-button")!);
+    const created = await dialog();
+    await change(created.querySelector("input")!, "Private Script");
+    await click(button("Create blank script", created));
+    await noDialog();
+    await waitFor(() => paragraphs().length === 1 && texts()[0] === "");
+    await click(button(/^Scripts/, host));
+    await click(
+      [
+        ...host.querySelectorAll<HTMLButtonElement>(".script-list button:not(.script-list__new)"),
+      ].find((script) => !script.classList.contains("is-active"))!,
+    );
+    await waitFor(() => texts()[0] === "INT. SHARED - DAY");
+    expect(connection()).toContain("Local only");
+    const before = providers.length;
+
+    // Pasting the open script's own invite link joins its room again.
+    location.hash = `room=${link}`;
+    await waitFor(() => providers.length === before + 1);
+    expect(providers.at(-1)?.password).toBe(link);
+    await waitFor(() => texts()[0] === "INT. SHARED - DAY");
+    await waitFor(() => !connection()?.includes("Local only"));
+  });
 });
 
 describe("collaboration carets", () => {

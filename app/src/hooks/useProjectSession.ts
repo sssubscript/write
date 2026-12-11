@@ -100,16 +100,16 @@ const clearSharedRoomFragment = () => {
 };
 
 /**
- * Calls `onLinked` with the room of an invite link pasted into this tab, unless that room belongs
- * to the open script. Returns the unsubscribe function.
+ * Calls `onLinked` with the room of an invite link pasted into this tab, unless the open script
+ * has already joined that room. Returns the unsubscribe function.
  */
 const listenForLinkedRooms = (
-  openScript: MutableRefObject<string>,
+  openProject: MutableRefObject<LocalProject | null>,
   onLinked: (room: string) => void,
 ) => {
   const joinLinkedRoom = () => {
     const linked = sharedRoom();
-    if (linked && scriptForRoom(linked) !== openScript.current) onLinked(linked);
+    if (linked && linked !== openProject.current?.room) onLinked(linked);
   };
   addEventListener("hashchange", joinLinkedRoom);
   return () => removeEventListener("hashchange", joinLinkedRoom);
@@ -193,12 +193,13 @@ export function useProjectSession(
 
   // Pasting an invite link into this tab only changes the URL fragment, which doesn't reload the
   // page, so join the link's room the same way opening it in a new tab would. Sharing updates the
-  // fragment with replaceState, which fires no hashchange, and a link to the open script's own
-  // room changes nothing.
-  const openScript = useRef(projectId);
-  openScript.current = projectId;
+  // fragment with replaceState, which fires no hashchange, and a link to the room the open script
+  // already joined changes nothing. A link to the open script's room joins it when the script was
+  // reopened local only, such as at `/` (#261).
+  const openProject = useRef(project);
+  openProject.current = project;
   useEffect(() =>
-    listenForLinkedRooms(openScript, (linked) => {
+    listenForLinkedRooms(openProject, (linked) => {
       onLeave();
       focus.focusParagraph(null);
       setProject(null);
