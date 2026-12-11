@@ -440,7 +440,7 @@ window.subscriptWriteAnalytics = {
 };
 ```
 
-Without a bridge every call is a silent no-op. Write emits `document created`, `document opened` (`shared`), `document exported` (`format`: `fdx` or `subscript`), and `feedback shared` (`format`), and passes first-touch attribution (`utm_source`, `utm_medium`, `utm_campaign`, `referring_domain`, `landing_page`) recorded on the first visit to `setPersonPropertiesOnce`. Events never carry document content, titles, or file names; properties outside each event's allowlist are dropped.
+Without a bridge every call is a silent no-op. Write emits `document created`, `document opened` (`shared`), `document exported` (`format`: `fdx` or `subscript`), and `feedback shared` (`format`), and passes first-touch attribution (`utm_source`, `utm_medium`, `utm_campaign`, `referring_domain`, `landing_page`) recorded on the first visit to `setPersonPropertiesOnce`. A bridge set after the editor mounts receives first-touch on its first event, before that event is captured. Events never carry document content, titles, or file names; properties outside each event's allowlist are dropped.
 
 ## Self-hosting
 

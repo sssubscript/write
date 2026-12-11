@@ -52,7 +52,10 @@ declare global {
     mountWrite: () => void;
     writeHandle?: { unmount: () => void };
     analyticsCalls: [string, unknown][];
-    subscriptWriteAnalytics?: { capture: (event: string, properties: unknown) => void };
+    subscriptWriteAnalytics?: {
+      capture: (event: string, properties: unknown) => void;
+      setPersonPropertiesOnce?: (properties: unknown) => void;
+    };
     hostKeydowns: { key: string; defaultPrevented: boolean }[];
   }
 }
@@ -278,6 +281,31 @@ test.describe("analytics bridge", () => {
         ),
       )
       .toEqual([["document exported", { format: "fdx" }]]);
+  });
+
+  test("a bridge set after mount receives first-touch before its first event", async ({ page }) => {
+    await openHost(page, { path: "/page?utm_source=late" });
+    await page.evaluate(() => {
+      window.analyticsCalls = [];
+      window.subscriptWriteAnalytics = {
+        capture: (event, properties) => window.analyticsCalls.push([event, properties]),
+        setPersonPropertiesOnce: (properties) => window.analyticsCalls.push(["person", properties]),
+      };
+    });
+    await exportFdx(page);
+    await expect
+      .poll(() => page.evaluate(() => window.analyticsCalls))
+      .toEqual([
+        [
+          "person",
+          {
+            referring_domain: "$direct",
+            landing_page: `${secureOrigin}/page`,
+            utm_source: "late",
+          },
+        ],
+        ["document exported", { format: "fdx" }],
+      ]);
   });
 
   test("a bridge whose capture throws doesn't break the editor", async ({ page }) => {

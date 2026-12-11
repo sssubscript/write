@@ -47,6 +47,62 @@ describe("analytics bridge", () => {
     expect(injected.capture).toHaveBeenCalledWith("document created", {});
   });
 
+  it("sends stored first-touch to a bridge the host injects after mounting, once", () => {
+    persistFirstTouch("https://write.subscript.to/?utm_source=late", "");
+    const analytics = createAnalytics();
+    analytics.recordFirstTouch();
+    const injected = bridge();
+    window.subscriptWriteAnalytics = injected;
+    analytics.track("document created");
+    analytics.track("document opened", { shared: false });
+    analytics.recordFirstTouch();
+    const firstTouch = {
+      utm_source: "late",
+      referring_domain: "$direct",
+      landing_page: "https://write.subscript.to/",
+    };
+    expect(injected.setPersonPropertiesOnce.mock.calls).toEqual([[firstTouch]]);
+    expect(injected.setPersonPropertiesOnce.mock.invocationCallOrder[0]).toBeLessThan(
+      injected.capture.mock.invocationCallOrder[0],
+    );
+    expect(injected.capture).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not resend first-touch to a bridge that received it at mount", () => {
+    persistFirstTouch("https://write.subscript.to/?utm_source=early", "");
+    const injected = bridge();
+    window.subscriptWriteAnalytics = injected;
+    const analytics = createAnalytics();
+    analytics.recordFirstTouch();
+    analytics.track("document created");
+    expect(injected.setPersonPropertiesOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends first-touch again when the host replaces the bridge", () => {
+    persistFirstTouch("https://write.subscript.to/?utm_source=swap", "");
+    const first = bridge();
+    window.subscriptWriteAnalytics = first;
+    const analytics = createAnalytics();
+    analytics.recordFirstTouch();
+    const second = bridge();
+    window.subscriptWriteAnalytics = second;
+    analytics.track("document created");
+    expect(first.setPersonPropertiesOnce).toHaveBeenCalledTimes(1);
+    expect(second.setPersonPropertiesOnce).toHaveBeenCalledTimes(1);
+    expect(second.setPersonPropertiesOnce).toHaveBeenCalledWith(
+      expect.objectContaining({ utm_source: "swap" }),
+    );
+  });
+
+  it("tracks events on a late bridge without setPersonPropertiesOnce", () => {
+    persistFirstTouch("https://write.subscript.to/?utm_source=late", "");
+    const analytics = createAnalytics();
+    const injected = { capture: vi.fn() };
+    window.subscriptWriteAnalytics = injected;
+    analytics.track("document created");
+    expect(injected.capture).toHaveBeenCalledWith("document created", {});
+  });
+
   it("drops properties outside each event's allowlist so content cannot leak", () => {
     const injected = bridge();
     const analytics = createAnalytics(injected);

@@ -81,21 +81,32 @@ export type Analytics = {
   recordFirstTouch: () => void;
 };
 
-export const createAnalytics = (injected?: AnalyticsBridge): Analytics => ({
-  track: (event, ...properties) => {
-    // Resolve on every call so a host can inject the bridge after mounting.
-    const bridge = resolveBridge(injected);
-    if (!bridge || typeof bridge.capture !== "function") return;
-    const payload = sanitize(event, properties[0] ?? {});
-    safely(() => bridge.capture(event, payload));
-  },
-  recordFirstTouch: () => {
+export const createAnalytics = (injected?: AnalyticsBridge): Analytics => {
+  // The bridge that last received first-touch attribution. A host may inject or
+  // replace the bridge after mounting, so a new bridge gets it on first use.
+  let firstTouchBridge: AnalyticsBridge | undefined;
+
+  const sendFirstTouch = (bridge: AnalyticsBridge | undefined) => {
+    if (!bridge || bridge === firstTouchBridge) return;
+    if (typeof bridge.setPersonPropertiesOnce !== "function") return;
     const firstTouch = loadFirstTouch();
-    const bridge = resolveBridge(injected);
-    if (!firstTouch || typeof bridge?.setPersonPropertiesOnce !== "function") return;
+    if (!firstTouch) return;
+    firstTouchBridge = bridge;
     safely(() => bridge.setPersonPropertiesOnce?.(firstTouch));
-  },
-});
+  };
+
+  return {
+    track: (event, ...properties) => {
+      // Resolve on every call so a host can inject the bridge after mounting.
+      const bridge = resolveBridge(injected);
+      if (!bridge || typeof bridge.capture !== "function") return;
+      sendFirstTouch(bridge);
+      const payload = sanitize(event, properties[0] ?? {});
+      safely(() => bridge.capture(event, payload));
+    },
+    recordFirstTouch: () => sendFirstTouch(resolveBridge(injected)),
+  };
+};
 
 export type FirstTouch = {
   utm_source?: string;
