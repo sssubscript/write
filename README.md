@@ -465,9 +465,9 @@ On a visitor's first visit, Write stores first-touch attribution in `localStorag
 - `referring_domain`: the host name of `document.referrer`, or `$direct` when there is none.
 - `landing_page`: the landing URL's origin and path only. The query string and fragment are dropped, so room keys in `#room=…` never reach the bridge.
 
-Write passes the stored values to `setPersonPropertiesOnce` each time the editor mounts, not only on the first visit, so the bridge should map it to a set-once call that ignores values already stored.
+Write passes the stored values to `setPersonPropertiesOnce` each time the editor mounts (or, for a bridge set later, on its first event), not only on the first visit, so the bridge should map it to a set-once call that ignores values already stored.
 
-- **Set the bridge before the editor mounts.** `capture` is looked up on every event, so a `window.subscriptWriteAnalytics` set after mount still receives later events, but `setPersonPropertiesOnce` is called only at mount, so a bridge set later never receives first-touch attribution ([#262](https://github.com/sssubscript/write/issues/262)).
+- **A bridge set after mount still receives it.** `capture` is looked up on every event, and a `window.subscriptWriteAnalytics` set or replaced after mount receives the stored first-touch through `setPersonPropertiesOnce` on its first event, just before that event is captured.
 - **Development builds call it twice.** The standalone app's development build (`pnpm dev`) runs under React StrictMode, which mounts the editor twice, so `setPersonPropertiesOnce` is called twice per load. Production builds call it once.
 
 ## Self-hosting
