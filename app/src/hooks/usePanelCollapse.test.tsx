@@ -1,7 +1,15 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useDrawerDismiss, usePanelCollapse } from "./usePanelCollapse";
+import {
+  opensScenesDrawer,
+  type ScenesPanel,
+  useDrawerDismiss,
+  usePanelCollapse,
+  withDrawerClosed,
+  withLayout,
+  withScenesCollapsed,
+} from "./usePanelCollapse";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -207,5 +215,45 @@ describe("desktop scenes panel", () => {
     await press(el(".page"));
     await escape();
     expect(collapsed()).toBe("false");
+  });
+});
+
+describe("scenes panel helpers", () => {
+  const desktop: ScenesPanel = { preferred: false, compact: false, drawerCollapsed: true };
+  const phone: ScenesPanel = { preferred: false, compact: true, drawerCollapsed: true };
+
+  it("toggles the desktop preference at desktop width and leaves the drawer alone", () => {
+    expect(withScenesCollapsed(desktop, true)).toEqual({ ...desktop, preferred: true });
+    expect(withScenesCollapsed(desktop, (shown) => !shown)).toEqual({
+      ...desktop,
+      preferred: true,
+    });
+    expect(opensScenesDrawer(desktop)).toBe(false);
+  });
+
+  it("toggles only the drawer at phone width, never the persisted preference", () => {
+    const opened = withScenesCollapsed(phone, (shown) => !shown);
+    expect(opened).toEqual({ ...phone, drawerCollapsed: false });
+    expect(opensScenesDrawer(phone)).toBe(true);
+    expect(opensScenesDrawer(opened)).toBe(false);
+    expect(withScenesCollapsed(opened, true)).toEqual(phone);
+  });
+
+  it("closes an open phone drawer and otherwise returns the same state", () => {
+    const opened = { ...phone, drawerCollapsed: false };
+    expect(withDrawerClosed(opened)).toEqual(phone);
+    expect(withDrawerClosed(phone)).toBe(phone);
+    const desktopShown = { ...desktop, drawerCollapsed: false };
+    expect(withDrawerClosed(desktopShown)).toBe(desktopShown);
+  });
+
+  it("closes the drawer on a layout change in either direction and keeps the preference", () => {
+    const preferred = { ...desktop, preferred: true };
+    const narrowed = withLayout(preferred, true);
+    expect(narrowed).toEqual({ preferred: true, compact: true, drawerCollapsed: true });
+    const widened = withLayout({ ...narrowed, drawerCollapsed: false }, false);
+    expect(widened).toEqual({ preferred: true, compact: false, drawerCollapsed: true });
+    expect(withLayout(phone, true)).toBe(phone);
+    expect(withLayout(desktop, false)).toBe(desktop);
   });
 });
