@@ -8,7 +8,7 @@ const isCompactLayout = () =>
 
 const initialPanelPreferences = () => loadPanelPreferences(isCompactLayout());
 
-type ScenesPanel = {
+export type ScenesPanel = {
   /** The collapsed state the user last chose at desktop width; the only scenes value persisted. */
   preferred: boolean;
   /** The window is at phone width, where the scenes panel is a drawer over the script. */
@@ -19,6 +19,29 @@ type ScenesPanel = {
 
 const shownCollapsed = (scenes: ScenesPanel) =>
   scenes.compact ? scenes.drawerCollapsed : scenes.preferred;
+
+/** Sets the shown scenes state: the drawer at phone width, otherwise the desktop preference. */
+export const withScenesCollapsed = (
+  current: ScenesPanel,
+  value: SetStateAction<boolean>,
+): ScenesPanel => {
+  const next = typeof value === "function" ? value(shownCollapsed(current)) : value;
+  return current.compact ? { ...current, drawerCollapsed: next } : { ...current, preferred: next };
+};
+
+/** Closes the phone scenes drawer; a no-op at desktop width or when it is already closed. */
+export const withDrawerClosed = (current: ScenesPanel): ScenesPanel =>
+  current.compact && !current.drawerCollapsed ? { ...current, drawerCollapsed: true } : current;
+
+/**
+ * Follows a change to or from phone width. The drawer starts closed whenever the layout changes,
+ * and the desktop preference is kept, so widening again brings back whatever the user last chose.
+ */
+export const withLayout = (current: ScenesPanel, compact: boolean): ScenesPanel =>
+  current.compact === compact ? current : { ...current, compact, drawerCollapsed: true };
+
+/** Whether the phone scenes drawer is about to open, which closes the notes drawer. */
+export const opensScenesDrawer = (scenes: ScenesPanel) => scenes.compact && scenes.drawerCollapsed;
 
 /**
  * Collapsed state of the left (scenes) and right (notes) panels, persisted across visits.
@@ -40,18 +63,11 @@ export function usePanelCollapse() {
   const scenesCollapsed = shownCollapsed(scenes);
 
   const setScenesCollapsed = useCallback((value: SetStateAction<boolean>) => {
-    setScenes((current) => {
-      const next = typeof value === "function" ? value(shownCollapsed(current)) : value;
-      return current.compact
-        ? { ...current, drawerCollapsed: next }
-        : { ...current, preferred: next };
-    });
+    setScenes((current) => withScenesCollapsed(current, value));
   }, []);
 
   const closeDrawer = useCallback(() => {
-    setScenes((current) =>
-      current.compact && !current.drawerCollapsed ? { ...current, drawerCollapsed: true } : current,
-    );
+    setScenes(withDrawerClosed);
     setNotesDrawerOpen(false);
   }, []);
 
@@ -60,11 +76,7 @@ export function usePanelCollapse() {
     // Narrowing to phone width closes the drawer only for as long as the window stays narrow;
     // widening again brings back whatever the user last chose.
     const followLayout = (event: MediaQueryListEvent) => {
-      setScenes((current) =>
-        current.compact === event.matches
-          ? current
-          : { ...current, compact: event.matches, drawerCollapsed: true },
-      );
+      setScenes((current) => withLayout(current, event.matches));
       setNotesDrawerOpen(false);
     };
     compactLayout.addEventListener("change", followLayout);
@@ -76,7 +88,7 @@ export function usePanelCollapse() {
   }, [notesCollapsed, scenes.preferred]);
 
   const toggleScenes = () => {
-    if (scenes.compact && scenesCollapsed) setNotesDrawerOpen(false);
+    if (opensScenesDrawer(scenes)) setNotesDrawerOpen(false);
     setScenesCollapsed(!scenesCollapsed);
   };
   const toggleNotes = () => {
