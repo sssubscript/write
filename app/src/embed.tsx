@@ -36,6 +36,7 @@ const attributeConfig = (element: Element): Partial<WriteConfig> => {
     turnUsername: attribute("turn-username"),
     turnCredential: attribute("turn-credential"),
     idpConfigUrl: attribute("idp-config-url"),
+    cacheFlushUrl: attribute("cache-flush-url"),
     subscriptEnabled: subscriptEnabled === undefined ? undefined : subscriptEnabled === "true",
   };
 };

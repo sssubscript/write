@@ -8,6 +8,11 @@ export type WriteConfig = {
   turnUsername?: string;
   turnCredential?: string;
   idpConfigUrl?: string;
+  /**
+   * Host URL that answers with `Clear-Site-Data: "cache"`. Write fetches it when opening local
+   * storage stalls behind a page frozen in the back/forward cache; without it, the open waits.
+   */
+  cacheFlushUrl?: string;
   subscriptEnabled: boolean;
   /** Host-injected analytics bridge; Write sends no analytics without one. */
   analytics?: AnalyticsBridge;
@@ -45,6 +50,7 @@ export const configFromEnv = (): WriteConfig => {
     idpConfigUrl:
       import.meta.env.VITE_EDITOR_IDP_CONFIG_URL ||
       (subscriptEnabled ? "/write/identity/config" : undefined),
+    cacheFlushUrl: import.meta.env.VITE_CACHE_FLUSH_URL || "/cache-flush",
     subscriptEnabled,
   });
 };

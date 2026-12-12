@@ -4,7 +4,7 @@ import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, SignatureStatus, Signed } from "./identity";
 import { checkSignature, digest, sign as signPayload } from "./identity";
-import { ResilientIndexeddbPersistence } from "./persistence";
+import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
 import {
   annotationsAfterEdit,
   canDeleteAnnotation,
@@ -178,6 +178,7 @@ export class LocalProject {
     }: OpenOptions = {},
   ) {
     return openSerially(projectId, async () => {
+      await prepareDatabase(`subscript-editor-${projectId}`);
       const project = new LocalProject(identity, projectId, config);
       await project.persistence.whenSynced;
       project.migrateParagraphText();

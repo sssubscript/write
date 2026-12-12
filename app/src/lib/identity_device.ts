@@ -1,4 +1,5 @@
 import { digest } from "./identity_encoding";
+import { openDatabase } from "./indexeddb_open";
 
 // The device keypair that signs this browser's records, persisted in IndexedDB.
 export type StoredDevice = {
@@ -33,12 +34,7 @@ const deviceNameWords = [
 ];
 
 const openStore = () =>
-  new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(storeName);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  openDatabase(databaseName, 1, (database) => database.createObjectStore(storeName));
 
 const readStoredDevice = async (): Promise<StoredDevice | null> => {
   if (typeof indexedDB === "undefined") return volatileDevice;

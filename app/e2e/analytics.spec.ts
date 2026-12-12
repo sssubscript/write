@@ -131,7 +131,7 @@ test.describe("document events", () => {
       .toEqual([["document created", {}], opened(false)]);
   });
 
-  test("Import FDX emits document opened only, and switching scripts emits document opened", async ({
+  test("Import FDX emits document created, then document opened, and switching scripts emits document opened", async ({
     page,
   }) => {
     await openFreshDraft(page);
@@ -141,14 +141,20 @@ test.describe("document events", () => {
     await importFdx(page, "Imported.fdx", fdxDocument([{ type: "Action", text: "From a file." }]));
     await expect(title(page)).toHaveValue("Imported");
     await waitForEditor(page);
-    // Importing creates a script but emits no `document created` (documented in #263).
-    await expect.poll(() => events(page, beforeImport)).toEqual([opened(false)]);
+    // Importing creates a script, so it counts as `document created` (#269).
+    await expect
+      .poll(() => events(page, beforeImport))
+      .toEqual([["document created", {}], opened(false)]);
 
     const beforeSwitch = (await recorded(page)).length;
     await switchTo(page, "Original");
     await expect.poll(() => events(page, beforeSwitch)).toEqual([opened(false)]);
     await page.waitForTimeout(600);
-    expect(await events(page, beforeImport)).toEqual([opened(false), opened(false)]);
+    expect(await events(page, beforeImport)).toEqual([
+      ["document created", {}],
+      opened(false),
+      opened(false),
+    ]);
   });
 
   test("each export emits one document exported with only allowed properties and no text", async ({

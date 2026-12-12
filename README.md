@@ -372,6 +372,7 @@ Copy `app/.env.example` to `app/.env.local` and adjust as needed:
 | `VITE_STUN_URL` | STUN server for NAT traversal | `stun:stun.l.google.com:19302` |
 | `VITE_TURN_URL` / `VITE_TURN_USERNAME` / `VITE_TURN_CREDENTIAL` | Optional TURN relay for peers behind restrictive NATs | unset |
 | `VITE_EDITOR_IDP_CONFIG_URL` | Identity provider config endpoint (see [Identity assertions](#identity-assertions)) | unset, or `/write/identity/config` when `VITE_SUBSCRIPT_ENABLED=true` |
+| `VITE_CACHE_FLUSH_URL` | Same-origin URL that answers with `Clear-Site-Data: "cache"` (see [Stalled local storage](#stalled-local-storage)) | `/cache-flush`, which the Cloudflare worker serves |
 | `VITE_SUBSCRIPT_ENABLED` | Set to `true` to turn on Subscript integration: shows the **Get Feedback** button (see [Get Feedback](#get-feedback)) and defaults the identity provider to `/write/identity/config` | unset (off) |
 
 ## Embedding Write in another page
@@ -396,7 +397,7 @@ This produces a single dependency-free ES module at `app/dist-embed/subscript-wr
 ></subscript-write>
 ```
 
-Attributes map to the config options below (kebab-case): `homepage`, `signaling-url`, `stun-url`, `turn-url`, `turn-username`, `turn-credential`, `idp-config-url`, and `subscript-enabled` (`"true"` or `"false"`). The `analytics` option has no attribute form; give the custom element a bridge through `window.subscriptWriteAnalytics` instead (see [Analytics bridge](#analytics-bridge)).
+Attributes map to the config options below (kebab-case): `homepage`, `signaling-url`, `stun-url`, `turn-url`, `turn-username`, `turn-credential`, `idp-config-url`, `cache-flush-url`, and `subscript-enabled` (`"true"` or `"false"`). The `analytics` option has no attribute form; give the custom element a bridge through `window.subscriptWriteAnalytics` instead (see [Analytics bridge](#analytics-bridge)).
 
 The element reads its attributes once, when it connects: it mounts on connect and unmounts on disconnect. Changing an attribute afterwards, for example `el.setAttribute("homepage", …)`, has no effect. To apply new config, remove the element and add it again, which remounts the editor and reopens the script.
 
@@ -416,6 +417,12 @@ editor.unmount();
 ```
 
 `mount(element, config?)` returns `{ unmount }`. All config is optional and falls back to the same defaults as the standalone build (public STUN, subscript.to homepage, no IDP). See [`app/src/lib/config.ts`](./app/src/lib/config.ts) for the full `WriteConfig` shape — it's the same options as the `VITE_*` env vars below, just provided at runtime instead of build time, since an embedded bundle has no build-time env vars of its own.
+
+### Stalled local storage
+
+The first time a browser opens Write, it creates the IndexedDB databases for the device identity and the draft. If the writer leaves the page while that is starting, Chrome can keep the page frozen in the back/forward cache with the database creation pending. The next page that opens Write, from a link or the address bar rather than Back, then waits behind it on "Opening local draft…" until the cached page expires, about ten minutes later.
+
+When opening a database takes longer than two seconds, Write fetches `cacheFlushUrl` once (`cache-flush-url` on the custom element, `VITE_CACHE_FLUSH_URL` in a standalone build). The host answers it with a `Clear-Site-Data: "cache"` header, which also empties the origin's back/forward cache, so Chrome evicts the frozen page and the open finishes. Any response body or status works; only the header matters. The standalone build defaults to `/cache-flush`, which the Cloudflare worker serves. An embedded editor gets no default, so the host page passes its own endpoint, or the open waits for the cached page to expire.
 
 ### Host page requirements and behavior
 
