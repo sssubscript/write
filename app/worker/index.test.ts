@@ -52,4 +52,15 @@ describe("worker fetch", () => {
       "asset store unavailable",
     );
   });
+
+  it("answers the cache flush path with Clear-Site-Data instead of an asset", async () => {
+    const { env, fetch } = envWithAssets(async () => new Response("asset"));
+
+    const response = await worker.fetch(new Request("https://write.subscript.to/cache-flush"), env);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(response.status).toBe(204);
+    expect(response.headers.get("clear-site-data")).toBe('"cache"');
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
 });

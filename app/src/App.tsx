@@ -35,6 +35,7 @@ import { useToolShortcuts } from "./hooks/useToolShortcuts";
 import { createAnalytics, persistFirstTouch } from "./lib/analytics";
 import { mergeConfig, type WriteConfig } from "./lib/config";
 import type { EditorMode } from "./lib/editor_mode";
+import { configureStalledOpenRecovery } from "./lib/indexeddb_open";
 import type { AnnotationKind } from "./lib/project";
 
 const shellClassName = (scenesCollapsed: boolean, notesCollapsed: boolean, logline: string) =>
@@ -43,7 +44,12 @@ const shellClassName = (scenesCollapsed: boolean, notesCollapsed: boolean, logli
 const toggle = (value: boolean) => !value;
 
 function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}) {
-  const config = useMemo(() => mergeConfig(configOverrides), [configOverrides]);
+  const config = useMemo(() => {
+    const merged = mergeConfig(configOverrides);
+    // Set during render so it is in place before the identity and draft databases open.
+    configureStalledOpenRecovery(merged.cacheFlushUrl);
+    return merged;
+  }, [configOverrides]);
   const analytics = useMemo(() => createAnalytics(config.analytics), [config.analytics]);
   const [mode, setMode] = useState<EditorMode>("write");
   const [tool, setTool] = useState<AnnotationKind>("comment");

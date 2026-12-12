@@ -1,25 +1,27 @@
 import { IndexeddbPersistence, PREFERRED_TRIM_SIZE, storeState } from "y-indexeddb";
 import type * as Y from "yjs";
+import { openDatabase } from "./indexeddb_open";
 
 const updatesStoreName = "updates";
 
 const isClosingConnectionError = (error: unknown) =>
   error instanceof DOMException && error.name === "InvalidStateError";
 
-const openDatabase = (name: string) =>
-  new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(name);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(updatesStoreName, { autoIncrement: true });
-      request.result.createObjectStore("custom");
-    };
-    request.onsuccess = () => {
-      const database = request.result;
-      database.onversionchange = () => database.close();
-      resolve(database);
-    };
-    request.onerror = () => reject(request.error);
-  });
+const createStores = (database: IDBDatabase) => {
+  database.createObjectStore(updatesStoreName, { autoIncrement: true });
+  database.createObjectStore("custom");
+};
+
+const openPersistenceDatabase = (name: string) => openDatabase(name, undefined, createStores);
+
+/**
+ * Creates the document's database before y-indexeddb opens it. y-indexeddb's own open cannot be
+ * released when the page is hidden, so a page left while it was still creating the database could
+ * keep that upgrade frozen in the back/forward cache and block every later open of the draft.
+ */
+export const prepareDatabase = async (name: string) => {
+  (await openPersistenceDatabase(name)).close();
+};
 
 /**
  * y-indexeddb keeps one IDBDatabase handle for the life of the document and writes every update
@@ -94,7 +96,7 @@ export class ResilientIndexeddbPersistence extends IndexeddbPersistence {
     if (this.reconnecting || this._destroyed) return;
     this.db = null;
     this.connectionLost = true;
-    this.reconnecting = openDatabase(this.name)
+    this.reconnecting = openPersistenceDatabase(this.name)
       .then((database) => {
         if (this._destroyed) {
           database.close();

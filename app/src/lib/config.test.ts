@@ -28,6 +28,7 @@ const envKeys = [
   "VITE_TURN_USERNAME",
   "VITE_TURN_CREDENTIAL",
   "VITE_EDITOR_IDP_CONFIG_URL",
+  "VITE_CACHE_FLUSH_URL",
 ] as const;
 
 describe("configFromEnv", () => {
@@ -41,9 +42,9 @@ describe("configFromEnv", () => {
     vi.unstubAllEnvs();
   });
 
-  it("falls back to the defaults when nothing is set", () => {
+  it("falls back to the defaults, plus the worker's cache flush endpoint, when nothing is set", () => {
     const config = configFromEnv();
-    expect(config).toEqual(defaultConfig);
+    expect(config).toEqual({ ...defaultConfig, cacheFlushUrl: "/cache-flush" });
     expect(config).not.toHaveProperty("turnUrl");
     expect(config).not.toHaveProperty("idpConfigUrl");
   });
@@ -91,5 +92,12 @@ describe("configFromEnv", () => {
 
     vi.stubEnv("VITE_SUBSCRIPT_ENABLED", "true");
     expect(configFromEnv().idpConfigUrl).toBe("https://idp.example/config");
+  });
+
+  it("defaults the cache flush URL to the worker's endpoint unless one is set", () => {
+    expect(configFromEnv().cacheFlushUrl).toBe("/cache-flush");
+
+    vi.stubEnv("VITE_CACHE_FLUSH_URL", "/write/cache-flush");
+    expect(configFromEnv().cacheFlushUrl).toBe("/write/cache-flush");
   });
 });
