@@ -80,12 +80,17 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   await expect(connection(bobPage)).toHaveText("2 in room");
 });
 
-test("the top bar shows when no relay is reachable (#275)", async ({ alice }) => {
-  test.fixme(true, "Write shows 1 in room with no relay reachable until #275 is fixed");
+test("the top bar shows when no relay is reachable, and recovers when it starts (#275)", async ({
+  relay,
+  alice,
+}) => {
   await sharePilot(alice);
-  await alice.page.waitForTimeout(3000);
-  await expect(connection(alice.page)).not.toHaveText("1 in room");
-  await expect(connection(alice.page)).toContainText(/relay/i);
+  await expect(connection(alice.page)).toHaveText("Can't reach relay");
+  await expect(connection(alice.page)).toHaveClass(/is-unreachable/);
+
+  await relay.start();
+  await expect(connection(alice.page)).toHaveText("1 in room", { timeout: 10_000 });
+  await expect(connection(alice.page)).toHaveClass(/is-connected/);
 });
 
 /** Opens a raw signaling socket to the relay and resolves once it is open. */
@@ -109,7 +114,6 @@ function nextMessage(socket: WebSocket) {
 test("the relay rejects a subscription over the attachment limit and keeps relaying (#274)", async ({
   relay,
 }) => {
-  test.fixme(true, "An oversized subscription throws inside the worker until #274 is fixed");
   await relay.start();
 
   // Workers cap a WebSocket attachment, where the worker persists topics, at 16 KiB.
