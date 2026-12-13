@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { openFreshDraft, paragraphs, renderedParagraphs, typeParagraphs } from "./helpers";
-import { test, type Writer } from "./relay";
+import { type Relay, test, type Writer } from "./relay";
 import { closeShareDialog, connection, join, share } from "./writers";
 
 const PILOT = ["INT. LIGHTHOUSE - NIGHT", "Mara climbs the stairs."];
@@ -103,19 +103,43 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   } finally { clearInterval(diag); }
 });
 
+/**
+ * Routes each writer's signaling through a gate that holds every `publish` frame until all of
+ * them have subscribed, so both subscribe before either announce reaches the relay. Each then
+ * receives the other's announce and starts a WebRTC connection to it: the glare in #282.
+ */
+async function announceTogether(relay: Relay, ...writers: Writer[]) {
+  const subscribed = new Set<Writer>();
+  const held: (() => void)[] = [];
+  for (const writer of writers) {
+    await writer.context.routeWebSocket(relay.url, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        const frame = JSON.parse(String(message)) as { type?: string };
+        if (frame.type === "subscribe") subscribed.add(writer);
+        if (frame.type !== "publish" || subscribed.size === writers.length) {
+          server.send(message);
+        } else {
+          held.push(() => server.send(message));
+        }
+        if (subscribed.size === writers.length) for (const send of held.splice(0)) send();
+      });
+    });
+  }
+}
+
 test("peers whose relay connections open together still sync (#282)", async ({
   relay,
   alice,
   bob,
 }) => {
+  await announceTogether(relay, alice, bob);
   const link = await sharePilot(alice);
   const bobPage = await bob.context.newPage();
   await bobPage.goto(link);
   await expect(connection(bobPage)).toHaveText("Can't reach relay");
 
-  // Both clients connect, subscribe, and announce within the same moment, so each starts a
-  // WebRTC connection to the other.
-  await relay.start({ together: 2 });
+  await relay.start();
   await expect.poll(() => texts(bobPage), { timeout: 10_000 }).toEqual(PILOT);
   await expect(connection(alice.page)).toHaveText("2 in room");
   await expect(connection(bobPage)).toHaveText("2 in room");

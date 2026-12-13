@@ -2,6 +2,7 @@ packages:
   - app
   - signaling
 
-
 overrides:
   "ws@8": ^8.23.0
+patchedDependencies:
+  y-webrtc@10.3.0: patches/y-webrtc@10.3.0.patch
