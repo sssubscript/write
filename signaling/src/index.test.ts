@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, {
-  MAX_MESSAGE_BYTES,
-  MAX_TOPIC_LENGTH,
-  MAX_TOPICS_PER_SOCKET,
-  SignalBroker,
-} from "./index";
+import worker, { SignalBroker } from "./index";
+import { MAX_MESSAGE_BYTES, MAX_TOPIC_LENGTH, MAX_TOPICS_PER_SOCKET } from "./limits";
 
 // Workers rejects attachments over this many bytes.
 const ATTACHMENT_LIMIT = 16_384;
@@ -260,7 +256,8 @@ describe("subscriptions", () => {
 });
 
 describe("subscription limits", () => {
-  const topic = (index: number) => `${String(index).padStart(4, "0")}-${"x".repeat(MAX_TOPIC_LENGTH - 5)}`;
+  const topic = (index: number) =>
+    `${String(index).padStart(4, "0")}-${"x".repeat(MAX_TOPIC_LENGTH - 5)}`;
   const maxTopics = Array.from({ length: MAX_TOPICS_PER_SOCKET }, (_, index) => topic(index));
 
   it("persists the largest allowed topic list within the attachment limit", () => {
@@ -285,7 +282,8 @@ describe("subscription limits", () => {
     [
       "a later subscribe that exceeds the topic cap",
       [
-        { type: "subscribe", topics: maxTopics },
+        // "room" plus these fill the cap exactly.
+        { type: "subscribe", topics: maxTopics.slice(1) },
         { type: "subscribe", topics: ["extra"] },
       ],
       { code: 1008, reason: "Too many signaling topics" },
@@ -319,6 +317,8 @@ describe("subscription limits", () => {
     expect(ws.sent).toEqual([]);
     if (messages.length === 1) {
       expect(ws.attachment).toEqual(persisted);
+    } else {
+      expect(ws.attachment).toEqual({ topics: ["room", ...maxTopics.slice(1)] });
     }
   });
 
@@ -358,7 +358,10 @@ describe("subscription limits", () => {
 describe("message size", () => {
   it.each([
     ["a string", (payload: string) => payload],
-    ["an ArrayBuffer", (payload: string) => new TextEncoder().encode(payload).buffer as ArrayBuffer],
+    [
+      "an ArrayBuffer",
+      (payload: string) => new TextEncoder().encode(payload).buffer as ArrayBuffer,
+    ],
   ])("closes the socket for an oversized %s message", (_label, encode) => {
     const broker = makeBroker();
     const ws = new FakeSocket();

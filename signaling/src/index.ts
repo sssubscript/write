@@ -1,3 +1,5 @@
+import { MAX_MESSAGE_BYTES, MAX_TOPIC_LENGTH, MAX_TOPICS_PER_SOCKET } from "./limits";
+
 type SignalMessage = {
   type: string;
   topic?: string;
@@ -13,16 +15,6 @@ type SessionState = {
 type SerializedSessionState = {
   topics: string[];
 };
-
-// Workers rejects a WebSocket attachment over 16,384 bytes. V8 stores a string
-// with up to two bytes per character, so these caps keep the serialized topic
-// list well under that limit (48 * 128 * 2 = 12,288 bytes plus framing).
-// Write subscribes with one ~50-character topic per open shared script.
-export const MAX_TOPICS_PER_SOCKET = 48;
-export const MAX_TOPIC_LENGTH = 128;
-// y-webrtc signaling messages carry encrypted SDP offers and ICE candidates,
-// which stay well under this size.
-export const MAX_MESSAGE_BYTES = 64 * 1024;
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
