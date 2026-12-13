@@ -13,6 +13,7 @@ export const emptySnapshot: ProjectSnapshot = {
   hasUnsavedChanges: false,
   peers: 0,
   connected: false,
+  relay: "connecting",
   presences: [],
   canUndo: false,
   canRedo: false,

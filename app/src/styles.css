@@ -121,6 +121,7 @@
 .connection { display: flex; align-items: center; gap: 7px; margin-right: 4px; color: var(--muted); font-size: 11px; }
 .connection i { width: 7px; height: 7px; border-radius: 50%; background: #657181; }
 .connection.is-connected i { background: var(--signal); box-shadow: 0 0 0 4px #6fd0bd1c; }
+.connection.is-unreachable i { background: var(--note); }
 .presence-stack { display: flex; flex-direction: row-reverse; padding-left: 6px; }
 .presence-stack i { display: grid; place-items: center; width: 23px; height: 23px; margin-left: -6px; border: 2px solid #171e29; border-radius: 50%; color: #101720; font: normal 8px ui-monospace, monospace; }
 

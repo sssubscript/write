@@ -272,7 +272,9 @@ The shared script is saved on your device like any other script, so it's still t
 The right side of the top bar shows the connection state:
 
 - **Local only**: the script isn't in a room.
-- **N in room**: the script is in a room, and N counts you plus every collaborator connected to it. It shows **1 in room** as soon as you share, before anyone has joined.
+- **N in room**: the script is in a room, and N counts you plus every collaborator connected to it. It shows **1 in room** as soon as you share and a signaling relay is reached, before anyone has joined.
+- **Connecting…**: the script is in a room and is still trying to reach a signaling relay.
+- **Can't reach relay**: none of the configured signaling relays could be reached, for example because they are down, blocked by a firewall, or `VITE_SIGNALING_URL` is misconfigured. Nobody new can join until a relay is reachable; Write keeps retrying and switches to **N in room** once one answers. Collaborators already connected stay counted if the relay drops later.
 
 Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name.
 
@@ -481,8 +483,8 @@ Write passes the stored values to `setPersonPropertiesOnce` each time the editor
 
 Everything Write depends on can be run by you:
 
-- **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from any HTTPS origin (Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts); plain `http` only works on `localhost`), or deploy it to Cloudflare Workers with `pnpm --dir app deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
-- **Signaling** is a small, stateless Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Share links carry a room key in the URL fragment that never leaves the browser: relays only see a hash of it as the signaling topic, and the key encrypts every signaling message, so a relay can't join a room or read a draft (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling deploy` and point `VITE_SIGNALING_URL` at it.
+- **The app** is a static site. Build it with `pnpm build` and serve `app/dist` from any HTTPS origin (Write needs a [secure context](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts); plain `http` only works on `localhost`), or deploy it to Cloudflare Workers with `pnpm --dir app run deploy` (see [`app/wrangler.jsonc`](./app/wrangler.jsonc)).
+- **Signaling** is a small Cloudflare Worker (see [`signaling/`](./signaling)) that only helps two browsers find each other over WebRTC — it never sees your document. Every room goes through one Durable Object instance that keeps the room registry in memory; redeploying the worker clears the registry, and peers re-subscribe on their own. It is an open relay: it doesn't check `Origin`, authenticate clients, or limit topics or message size, so consider putting it behind Cloudflare rate limiting (see [It is an open relay](./signaling/README.md#it-is-an-open-relay)). Share links carry a room key in the URL fragment that never leaves the browser: relays only see a hash of it as the signaling topic, and the key encrypts every signaling message, so a relay can't join a room or read a draft (see [What the signaling relay can see](#what-the-signaling-relay-can-see)). Deploy your own with `pnpm --dir signaling run deploy` and point `VITE_SIGNALING_URL` at it.
 - **STUN** defaults to Google's free public STUN server, which is enough for most direct peer connections and requires no setup.
 - **TURN** is optional and only needed for peers behind especially restrictive NATs/firewalls that can't connect directly. Point `VITE_TURN_URL` (plus username/credential) at any standard TURN server (e.g. [coturn](https://github.com/coturn/coturn)) if you need it.
 

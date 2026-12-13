@@ -40,10 +40,50 @@ export function PanelToggleButton({
   );
 }
 
+/**
+ * The room's connection state. Peers already reached directly keep the room counted even when the
+ * relay drops; until then, an unreachable relay is shown so nobody mistakes it for an empty room.
+ */
+function ConnectionStatus({
+  snapshot,
+}: {
+  snapshot: Pick<ProjectSnapshot, "peers" | "connected" | "relay">;
+}) {
+  if (!snapshot.connected) {
+    return (
+      <span className="connection">
+        <i /> Local only
+      </span>
+    );
+  }
+  if (snapshot.relay === "connected" || snapshot.peers > 0) {
+    return (
+      <span className="connection is-connected">
+        <i /> {snapshot.peers + 1} in room
+      </span>
+    );
+  }
+  if (snapshot.relay === "unreachable") {
+    return (
+      <span
+        className="connection is-unreachable"
+        title="Can't reach a signaling relay. Collaborators can't join until one is reachable; this draft keeps saving locally."
+      >
+        <i /> Can't reach relay
+      </span>
+    );
+  }
+  return (
+    <span className="connection">
+      <i /> Connecting…
+    </span>
+  );
+}
+
 export function PresenceSummary({
   snapshot,
 }: {
-  snapshot: Pick<ProjectSnapshot, "peers" | "presences" | "connected">;
+  snapshot: Pick<ProjectSnapshot, "peers" | "presences" | "connected" | "relay">;
 }) {
   return (
     <>
@@ -58,9 +98,7 @@ export function PresenceSummary({
           </i>
         ))}
       </span>
-      <span className={`connection ${snapshot.connected ? "is-connected" : ""}`}>
-        <i /> {snapshot.connected ? `${snapshot.peers + 1} in room` : "Local only"}
-      </span>
+      <ConnectionStatus snapshot={snapshot} />
     </>
   );
 }

@@ -1,3 +1,5 @@
+import { MAX_MESSAGE_BYTES, MAX_TOPIC_LENGTH, MAX_TOPICS_PER_SOCKET } from "./limits";
+
 type SignalMessage = {
   type: string;
   topic?: string;
@@ -14,12 +16,26 @@ type SerializedSessionState = {
   topics: string[];
 };
 
+const POLICY_VIOLATION = 1008;
+const MESSAGE_TOO_BIG = 1009;
+
 type Env = {
   SIGNAL_BROKER: DurableObjectNamespace;
 };
 
 function isTopicList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function messageByteLength(rawMessage: string | ArrayBuffer | ArrayBufferView): number {
+  if (typeof rawMessage !== "string") {
+    return rawMessage.byteLength;
+  }
+  // Skip encoding when even three bytes per UTF-16 unit stays under the cap.
+  if (rawMessage.length * 3 <= MAX_MESSAGE_BYTES) {
+    return rawMessage.length;
+  }
+  return new TextEncoder().encode(rawMessage).byteLength;
 }
 
 function tryParseMessage(rawMessage: string | ArrayBuffer | ArrayBufferView): SignalMessage | null {
@@ -103,10 +119,14 @@ export class SignalBroker implements DurableObject {
   };
 
   webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer | ArrayBufferView) {
+    if (messageByteLength(rawMessage) > MAX_MESSAGE_BYTES) {
+      this.reject(ws, MESSAGE_TOO_BIG, "Signaling message too large");
+      return;
+    }
+
     const message = tryParseMessage(rawMessage);
     if (!message) {
-      ws.close(1003, "Invalid signaling payload");
-      this.disconnect(ws);
+      this.reject(ws, 1003, "Invalid signaling payload");
       return;
     }
 
@@ -128,17 +148,42 @@ export class SignalBroker implements DurableObject {
       return;
     }
 
+    if (topics.some((topic) => topic.length > MAX_TOPIC_LENGTH)) {
+      this.reject(ws, POLICY_VIOLATION, "Signaling topic too long");
+      return;
+    }
+
+    // Build the next topic set and persist it before touching in-memory
+    // state, so a rejected update never leaves the two out of sync.
     const session = this.ensureSession(ws);
+    const next = new Set(session.topics);
     for (const topic of topics) {
       if (action === "subscribe") {
-        session.topics.add(topic);
-        this.subscribeSocket(ws, topic);
+        next.add(topic);
       } else {
-        session.topics.delete(topic);
+        next.delete(topic);
+      }
+    }
+    if (next.size > MAX_TOPICS_PER_SOCKET) {
+      this.reject(ws, POLICY_VIOLATION, "Too many signaling topics");
+      return;
+    }
+    try {
+      ws.serializeAttachment(toAttachment({ topics: next }));
+    } catch {
+      this.reject(ws, POLICY_VIOLATION, "Signaling topics too large");
+      return;
+    }
+
+    for (const topic of session.topics) {
+      if (!next.has(topic)) {
         this.unsubscribeSocket(ws, topic);
       }
     }
-    ws.serializeAttachment(toAttachment(session));
+    for (const topic of next) {
+      this.subscribeSocket(ws, topic);
+    }
+    session.topics = next;
   }
 
   private publish(message: SignalMessage) {
@@ -190,6 +235,11 @@ export class SignalBroker implements DurableObject {
     if (sockets.size === 0) {
       this.topics.delete(topic);
     }
+  }
+
+  private reject(ws: WebSocket, code: number, reason: string) {
+    ws.close(code, reason);
+    this.disconnect(ws);
   }
 
   private disconnect(ws: WebSocket) {

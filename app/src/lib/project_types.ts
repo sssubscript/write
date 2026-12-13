@@ -63,10 +63,14 @@ export type ProjectSnapshot = {
   hasUnsavedChanges: boolean;
   peers: number;
   connected: boolean;
+  /** Whether the joined room reaches a signaling relay. */
+  relay: RelayState;
   presences: CollaboratorPresence[];
   canUndo: boolean;
   canRedo: boolean;
 };
+
+export type RelayState = "connected" | "connecting" | "unreachable";
 
 export type CollaboratorPresence = {
   clientId: number;

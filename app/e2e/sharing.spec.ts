@@ -286,3 +286,45 @@ test("Copy invite link copies the link shown in the dialog", async ({ alice }) =
   await alice.page.getByRole("button", { name: "Copy invite link" }).click();
   await expect.poll(() => alice.page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 });
+
+declare global {
+  interface Window {
+    relayDown?: boolean;
+  }
+}
+
+test("the top bar says when no signaling relay is reachable, and recovers (#275)", async ({
+  alice,
+  bob,
+}) => {
+  // While `relayDown` is set, Alice's relay sockets go to a closed local port instead, as an
+  // unreachable or misconfigured relay would; clearing it lets them reach the broker again.
+  await alice.context.addInitScript(() => {
+    window.relayDown = true;
+    const RealWebSocket = window.WebSocket;
+    window.WebSocket = class extends RealWebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        const relay = !/^wss?:\/\/(127\.0\.0\.1|localhost)/.test(String(url));
+        super(relay && window.relayDown ? "ws://127.0.0.1:9/" : url, protocols);
+      }
+    };
+  });
+  await openFreshDraft(alice.page);
+  await typeParagraphs(alice.page, PILOT);
+  const link = await share(alice.page);
+  await closeShareDialog(alice.page);
+
+  await expect(connection(alice.page)).toHaveText("Can't reach relay");
+  await expect(connection(alice.page)).toHaveClass(/is-unreachable/);
+  await expect(connection(alice.page)).not.toHaveClass(/is-connected/);
+
+  await alice.page.evaluate(() => {
+    window.relayDown = false;
+  });
+  await expect(connection(alice.page)).toHaveText("1 in room");
+  await expect(connection(alice.page)).toHaveClass(/is-connected/);
+
+  const bobPage = await join(bob, link);
+  await expect(connection(bobPage)).toHaveText("2 in room");
+  await expect.poll(() => texts(bobPage)).toEqual(PILOT);
+});

@@ -3,8 +3,26 @@ import type * as Y from "yjs";
 import { signalingUrls, type WriteConfig } from "./config";
 import type { DeviceIdentity } from "./identity";
 import { iceServersFor, presenceColor, remotePresencesFrom } from "./project_presence";
-import type { CollaboratorPresence } from "./project_types";
+import type { CollaboratorPresence, RelayState } from "./project_types";
 import { signalingTopicFor } from "./share_room";
+
+/** How often a joined room rechecks its relays: a failed relay connection emits no event. */
+const relayCheckInterval = 1000;
+
+/** The y-webrtc signaling connection fields Write reads to tell whether a relay is reachable. */
+type SignalingConnState = { connected: boolean; unsuccessfulReconnects: number };
+
+/**
+ * The state of a room's signaling relays: connected once any relay is, unreachable once every
+ * relay has failed at least one attempt without any connecting, and connecting before that.
+ */
+export function relayStateOf(conns: readonly SignalingConnState[]): RelayState {
+  if (conns.some((conn) => conn.connected)) return "connected";
+  if (conns.length > 0 && conns.every((conn) => conn.unsuccessfulReconnects > 0)) {
+    return "unreachable";
+  }
+  return "connecting";
+}
 
 /**
  * A project's collaboration room: the y-webrtc provider, the peer count, and the local author,
@@ -15,6 +33,8 @@ export class ProjectCollaboration {
   private connectAttempt = 0;
   private peerCount = 0;
   private joinedRoom: string | null = null;
+  private relayState: RelayState = "connecting";
+  private relayTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly doc: Y.Doc,
@@ -36,6 +56,11 @@ export class ProjectCollaboration {
     return Boolean(this.provider?.connected);
   }
 
+  /** Whether the joined room reaches a signaling relay; y-webrtc's connected ignores relays. */
+  get relay() {
+    return this.relayState;
+  }
+
   /**
    * Joins the collaboration room for an invite secret. The secret never leaves the browser: the
    * signaling topic is a hash of it and it is the y-webrtc password that encrypts signaling and
@@ -44,8 +69,7 @@ export class ProjectCollaboration {
   async connect(secret: string) {
     const attempt = ++this.connectAttempt;
     this.joinedRoom = secret;
-    this.provider?.destroy();
-    this.provider = null;
+    this.closeProvider();
     const topic = await signalingTopicFor(secret);
     if (attempt !== this.connectAttempt) return;
     const provider = new WebrtcProvider(topic, this.doc, {
@@ -57,12 +81,24 @@ export class ProjectCollaboration {
     this.publishAuthor();
     const refresh = () => {
       this.peerCount = Math.max(0, provider.awareness.getStates().size - 1);
+      this.relayState = relayStateOf(provider.signalingConns);
       this.onChange();
     };
     provider.on("status", refresh);
     provider.on("peers", refresh);
     provider.awareness.on("change", refresh);
+    this.relayTimer = setInterval(() => {
+      if (relayStateOf(provider.signalingConns) !== this.relayState) refresh();
+    }, relayCheckInterval);
     refresh();
+  }
+
+  private closeProvider() {
+    if (this.relayTimer !== null) clearInterval(this.relayTimer);
+    this.relayTimer = null;
+    this.provider?.destroy();
+    this.provider = null;
+    this.relayState = "connecting";
   }
 
   publishAuthor() {
@@ -97,8 +133,7 @@ export class ProjectCollaboration {
 
   disconnect() {
     this.connectAttempt++;
-    this.provider?.destroy();
-    this.provider = null;
+    this.closeProvider();
     this.joinedRoom = null;
     this.peerCount = 0;
     this.onChange();
@@ -106,6 +141,6 @@ export class ProjectCollaboration {
 
   destroy() {
     this.connectAttempt++;
-    this.provider?.destroy();
+    this.closeProvider();
   }
 }
