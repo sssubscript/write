@@ -17,13 +17,19 @@ const signaling = joinPath(dirname(dirname(dirname(fileURLToPath(import.meta.url
  * can hang forever, so the forwarder only listens once the worker answers, the way a deployed
  * relay is either reachable or refuses connections.
  */
+/**
+ * How the relay admits browser connections once it is up. By default it accepts each at once, as
+ * a deployed relay does; `spacingMs` admits each new connection at least that long after the last.
+ */
+export type Admission = { spacingMs?: number };
+
 export class Relay {
   readonly url = relayURL;
   private worker: Unstable_DevWorker | null = null;
   private forwarder: Server | null = null;
   private readonly sockets = new Set<Socket>();
 
-  async start() {
+  async start({ spacingMs = 0 }: Admission = {}) {
     if (this.worker) return;
     const worker = await unstable_dev(joinPath(signaling, "src/index.ts"), {
       config: joinPath(signaling, "wrangler.toml"),
@@ -35,7 +41,8 @@ export class Relay {
     });
     this.worker = worker;
     await (await worker.fetch("/")).text();
-    const forwarder = createServer((client) => {
+    const connect = (client: Socket) => {
+      if (client.destroyed) return;
       const upstream = createConnection({ host: "127.0.0.1", port: worker.port });
       for (const socket of [client, upstream]) {
         this.sockets.add(socket);
@@ -46,6 +53,17 @@ export class Relay {
         });
       }
       client.pipe(upstream).pipe(client);
+    };
+    let nextAdmission = 0;
+    const forwarder = createServer((client) => {
+      client.on("error", () => client.destroy());
+      this.sockets.add(client);
+      client.on("close", () => this.sockets.delete(client));
+      const now = Date.now();
+      const admitAt = Math.max(now, nextAdmission);
+      nextAdmission = admitAt + spacingMs;
+      if (admitAt === now) connect(client);
+      else setTimeout(() => connect(client), admitAt - now);
     });
     this.forwarder = forwarder;
     await new Promise<void>((resolve, reject) => {
