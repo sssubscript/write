@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 import {
   defaultBaseURL,
   port,
+  relayAppBaseURL,
+  relayAppPort,
+  relayURL,
   subscriptBaseURL,
   subscriptHomepage,
   subscriptPort,
@@ -12,6 +15,9 @@ const devServer = (serverPort: number, extraArgs = "") =>
 
 /** Specs that need the Subscript build: Get Feedback and identity provider sign-in. */
 const subscriptSpecs = /(feedback|identity-provider)\.spec\.ts/;
+
+/** Specs that run against the real signaling worker instead of the in-process broker. */
+const relaySpecs = /relay\.spec\.ts/;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -27,7 +33,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: subscriptSpecs,
+      testIgnore: [subscriptSpecs, relaySpecs],
       use: { ...devices["Desktop Chrome"] },
     },
     // Get Feedback only renders in a Subscript build, which also has an identity provider by
@@ -37,6 +43,15 @@ export default defineConfig({
       name: "subscript",
       testMatch: subscriptSpecs,
       use: { ...devices["Desktop Chrome"], baseURL: subscriptBaseURL },
+    },
+    // A build whose only signaling relay is the real worker, which `relay.spec.ts` starts and
+    // stops on `relayPort`. One worker, so only one spec at a time owns that port.
+    {
+      name: "relay",
+      testMatch: relaySpecs,
+      fullyParallel: false,
+      workers: 1,
+      use: { ...devices["Desktop Chrome"], baseURL: relayAppBaseURL },
     },
   ],
   webServer: [
@@ -51,6 +66,13 @@ export default defineConfig({
       command: devServer(subscriptPort, " --bypass-lock"),
       url: subscriptBaseURL,
       env: { VITE_SUBSCRIPT_ENABLED: "true", VITE_HOMEPAGE: subscriptHomepage },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: devServer(relayAppPort, " --bypass-lock"),
+      url: relayAppBaseURL,
+      env: { VITE_SIGNALING_URL: relayURL },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
