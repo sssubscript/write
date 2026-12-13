@@ -240,6 +240,7 @@ export class LocalProject {
         hasUnsavedChanges: this.hasUnsavedChanges || this.checkpointStore.length === 0,
         peers: this.collaboration.peers,
         connected: this.collaboration.connected,
+        relay: this.collaboration.relay,
         presences: this.collaboration.presences(),
         canUndo: this.undoManager.undoStack.length > 0,
         canRedo: this.undoManager.redoStack.length > 0,

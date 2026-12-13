@@ -272,7 +272,9 @@ The shared script is saved on your device like any other script, so it's still t
 The right side of the top bar shows the connection state:
 
 - **Local only**: the script isn't in a room.
-- **N in room**: the script is in a room, and N counts you plus every collaborator connected to it. It shows **1 in room** as soon as you share, before anyone has joined.
+- **N in room**: the script is in a room, and N counts you plus every collaborator connected to it. It shows **1 in room** as soon as you share and a signaling relay is reached, before anyone has joined.
+- **Connecting…**: the script is in a room and is still trying to reach a signaling relay.
+- **Can't reach relay**: none of the configured signaling relays could be reached, for example because they are down, blocked by a firewall, or `VITE_SIGNALING_URL` is misconfigured. Nobody new can join until a relay is reachable; Write keeps retrying and switches to **N in room** once one answers. Collaborators already connected stay counted if the relay drops later.
 
 Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name.
 
