@@ -67,17 +67,40 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   alice,
   bob,
 }) => {
+  // DIAG: temporary diagnostics for CI-only failure
+  const t0 = Date.now();
+  const log = (...a: unknown[]) => console.log(`[diag ${Date.now() - t0}]`, ...a);
+  for (const [n, c] of [["A", alice.context], ["B", bob.context]] as const) {
+    await c.addInitScript(() => localStorage.setItem("log", "true"));
+    const hook = (pg: Page) => {
+      pg.on("console", (m) => { const t = m.text(); if (/webrtc|y-webrtc|signal|peer|Error/i.test(t)) log(n, "console", t.slice(0, 200)); });
+      pg.on("websocket", (w) => {
+        if (!w.url().includes(String(relay.url.split(":").pop()))) return;
+        log(n, "ws open");
+        w.on("framereceived", (f) => log(n, "recv", String(f.payload).slice(0, 60), String(f.payload).length));
+        w.on("framesent", (f) => log(n, "sent", String(f.payload).slice(0, 60), String(f.payload).length));
+        w.on("close", () => log(n, "ws close"));
+      });
+    };
+    c.pages().forEach(hook);
+    c.on("page", hook);
+  }
   const link = await sharePilot(alice);
   // With no relay, Bob's copy of the shared script stays unfilled.
   const bobPage = await bob.context.newPage();
   await bobPage.goto(link);
-  await bobPage.waitForTimeout(1000);
+  await bobPage.waitForTimeout(Number(process.env.LATE_WAIT || 1000));
   expect(await texts(bobPage)).toEqual([]);
 
+  log("starting");
   await relay.start();
+  log("started");
+  const diag = setInterval(async () => log("status", await connection(alice.page).textContent().catch(() => "?"), await connection(bobPage).textContent().catch(() => "?")), 1000);
+  try {
   await expect.poll(() => texts(bobPage), { timeout: 10_000 }).toEqual(PILOT);
   await expect(connection(alice.page)).toHaveText("2 in room");
   await expect(connection(bobPage)).toHaveText("2 in room");
+  } finally { clearInterval(diag); }
 });
 
 test("the top bar shows when no relay is reachable, and recovers when it starts (#275)", async ({
