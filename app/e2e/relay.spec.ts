@@ -122,8 +122,6 @@ test("peers whose relay connections open at the same moment still sync (#282)", 
   alice,
   bob,
 }) => {
-  // With both peers starting a connection, they fail to sync in about 1 run in 4 today.
-  test.fixme(true, "Both peers start a WebRTC connection and may never sync until #282 is fixed");
   await announceTogether(relay, [alice, bob]);
   const link = await sharePilot(alice);
   const bobPage = await bob.context.newPage();

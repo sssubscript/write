@@ -1,0 +1,48 @@
+diff --git a/dist/y-webrtc.cjs b/dist/y-webrtc.cjs
+index 71d0ec4c0ec5bf016c9e4e5907889ebf230e5c4b..80d7cc11af387e12a19ef24b4be249bec38e33fd 100644
+--- a/dist/y-webrtc.cjs
++++ b/dist/y-webrtc.cjs
+@@ -625,9 +625,16 @@ class SignalingConn extends ws.WebsocketClient {
+                 }]);
+             switch (data.type) {
+               case 'announce':
+-                if (webrtcConns.size < room.provider.maxConns) {
+-                  map.setIfUndefined(webrtcConns, data.from, () => new WebrtcConn(this, true, data.from, room));
+-                  emitPeerChange();
++                // Only the peer with the lower id initiates, so two peers that receive each
++                // other's announce don't both send offers (glare). The higher one answers with a
++                // directed announce so the lower one initiates even if it announced first.
++                if (!webrtcConns.has(data.from) && webrtcConns.size < room.provider.maxConns) {
++                  if (peerId < data.from) {
++                    webrtcConns.set(data.from, new WebrtcConn(this, true, data.from, room));
++                    emitPeerChange();
++                  } else if (data.to === undefined) {
++                    publishSignalingMessage(this, room, { type: 'announce', from: peerId, to: data.from });
++                  }
+                 }
+                 break
+               case 'signal':
+diff --git a/src/y-webrtc.js b/src/y-webrtc.js
+index 609328a25583f5000571bdec8b3e5ff53b322315..56b41177925e22c5c76ddd337ccd9b90b225d160 100644
+--- a/src/y-webrtc.js
++++ b/src/y-webrtc.js
+@@ -514,9 +514,16 @@ export class SignalingConn extends ws.WebsocketClient {
+                 }])
+             switch (data.type) {
+               case 'announce':
+-                if (webrtcConns.size < room.provider.maxConns) {
+-                  map.setIfUndefined(webrtcConns, data.from, () => new WebrtcConn(this, true, data.from, room))
+-                  emitPeerChange()
++                // Only the peer with the lower id initiates, so two peers that receive each
++                // other's announce don't both send offers (glare). The higher one answers with a
++                // directed announce so the lower one initiates even if it announced first.
++                if (!webrtcConns.has(data.from) && webrtcConns.size < room.provider.maxConns) {
++                  if (peerId < data.from) {
++                    webrtcConns.set(data.from, new WebrtcConn(this, true, data.from, room))
++                    emitPeerChange()
++                  } else if (data.to === undefined) {
++                    publishSignalingMessage(this, room, { type: 'announce', from: peerId, to: data.from })
++                  }
+                 }
+                 break
+               case 'signal':
