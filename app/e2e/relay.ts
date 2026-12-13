@@ -23,7 +23,12 @@ export class Relay {
   private forwarder: Server | null = null;
   private readonly sockets = new Set<Socket>();
 
-  async start() {
+  /**
+   * Starts the worker. With `together`, the relay holds the first `together` connections until
+   * all of them have arrived and then admits them at once, the way clients waiting out an outage
+   * reconnect within milliseconds of each other once the relay is back.
+   */
+  async start({ together = 0 }: { together?: number } = {}) {
     if (this.worker) return;
     const worker = await unstable_dev(joinPath(signaling, "src/index.ts"), {
       config: joinPath(signaling, "wrangler.toml"),
@@ -35,22 +40,32 @@ export class Relay {
     });
     this.worker = worker;
     await (await worker.fetch("/")).text();
-    const forwarder = createServer((client) => {
+    const forward = (client: Socket) => {
       const upstream = createConnection({ host: "127.0.0.1", port: worker.port });
-      for (const socket of [client, upstream]) {
-        this.sockets.add(socket);
-        socket.on("close", () => this.sockets.delete(socket));
-        socket.on("error", () => {
-          client.destroy();
-          upstream.destroy();
-        });
-      }
+      this.track(upstream, client, upstream);
+      client.on("error", () => upstream.destroy());
       client.pipe(upstream).pipe(client);
+    };
+    const held: Socket[] = [];
+    const forwarder = createServer((client) => {
+      this.track(client, client);
+      if (held.length >= together) return forward(client);
+      held.push(client);
+      if (held.length === together) for (const socket of held) forward(socket);
     });
     this.forwarder = forwarder;
     await new Promise<void>((resolve, reject) => {
       forwarder.once("error", reject);
       forwarder.listen(relayPort, "127.0.0.1", resolve);
+    });
+  }
+
+  /** Tracks `socket` so `stop` drops it, and destroys every socket in `pair` if it fails. */
+  private track(socket: Socket, ...pair: Socket[]) {
+    this.sockets.add(socket);
+    socket.on("close", () => this.sockets.delete(socket));
+    socket.on("error", () => {
+      for (const peer of pair) peer.destroy();
     });
   }
 

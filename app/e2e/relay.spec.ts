@@ -103,6 +103,24 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   } finally { clearInterval(diag); }
 });
 
+test("peers whose relay connections open together still sync (#282)", async ({
+  relay,
+  alice,
+  bob,
+}) => {
+  const link = await sharePilot(alice);
+  const bobPage = await bob.context.newPage();
+  await bobPage.goto(link);
+  await expect(connection(bobPage)).toHaveText("Can't reach relay");
+
+  // Both clients connect, subscribe, and announce within the same moment, so each starts a
+  // WebRTC connection to the other.
+  await relay.start({ together: 2 });
+  await expect.poll(() => texts(bobPage), { timeout: 10_000 }).toEqual(PILOT);
+  await expect(connection(alice.page)).toHaveText("2 in room");
+  await expect(connection(bobPage)).toHaveText("2 in room");
+});
+
 test("the top bar shows when no relay is reachable, and recovers when it starts (#275)", async ({
   relay,
   alice,
