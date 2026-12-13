@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, { SignalBroker } from "./index";
+import worker, {
+  MAX_MESSAGE_BYTES,
+  MAX_TOPIC_LENGTH,
+  MAX_TOPICS_PER_SOCKET,
+  SignalBroker,
+} from "./index";
+
+// Workers rejects attachments over this many bytes.
+const ATTACHMENT_LIMIT = 16_384;
 
 class FakeSocket {
   sent: unknown[] = [];
@@ -15,6 +23,14 @@ class FakeSocket {
   }
 
   serializeAttachment(value: unknown) {
+    // Approximate V8 serialization with two bytes per JSON character, the
+    // worst case for string storage, and enforce the Workers limit.
+    const size = JSON.stringify(value).length * 2;
+    if (size > ATTACHMENT_LIMIT) {
+      throw new Error(
+        `A WebSocket 'attachment' cannot be larger than ${ATTACHMENT_LIMIT} bytes.'attachment' was ${size} bytes.`,
+      );
+    }
     this.attachment = structuredClone(value);
   }
 
@@ -240,6 +256,150 @@ describe("subscriptions", () => {
 
     expect(ws.attachment).toEqual({ topics: [] });
     expect(ws.sent).toEqual([]);
+  });
+});
+
+describe("subscription limits", () => {
+  const topic = (index: number) => `${String(index).padStart(4, "0")}-${"x".repeat(MAX_TOPIC_LENGTH - 5)}`;
+  const maxTopics = Array.from({ length: MAX_TOPICS_PER_SOCKET }, (_, index) => topic(index));
+
+  it("persists the largest allowed topic list within the attachment limit", () => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    const other = new FakeSocket();
+
+    send(broker, ws, { type: "subscribe", topics: maxTopics });
+    send(broker, other, { type: "publish", topic: maxTopics[MAX_TOPICS_PER_SOCKET - 1] });
+
+    expect(ws.closed).toBeNull();
+    expect(ws.attachment).toEqual({ topics: maxTopics });
+    expect(ws.sent).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "one too many topics in a single message",
+      [{ type: "subscribe", topics: [...maxTopics, "extra"] }],
+      { code: 1008, reason: "Too many signaling topics" },
+    ],
+    [
+      "a later subscribe that exceeds the topic cap",
+      [
+        { type: "subscribe", topics: maxTopics },
+        { type: "subscribe", topics: ["extra"] },
+      ],
+      { code: 1008, reason: "Too many signaling topics" },
+    ],
+    [
+      "an overlong topic",
+      [{ type: "subscribe", topics: ["x".repeat(MAX_TOPIC_LENGTH + 1)] }],
+      { code: 1008, reason: "Signaling topic too long" },
+    ],
+    [
+      "an overlong topic in an unsubscribe",
+      [{ type: "unsubscribe", topics: ["x".repeat(MAX_TOPIC_LENGTH + 1)] }],
+      { code: 1008, reason: "Signaling topic too long" },
+    ],
+  ])("closes the socket without changing state for %s", (_label, messages, closed) => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    const other = new FakeSocket();
+    send(broker, ws, { type: "subscribe", topics: ["room"] });
+    const persisted = structuredClone(ws.attachment);
+
+    expect(() => {
+      for (const message of messages) {
+        send(broker, ws, message);
+      }
+    }).not.toThrow();
+
+    expect(ws.closed).toEqual(closed);
+    send(broker, other, { type: "publish", topic: "room" });
+    send(broker, other, { type: "publish", topic: "extra" });
+    expect(ws.sent).toEqual([]);
+    if (messages.length === 1) {
+      expect(ws.attachment).toEqual(persisted);
+    }
+  });
+
+  it("keeps state unchanged when the attachment cannot be written", () => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    const other = new FakeSocket();
+    send(broker, ws, { type: "subscribe", topics: ["room"] });
+    send(broker, other, { type: "subscribe", topics: ["room"] });
+    ws.serializeAttachment = () => {
+      throw new Error("A WebSocket 'attachment' cannot be larger than 16384 bytes.");
+    };
+
+    expect(() => send(broker, ws, { type: "subscribe", topics: ["after"] })).not.toThrow();
+
+    expect(ws.closed).toEqual({ code: 1008, reason: "Signaling topics too large" });
+    expect(ws.attachment).toEqual({ topics: ["room"] });
+    send(broker, other, { type: "publish", topic: "room" });
+    send(broker, other, { type: "publish", topic: "after" });
+    expect(ws.sent).toEqual([]);
+    expect(other.sent).toEqual([{ type: "publish", topic: "room", clients: 1 }]);
+  });
+
+  it("lets a socket at the cap unsubscribe and then subscribe again", () => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    send(broker, ws, { type: "subscribe", topics: maxTopics });
+
+    send(broker, ws, { type: "unsubscribe", topics: [maxTopics[0]] });
+    send(broker, ws, { type: "subscribe", topics: ["after"] });
+
+    expect(ws.closed).toBeNull();
+    expect(ws.attachment).toEqual({ topics: [...maxTopics.slice(1), "after"] });
+  });
+});
+
+describe("message size", () => {
+  it.each([
+    ["a string", (payload: string) => payload],
+    ["an ArrayBuffer", (payload: string) => new TextEncoder().encode(payload).buffer as ArrayBuffer],
+  ])("closes the socket for an oversized %s message", (_label, encode) => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    const other = new FakeSocket();
+    send(broker, ws, { type: "subscribe", topics: ["room"] });
+    const payload = JSON.stringify({
+      type: "publish",
+      topic: "room",
+      data: "x".repeat(MAX_MESSAGE_BYTES),
+    });
+
+    broker.webSocketMessage(asSocket(ws), encode(payload));
+
+    expect(ws.closed).toEqual({ code: 1009, reason: "Signaling message too large" });
+    expect(ws.sent).toEqual([]);
+    send(broker, other, { type: "publish", topic: "room" });
+    expect(ws.sent).toEqual([]);
+  });
+
+  it("counts multibyte characters by their UTF-8 size", () => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    // Under the cap in UTF-16 units but over it in UTF-8 bytes.
+    const data = "\u00e9".repeat(Math.ceil(MAX_MESSAGE_BYTES / 2));
+
+    broker.webSocketMessage(asSocket(ws), JSON.stringify({ type: "publish", topic: "room", data }));
+
+    expect(ws.closed).toEqual({ code: 1009, reason: "Signaling message too large" });
+  });
+
+  it("relays a message just under the cap", () => {
+    const broker = makeBroker();
+    const ws = new FakeSocket();
+    send(broker, ws, { type: "subscribe", topics: ["room"] });
+    const envelope = JSON.stringify({ type: "publish", topic: "room", data: "" });
+    const data = "x".repeat(MAX_MESSAGE_BYTES - envelope.length);
+
+    send(broker, ws, { type: "publish", topic: "room", data });
+
+    expect(ws.closed).toBeNull();
+    expect(ws.sent).toHaveLength(1);
   });
 });
 
