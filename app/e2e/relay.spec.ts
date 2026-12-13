@@ -133,6 +133,19 @@ test("peers whose relay connections open at the same moment still sync (#282)", 
   await expect(connection(bobPage)).toHaveText("2 in room");
 });
 
+test("the top bar shows when no relay is reachable, and recovers when it starts (#275)", async ({
+  relay,
+  alice,
+}) => {
+  await sharePilot(alice);
+  await expect(connection(alice.page)).toHaveText("Can't reach relay");
+  await expect(connection(alice.page)).toHaveClass(/is-unreachable/);
+
+  await relay.start();
+  await expect(connection(alice.page)).toHaveText("1 in room", { timeout: 10_000 });
+  await expect(connection(alice.page)).toHaveClass(/is-connected/);
+});
+
 /** Opens a raw signaling socket to the relay and resolves once it is open. */
 async function signalingSocket(url: string) {
   const socket = new WebSocket(url);
