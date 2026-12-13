@@ -67,8 +67,6 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   alice,
   bob,
 }) => {
-  const t0 = Date.now(); const log = (...a: unknown[]) => console.log(Date.now() - t0, ...a);
-  for (const [n, c] of [["A", alice.context], ["B", bob.context]] as const) { const hook = (pg: Page) => pg.on("websocket", (w) => { if (!w.url().includes("2434")) return; log(n, "open"); w.on("framereceived", (f) => log(n, "recv", String(f.payload).slice(0, 40))); w.on("framesent", (f) => log(n, "sent", String(f.payload).slice(0, 40))); w.on("close", () => log(n, "close")); w.on("socketerror", (e) => log(n, "err", e)); }); c.pages().forEach(hook); c.on("page", hook); }
   const link = await sharePilot(alice);
   // With no relay, Bob's copy of the shared script stays unfilled.
   const bobPage = await bob.context.newPage();
@@ -76,7 +74,7 @@ test("a writer who opens the link before the relay is up syncs once it starts", 
   await bobPage.waitForTimeout(1000);
   expect(await texts(bobPage)).toEqual([]);
 
-  log("starting"); await relay.start(); log("started");
+  await relay.start();
   await expect.poll(() => texts(bobPage), { timeout: 10_000 }).toEqual(PILOT);
   await expect(connection(alice.page)).toHaveText("2 in room");
   await expect(connection(bobPage)).toHaveText("2 in room");
