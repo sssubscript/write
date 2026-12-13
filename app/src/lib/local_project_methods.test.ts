@@ -48,6 +48,7 @@ type FakeProvider = {
   awareness: FakeAwareness;
   connected: boolean;
   destroyed: boolean;
+  signalingConns: Array<{ connected: boolean; unsuccessfulReconnects: number }>;
   fire: (event: string) => void;
   destroy: () => void;
 };
@@ -57,6 +58,7 @@ vi.mock("y-webrtc", () => ({
     awareness: FakeAwareness;
     connected = false;
     destroyed = false;
+    signalingConns = [{ connected: false, unsuccessfulReconnects: 0 }];
     private listeners = new Map<string, Set<Listener>>();
     constructor(
       readonly room: string,
@@ -833,6 +835,39 @@ describe("LocalProject collaboration", () => {
     provider.awareness.states.delete(902);
     provider.fire("peers");
     expect(project.snapshot().peers).toBe(1);
+  });
+
+  it("tracks whether the room reaches a signaling relay", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const project = await openProject();
+    const changes = vi.fn();
+    project.subscribe(changes);
+    await project.connect("room");
+    const [provider] = providers;
+    const [conn] = provider.signalingConns;
+    expect(project.snapshot().relay).toBe("connecting");
+
+    // A failed relay attempt emits no event, so the room rechecks its relays every second.
+    conn.unsuccessfulReconnects = 1;
+    changes.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(project.snapshot().relay).toBe("unreachable");
+    expect(changes).toHaveBeenCalled();
+
+    // An unchanged relay state does not notify subscribers again.
+    changes.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(changes).not.toHaveBeenCalled();
+
+    conn.connected = true;
+    conn.unsuccessfulReconnects = 0;
+    vi.advanceTimersByTime(1000);
+    expect(project.snapshot().relay).toBe("connected");
+
+    // Leaving the room stops the checks and resets the state for the next room.
+    project.disconnect();
+    expect(project.snapshot().relay).toBe("connecting");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("publishes and clears the local cursor and pointer", async () => {

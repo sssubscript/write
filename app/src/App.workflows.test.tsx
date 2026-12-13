@@ -42,6 +42,7 @@ const providers = vi.hoisted(
       awareness: FakeAwareness;
       doc: { getArray: (name: string) => { length: number } };
       destroyed: boolean;
+      signalingConns: Array<{ connected: boolean; unsuccessfulReconnects: number }>;
     }>,
 );
 vi.mock("y-webrtc", () => ({
@@ -52,6 +53,7 @@ vi.mock("y-webrtc", () => ({
     doc: { clientID: number; getArray: (name: string) => { length: number } };
     connected = true;
     destroyed = false;
+    signalingConns = [{ connected: true, unsuccessfulReconnects: 0 }];
     constructor(
       room: string,
       doc: { clientID: number; getArray: (name: string) => { length: number } },
@@ -1322,6 +1324,38 @@ describe("collaboration", () => {
     await click(button("Annotate", host));
     await waitFor(() => host.querySelector('[aria-label="Peer 7\'s cursor"]'));
     expect(host.querySelector<HTMLElement>(".remote-caret")!.textContent).toBe("Peer 7");
+  });
+
+  it("shows when the room can't reach a signaling relay", async () => {
+    await setup();
+    await click(button("Share draft", host));
+    await click(button("Done", await dialog()));
+    const connection = () => host.querySelector(".connection");
+    await waitFor(() => connection()?.textContent?.includes("1 in room"));
+    expect(connection()?.classList.contains("is-connected")).toBe(true);
+
+    const provider = providers.at(-1)!;
+    const [relay] = provider.signalingConns;
+    relay.connected = false;
+    provider.awareness.emit();
+    await waitFor(() => connection()?.textContent?.includes("Connecting…"));
+    expect(connection()?.classList.contains("is-connected")).toBe(false);
+
+    // Every relay failed: the room says so instead of looking empty.
+    relay.unsuccessfulReconnects = 1;
+    await waitFor(() => connection()?.textContent?.includes("Can't reach relay"), 3000);
+    expect(connection()?.classList.contains("is-unreachable")).toBe(true);
+    expect(connection()?.classList.contains("is-connected")).toBe(false);
+
+    // Collaborators already reached directly keep the room counted while the relay is down.
+    collaborator(9, {});
+    await waitFor(() => connection()?.textContent?.includes("2 in room"));
+
+    provider.awareness.states.delete(9);
+    relay.connected = true;
+    relay.unsuccessfulReconnects = 0;
+    provider.awareness.emit();
+    await waitFor(() => connection()?.textContent?.includes("1 in room"));
   });
 
   const scriptButtons = () => [
