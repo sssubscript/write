@@ -11,8 +11,8 @@
     "lint": "pnpm --dir app exec tsc -b && biome check && pnpm --dir signaling run check",
     "test": "pnpm --dir app test",
     "test:e2e": "pnpm --dir app test:e2e",
-    "deploy": "pnpm --dir app deploy",
-    "deploy:signaling": "pnpm --dir signaling deploy"
+    "deploy": "pnpm --dir app run deploy",
+    "deploy:signaling": "pnpm --dir signaling run deploy"
   },
   "license": "MIT",
   "devDependencies": {
