@@ -15,6 +15,21 @@ export type Annotation = {
   createdAt: string;
 };
 
+/**
+ * Where an edit moved or re-quoted another writer's note, signed by the writer whose edit moved
+ * it. The note keeps its own author's signed entry, so moving it never changes who wrote it.
+ */
+export type AnnotationAnchor = {
+  annotationId: string;
+  start: number;
+  end: number;
+  quote: string;
+  createdAt: string;
+};
+
+/** A note as stored: its author's signed entry, plus where later edits moved it. */
+export type AnnotationEntry = Signed<Annotation> & { anchor?: Signed<AnnotationAnchor> };
+
 export type EditOperation = {
   id: string;
   kind:
@@ -46,7 +61,7 @@ export type Checkpoint = {
   operationCount: number;
   state?: {
     paragraphs: ScreenplayParagraph[];
-    annotations: Signed<Annotation>[];
+    annotations: AnnotationEntry[];
   };
   createdAt: string;
 };
@@ -56,7 +71,7 @@ export type ProjectSnapshot = {
   logline: string;
   genres: string[];
   paragraphs: ScreenplayParagraph[];
-  annotations: Signed<Annotation>[];
+  annotations: AnnotationEntry[];
   operations: Signed<EditOperation>[];
   checkpoints: Signed<Checkpoint>[];
   currentVersionId: string | null;
