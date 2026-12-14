@@ -11,6 +11,8 @@ const notesTab = (page: Page) => page.getByRole("tab", { name: /^Notes/ });
 const noteDialog = (page: Page) => page.getByRole("dialog");
 const editors = (page: Page) => page.locator(".paragraph-editor[data-paragraph-id]");
 const titleInput = (page: Page) => page.getByLabel("Screenplay title");
+const selectable = (page: Page, paragraph: number) =>
+  page.locator(".annotation-selectable").nth(paragraph);
 const backdropSpans = (page: Page, paragraph: number) =>
   paragraphs(page).nth(paragraph).locator(".annotation-backdrop span");
 
@@ -110,9 +112,9 @@ test("a note syncs to the other writer and its author's Remove removes it on bot
       { author: "Alice", kind: "strikethrough · signed", quote: "Mara", canRemove },
     ]);
     await expect(noteCards(page).first()).toContainText("Rename her");
-    await expect(paragraphs(page).nth(ACTION).locator(".annotation-strikethrough")).toHaveText(
-      "Mara",
-    );
+    await expect(
+      paragraphs(page).nth(ACTION).locator(".annotation-backdrop .annotation-strikethrough"),
+    ).toHaveText("Mara");
   }
 
   await noteCards(alice.page).getByRole("button", { name: "Remove" }).click();
@@ -133,7 +135,7 @@ test.fixme("a note keeps its author after a collaborator edits its paragraph (#2
   await placeCaret(alice.page, ACTION, 0);
   await alice.page.keyboard.type("Then ");
   await commitEdit(alice.page);
-  await expect(editors(bobPage).nth(ACTION)).toHaveText(`Then ${PILOT[ACTION]}`);
+  await expect(selectable(bobPage, ACTION)).toHaveText(`Then ${PILOT[ACTION]}`);
 
   for (const [page, canRemove] of [
     [bobPage, true],
@@ -157,12 +159,13 @@ test.fixme("concurrent edits in two noted paragraphs keep exactly two notes (#28
 
   await switchMode(alice.page, "Write");
   await switchMode(bobPage, "Write");
-  await placeCaret(alice.page, HEADING, PILOT[HEADING].length);
-  await placeCaret(bobPage, ACTION, PILOT[ACTION].length);
-  await Promise.all([alice.page.keyboard.type("!"), bobPage.keyboard.type("?")]);
+  // Typing at the start of each paragraph moves its note, within one commit delay of each other.
+  await placeCaret(alice.page, HEADING, 0);
+  await placeCaret(bobPage, ACTION, 0);
+  await Promise.all([alice.page.keyboard.type("A"), bobPage.keyboard.type("B")]);
   await Promise.all([commitEdit(alice.page), commitEdit(bobPage)]);
-  await expect(editors(alice.page).nth(ACTION)).toHaveText(`${PILOT[ACTION]}?`);
-  await expect(editors(bobPage).nth(HEADING)).toHaveText(`${PILOT[HEADING]}!`);
+  await expect(editors(alice.page).nth(ACTION)).toHaveText(`B${PILOT[ACTION]}`);
+  await expect(editors(bobPage).nth(HEADING)).toHaveText(`A${PILOT[HEADING]}`);
 
   for (const page of [alice.page, bobPage]) {
     await expectNotesCount(page, 2);
@@ -194,7 +197,10 @@ test("a selection from inside a highlight to past its end notes the selected tex
   );
   expect(segments).toEqual([
     { text: "Ma", kinds: "annotation-highlight" },
-    { text: "ra", kinds: expect.stringMatching(/^(?=.*annotation-highlight)(?=.*annotation-comment)/) },
+    {
+      text: "ra",
+      kinds: expect.stringMatching(/^(?=.*annotation-highlight)(?=.*annotation-comment)/),
+    },
     { text: " climbs", kinds: "annotation-comment" },
     { text: " the stairs.", kinds: "" },
   ]);
