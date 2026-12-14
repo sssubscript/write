@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import type { DeviceIdentity } from "../lib/identity";
-import { canDeleteAnnotation, type LocalProject, type ProjectSnapshot } from "../lib/project";
+import {
+  anchoredAnnotation,
+  canDeleteAnnotation,
+  type LocalProject,
+  type ProjectSnapshot,
+} from "../lib/project";
 import { avatarUrlFor, shortId } from "./avatar";
 import { HistoryFeed } from "./HistoryFeed";
 import { TabButton } from "./TabButton";
@@ -112,7 +117,7 @@ function NoteCard({
           </button>
         )}
       </div>
-      <blockquote>{entry.payload.quote}</blockquote>
+      <blockquote>{anchoredAnnotation(entry).quote}</blockquote>
       {entry.payload.replacement && <p className="replacement">→ {entry.payload.replacement}</p>}
       {entry.payload.body && <p>{entry.payload.body}</p>}
       <code>{shortId(entry.signature)}</code>

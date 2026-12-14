@@ -35,6 +35,7 @@ import {
 import { PendingEdits } from "./project_pending_edits";
 import type {
   Annotation,
+  AnnotationEntry,
   Checkpoint,
   EditOperation,
   ProjectSnapshot,
@@ -49,7 +50,7 @@ import {
 } from "./project_version_commits";
 import { currentVersionIdOf } from "./project_versions";
 
-export { canDeleteAnnotation } from "./project_annotations";
+export { anchoredAnnotation, canDeleteAnnotation } from "./project_annotations";
 export {
   parseStoredGenres,
   reorderSceneParagraphs,
@@ -57,6 +58,7 @@ export {
 } from "./project_document";
 export type {
   Annotation,
+  AnnotationEntry,
   AnnotationKind,
   Checkpoint,
   CollaboratorPresence,
@@ -95,7 +97,7 @@ export class LocalProject {
   readonly persistence: ResilientIndexeddbPersistence;
   private readonly meta = this.doc.getMap<string>("meta");
   private readonly paragraphStore = this.doc.getArray<Y.Map<unknown>>("paragraphs");
-  private readonly annotationStore = this.doc.getArray<Signed<Annotation>>("annotations");
+  private readonly annotationStore = this.doc.getArray<AnnotationEntry>("annotations");
   private readonly operationStore = this.doc.getArray<Signed<EditOperation>>("operations");
   private readonly checkpointStore = this.doc.getArray<Signed<Checkpoint>>("checkpoints");
   private readonly versionStores: VersionStores = {
@@ -414,7 +416,12 @@ export class LocalProject {
     const paragraphAnnotations = this.annotationStore
       .toArray()
       .filter((annotation) => annotation.payload.paragraphId === id);
-    const resignedAnnotations = await annotationsAfterEdit(paragraphAnnotations, edit, this.sign);
+    const resignedAnnotations = await annotationsAfterEdit(
+      paragraphAnnotations,
+      edit,
+      this.sign,
+      this.identity.id,
+    );
     this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
     if (!resignedAnnotations) return;
     this.doc.transact(
@@ -688,6 +695,7 @@ export class LocalProject {
     const entries: Signed<unknown>[] = [
       ...this.operationStore.toArray(),
       ...this.annotationStore.toArray(),
+      ...this.annotationStore.toArray().flatMap((entry) => (entry.anchor ? [entry.anchor] : [])),
       ...this.checkpointStore.toArray(),
     ];
     const results = await Promise.all(entries.map((entry) => checkSignature(entry, this.config)));

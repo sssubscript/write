@@ -1,5 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fdxDocument, importFdx, openFreshDraft, paragraphs, renderedParagraphs } from "./helpers";
+import {
+  fdxDocument,
+  importFdx,
+  openFreshDraft,
+  paragraphs,
+  renderedParagraphs,
+  selectAnnotatable,
+} from "./helpers";
 
 // Paragraph indexes in the imported script.
 const HEADING = 0;
@@ -27,42 +34,6 @@ async function expectNotesCount(page: Page, count: number) {
 
 async function switchMode(page: Page, mode: "Write" | "Annotate") {
   await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: mode }).click();
-}
-
-/**
- * Selects text in the Annotate view with a DOM Range spanning one or more paragraphs, then
- * fires a bubbling mouseup so the page runs its cross-element selection handler.
- */
-async function selectAnnotatable(
-  page: Page,
-  from: { paragraph: number; offset: number },
-  to: { paragraph: number; offset: number },
-) {
-  await page.evaluate(
-    ([start, end]) => {
-      const roots = [...document.querySelectorAll<HTMLElement>(".annotation-selectable")];
-      const position = (root: HTMLElement, offset: number): [Node, number] => {
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        let remaining = offset;
-        let node = walker.nextNode();
-        while (node) {
-          const length = node.textContent?.length || 0;
-          if (remaining <= length) return [node, remaining];
-          remaining -= length;
-          node = walker.nextNode();
-        }
-        throw new Error(`Offset ${offset} is outside the paragraph`);
-      };
-      const range = document.createRange();
-      range.setStart(...position(roots[start.paragraph], start.offset));
-      range.setEnd(...position(roots[end.paragraph], end.offset));
-      const selection = window.getSelection()!;
-      selection.removeAllRanges();
-      selection.addRange(range);
-      roots[end.paragraph].dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    },
-    [from, to],
-  );
 }
 
 const selectInParagraph = (page: Page, paragraph: number, start: number, end: number) =>
