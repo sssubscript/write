@@ -327,7 +327,9 @@ describe("LocalProject text edits and history", () => {
     sync();
 
     const stored = (project: LocalProject) =>
-      project.doc.getArray<{ payload: Annotation; anchor?: { payload: Annotation } }>("annotations");
+      project.doc.getArray<{ payload: Annotation; anchor?: { payload: Annotation } }>(
+        "annotations",
+      );
     const placed = (project: LocalProject) =>
       stored(project)
         .toArray()

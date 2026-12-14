@@ -59,9 +59,11 @@ describe("relocatedAnnotation", () => {
   });
 
   it("takes another copy's quote when the kept one no longer occurs", () => {
-    expect(relocatedAnnotation(note(0, 4, "Mxar"), ["Mxar", "Myar"], "Myar here")).toMatchObject(
-      { start: 0, end: 4, quote: "Myar" },
-    );
+    expect(relocatedAnnotation(note(0, 4, "Mxar"), ["Mxar", "Myar"], "Myar here")).toMatchObject({
+      start: 0,
+      end: 4,
+      quote: "Myar",
+    });
   });
 
   it("re-quotes the range, clamped to the text, when no quote occurs", () => {
