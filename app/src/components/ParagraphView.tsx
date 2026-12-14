@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { annotationSegments } from "../lib/annotation_ranges";
-import { anchoredAnnotation } from "../lib/project_annotations";
 import type { EditorMode } from "../lib/editor_mode";
 import { type ParagraphType, paragraphTypes, type ScreenplayParagraph } from "../lib/fdx";
 import { syncLineBreakPlaceholder } from "../lib/line_break_placeholder";
 import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
 import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
+import { anchoredAnnotation } from "../lib/project_annotations";
 import { diffSegments } from "../lib/version_diff";
 import { RemoteCaret } from "./RemotePresence";
 
@@ -26,10 +26,7 @@ export type ParagraphViewContext = {
 };
 
 function AnnotationSegments({ text, marks }: { text: string; marks: SignedAnnotation[] }) {
-  return annotationSegments(
-    text,
-    marks.map(anchoredAnnotation),
-  ).map((segment, index) => (
+  return annotationSegments(text, marks.map(anchoredAnnotation)).map((segment, index) => (
     <span
       className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
       key={`${index}-${segment.text}`}

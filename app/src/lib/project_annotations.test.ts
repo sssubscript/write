@@ -57,7 +57,12 @@ describe("annotationsAfterEdit", () => {
     expect(moved.signature).toBe(bobs.signature);
     expect(moved.anchor?.author.id).toBe("alice");
     expect(moved.anchor?.payload).toMatchObject({ annotationId: "roof", start: 22, end: 26 });
-    expect(anchoredAnnotation(moved)).toEqual({ ...bobs.payload, start: 22, end: 26, quote: "roof" });
+    expect(anchoredAnnotation(moved)).toEqual({
+      ...bobs.payload,
+      start: 22,
+      end: 26,
+      quote: "roof",
+    });
 
     // A later edit moves it from its anchored position, still under Bob's signature.
     const again = await annotationsAfterEdit(

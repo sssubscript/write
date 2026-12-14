@@ -63,7 +63,13 @@ const reanchor = async (
     quote: moved.quote,
     createdAt: new Date().toISOString(),
   });
-  return { payload: entry.payload, author: entry.author, signature: entry.signature, algorithm: entry.algorithm, anchor };
+  return {
+    payload: entry.payload,
+    author: entry.author,
+    signature: entry.signature,
+    algorithm: entry.algorithm,
+    anchor,
+  };
 };
 
 /**

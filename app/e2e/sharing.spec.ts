@@ -328,3 +328,66 @@ test("the top bar says when no signaling relay is reachable, and recovers (#275)
   await expect(connection(bobPage)).toHaveText("2 in room");
   await expect.poll(() => texts(bobPage)).toEqual(PILOT);
 });
+
+/** Switches to Annotate and saves a Comment note on `[start, end)` of the paragraph's text. */
+async function commentOn(page: Page, paragraph: number, start: number, end: number, body: string) {
+  await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Annotate" }).click();
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await page.evaluate(
+    ([index, from, to]) => {
+      const root = document.querySelectorAll<HTMLElement>(".annotation-selectable")[index];
+      const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.setStart(text, from);
+      range.setEnd(text, to);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    },
+    [paragraph, start, end],
+  );
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Add context for collaborators…").fill(body);
+  await dialog.getByRole("button", { name: "Sign and add" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+const noteCard = (page: Page) => page.locator(".note-card");
+
+test("editing a collaborator's annotated paragraph keeps the note theirs (#285)", async ({
+  alice,
+  bob,
+}) => {
+  const { bobPage } = await sharedPilot(alice, bob);
+  await rename(alice.page, "Alice");
+  await rename(bobPage, "Bob");
+
+  await commentOn(bobPage, 1, 0, 3, "bob's note");
+  await expect(noteCard(alice.page)).toHaveCount(1);
+  await expect(noteCard(alice.page).locator("strong")).toHaveText("Bob");
+  const signature = await noteCard(bobPage).locator("code").textContent();
+
+  await paragraphs(alice.page).nth(1).locator(".paragraph-editor").click();
+  await alice.page.keyboard.press("Home");
+  await alice.page.keyboard.type("Then ");
+  await title(alice.page).focus();
+  await expect.poll(() => texts(alice.page)).toContain("Then Mara climbs the stairs.");
+  // Bob is still in Annotate, which shows the text without editors.
+  await expect(bobPage.locator(".annotation-selectable").nth(1)).toHaveText(
+    "Then Mara climbs the stairs.",
+  );
+
+  for (const page of [alice.page, bobPage]) {
+    await expect(noteCard(page).locator("blockquote")).toHaveText("Mar");
+    await expect(
+      paragraphs(page).nth(1).locator(".annotation-backdrop .annotation-comment"),
+    ).toHaveText("Mar");
+    await expect(noteCard(page).locator("strong")).toHaveText("Bob");
+    await expect(noteCard(page).locator("code")).toHaveText(signature!);
+  }
+  await expect(noteCard(bobPage).getByRole("button", { name: "Remove" })).toHaveCount(1);
+  await expect(noteCard(alice.page).getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await expect(alice.page.locator(".audit-stamp strong")).toHaveText(
+    /^(\d+)\/\1 signatures verified$/,
+  );
+});

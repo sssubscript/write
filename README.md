@@ -81,7 +81,7 @@ A selection that spans several paragraphs becomes one note per paragraph.
 
 Notes are listed in the **Notes** tab of the side panel. Only a note's author sees **Remove** on it, so you can remove your own notes but not anyone else's.
 
-Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted.
+Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted. Moving a note doesn't change who wrote it: when you edit text around a collaborator's note, the note keeps its author and signature, and its new position is signed separately by you.
 
 In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
 
