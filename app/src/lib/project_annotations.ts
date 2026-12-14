@@ -1,10 +1,17 @@
 import type * as Y from "yjs";
 import { transformAnnotations } from "./annotation_ranges";
 import type { Signed } from "./identity";
-import type { Annotation, TextDelta } from "./project_types";
+import type { Annotation, AnnotationAnchor, AnnotationEntry, TextDelta } from "./project_types";
 
 export const canDeleteAnnotation = (annotation: Signed<Annotation>, identityId?: string) =>
   annotation.author.id === identityId;
+
+/** A note where it currently sits: its author's payload at the position later edits moved it to. */
+export const anchoredAnnotation = (entry: AnnotationEntry): Annotation => {
+  const anchor = entry.anchor?.payload;
+  if (!anchor || anchor.annotationId !== entry.payload.id) return entry.payload;
+  return { ...entry.payload, start: anchor.start, end: anchor.end, quote: anchor.quote };
+};
 
 const annotationMoved = (annotation: Annotation, next: Annotation | undefined) =>
   !next ||
@@ -12,22 +19,22 @@ const annotationMoved = (annotation: Annotation, next: Annotation | undefined) =
   next.end !== annotation.end ||
   next.quote !== annotation.quote;
 
-/** Ids of the annotations an edit moved, re-quoted or removed, so they can be re-signed. */
-export const annotationsChangedByEdit = (current: Signed<Annotation>[], next: Annotation[]) =>
+/** Ids of the annotations an edit moved, re-quoted or removed, so they can be re-anchored. */
+export const annotationsChangedByEdit = (current: AnnotationEntry[], next: Annotation[]) =>
   new Set(
     current
-      .filter((annotation) =>
+      .filter((entry) =>
         annotationMoved(
-          annotation.payload,
-          next.find((candidate) => candidate.id === annotation.payload.id),
+          anchoredAnnotation(entry),
+          next.find((candidate) => candidate.id === entry.payload.id),
         ),
       )
-      .map((annotation) => annotation.payload.id),
+      .map((entry) => entry.payload.id),
   );
 
 /** Deletes every annotation anchored to a paragraph from the shared annotation list. */
 export const removeParagraphAnnotations = (
-  store: Y.Array<Signed<Annotation>>,
+  store: Y.Array<AnnotationEntry>,
   paragraphId: string,
 ) => {
   const annotations = store.toArray();
@@ -36,27 +43,46 @@ export const removeParagraphAnnotations = (
   }
 };
 
+type Signer = <T>(payload: T) => Promise<Signed<T>>;
+
 /**
- * A paragraph's annotations after an edit, re-signing the ones it moved, re-quoted or removed.
- * Null when the edit changed none of them.
+ * The note at its new position. The editor's own notes are signed again; anyone else's keep their
+ * author's signed entry, with the new position in an anchor the editor signs (#285).
+ */
+const reanchor = async (
+  entry: AnnotationEntry,
+  moved: Annotation,
+  sign: Signer,
+  identityId: string | undefined,
+): Promise<AnnotationEntry> => {
+  if (identityId !== undefined && entry.author.id === identityId) return sign(moved);
+  const anchor = await sign<AnnotationAnchor>({
+    annotationId: moved.id,
+    start: moved.start,
+    end: moved.end,
+    quote: moved.quote,
+    createdAt: new Date().toISOString(),
+  });
+  return { payload: entry.payload, author: entry.author, signature: entry.signature, algorithm: entry.algorithm, anchor };
+};
+
+/**
+ * A paragraph's annotations after an edit, re-anchoring the ones it moved or re-quoted and
+ * dropping the ones it removed. Null when the edit changed none of them.
  */
 export const annotationsAfterEdit = async (
-  current: Signed<Annotation>[],
+  current: AnnotationEntry[],
   edit: { after: string; changes: TextDelta[] },
-  sign: (annotation: Annotation) => Promise<Signed<Annotation>>,
+  sign: Signer,
+  identityId?: string,
 ) => {
-  const next = transformAnnotations(
-    current.map((annotation) => annotation.payload),
-    edit.changes,
-    edit.after,
-  );
+  const next = transformAnnotations(current.map(anchoredAnnotation), edit.changes, edit.after);
   const changedIds = annotationsChangedByEdit(current, next);
   if (!changedIds.size) return null;
   return Promise.all(
-    next.map(async (annotation) =>
-      changedIds.has(annotation.id)
-        ? sign(annotation)
-        : current.find((entry) => entry.payload.id === annotation.id)!,
-    ),
+    next.map(async (annotation) => {
+      const entry = current.find((candidate) => candidate.payload.id === annotation.id)!;
+      return changedIds.has(annotation.id) ? reanchor(entry, annotation, sign, identityId) : entry;
+    }),
   );
 };

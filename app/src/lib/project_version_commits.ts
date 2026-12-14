@@ -1,7 +1,7 @@
 import type * as Y from "yjs";
 import { digest, type Signed } from "./identity";
 import { withOrderKeys } from "./project_paragraph_order";
-import type { Annotation, Checkpoint } from "./project_types";
+import type { AnnotationEntry, Checkpoint } from "./project_types";
 import {
   currentVersionIdOf,
   findCheckpoint,
@@ -13,7 +13,7 @@ import {
 export type VersionStores = {
   meta: Y.Map<string>;
   paragraphStore: Y.Array<Y.Map<unknown>>;
-  annotationStore: Y.Array<Signed<Annotation>>;
+  annotationStore: Y.Array<AnnotationEntry>;
   checkpointStore: Y.Array<Signed<Checkpoint>>;
 };
 
