@@ -300,6 +300,52 @@ describe("LocalProject text edits and history", () => {
     expect(moved.signature).not.toBe(original.signature);
     expect(await verify(moved)).toBe(true);
   });
+  it("keeps one note, on the merged text, after concurrent edits in its paragraph (#294)", async () => {
+    const alice = await openProject();
+    await alice.addAnnotation({
+      paragraphId: "action-1",
+      kind: "comment",
+      start: 2,
+      end: 8,
+      quote: "kettle",
+      body: "Which kettle?",
+    });
+    const bob = await LocalProject.open(identity, defaultConfig, {
+      projectId: `methods-${crypto.randomUUID()}`,
+      seedEmpty: false,
+    });
+    opened.push(bob);
+    const sync = () => {
+      Y.applyUpdate(bob.doc, Y.encodeStateAsUpdate(alice.doc, Y.encodeStateVector(bob.doc)));
+      Y.applyUpdate(alice.doc, Y.encodeStateAsUpdate(bob.doc, Y.encodeStateVector(alice.doc)));
+    };
+    sync();
+
+    alice.updateParagraph("action-1", "Oh A kettle whistles.");
+    bob.updateParagraph("action-1", "Hey A kettle whistles.");
+    await Promise.all([alice.flushPendingEdits(), bob.flushPendingEdits()]);
+    sync();
+
+    const stored = (project: LocalProject) =>
+      project.doc.getArray<{ payload: Annotation; anchor?: { payload: Annotation } }>("annotations");
+    const placed = (project: LocalProject) =>
+      stored(project)
+        .toArray()
+        .map(({ payload, anchor }) => ({ ...payload, ...anchor?.payload }))
+        .map(({ start, end, quote }) => ({ start, end, quote }));
+    await vi.waitFor(() => {
+      sync();
+      expect(stored(alice).length).toBe(1);
+      expect(stored(bob).length).toBe(1);
+    });
+    const text = texts(alice)[1];
+    expect(texts(bob)[1]).toBe(text);
+    expect(placed(alice)).toEqual(placed(bob));
+    const [{ start, end, quote }] = placed(alice);
+    expect(quote).toBe("kettle");
+    expect(text.slice(start, end)).toBe("kettle");
+    expect(alice.snapshot().annotations).toHaveLength(1);
+  });
 });
 
 describe("LocalProject structure changes", () => {

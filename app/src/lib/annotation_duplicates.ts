@@ -116,11 +116,12 @@ export const applyDuplicateRepair = (
 ) => {
   const entries = store.toArray();
   if (!repairStillApplies(entries, repair)) return false;
+  // Identical copies (the same writer signing the same move twice) keep the first one.
   const keepKey = copyKey(repair.keep);
+  const keepAt = repair.moved ? -1 : entries.findIndex((entry) => copyKey(entry) === keepKey);
   let firstAt = -1;
   for (let at = entries.length - 1; at >= 0; at -= 1) {
-    if (entries[at].payload.id !== repair.id) continue;
-    if (!repair.moved && copyKey(entries[at]) === keepKey) continue;
+    if (entries[at].payload.id !== repair.id || at === keepAt) continue;
     store.delete(at, 1);
     firstAt = at;
   }
