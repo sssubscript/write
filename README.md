@@ -81,9 +81,17 @@ A selection that spans several paragraphs becomes one note per paragraph.
 
 Notes are listed in the **Notes** tab of the side panel. Only a note's author sees **Remove** on it, so you can remove your own notes but not anyone else's.
 
-Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted. Moving a note doesn't change who wrote it: when you edit text around a collaborator's note, the note keeps its author and signature, and its new position is signed separately by you.
+Notes can overlap: you can mark text that already has a note, and each note gets its own card in the **Notes** tab. Each card shows the time of day the note was added, not the date.
 
 In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
+
+#### When the text under a note is edited
+
+Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted. The quote on a note's card follows the text it now covers, so typing inside a highlighted word changes the quote shown on the card.
+
+Moving a note doesn't change who wrote it: when you edit text around a collaborator's note, the note keeps its author and signature, and its new position is signed separately by you. The card still shows the collaborator's name, and only they see **Remove** on it. Your own notes are signed again with your key when your edit moves them.
+
+In a shared draft, notes follow the same rule as text in [Undo and redo](#undo-and-redo): Undo reverses only your own changes, so a collaborator's Undo never adds or removes your notes.
 
 ## Title, details, and scenes
 
