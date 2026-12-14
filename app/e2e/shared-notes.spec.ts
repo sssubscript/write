@@ -147,7 +147,7 @@ test.fixme("a note keeps its author after a collaborator edits its paragraph (#2
   }
 });
 
-test.fixme("concurrent edits in two noted paragraphs keep exactly two notes (#286)", async ({
+test("concurrent edits in two noted paragraphs keep exactly two notes (#286)", async ({
   alice,
   bob,
 }) => {
