@@ -9,6 +9,7 @@ import {
   annotationsAfterEdit,
   canDeleteAnnotation,
   removeParagraphAnnotations,
+  replaceParagraphAnnotations,
 } from "./project_annotations";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
@@ -410,20 +411,17 @@ export class LocalProject {
       changes: edit.changes,
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
-    const resignedAnnotations = await annotationsAfterEdit(
-      this.annotationStore.toArray().filter((annotation) => annotation.payload.paragraphId === id),
-      edit,
-      this.sign,
-    );
+    const paragraphAnnotations = this.annotationStore
+      .toArray()
+      .filter((annotation) => annotation.payload.paragraphId === id);
+    const resignedAnnotations = await annotationsAfterEdit(paragraphAnnotations, edit, this.sign);
     this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
     if (!resignedAnnotations) return;
-    this.doc.transact(() => {
-      const retained = this.annotationStore
-        .toArray()
-        .filter((annotation) => annotation.payload.paragraphId !== id);
-      this.annotationStore.delete(0, this.annotationStore.length);
-      this.annotationStore.push([...retained, ...resignedAnnotations]);
-    }, localOrigin);
+    this.doc.transact(
+      () =>
+        replaceParagraphAnnotations(this.annotationStore, paragraphAnnotations, resignedAnnotations),
+      localOrigin,
+    );
     this.undoManager.stopCapturing();
     this.markActivity();
   }

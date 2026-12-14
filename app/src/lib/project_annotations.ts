@@ -37,6 +37,29 @@ export const removeParagraphAnnotations = (
 };
 
 /**
+ * Swaps a paragraph's annotations for their re-signed versions in place, touching only the
+ * entries the edit replaced. Entries of other paragraphs, and any added since the edit's
+ * snapshot, stay put, so concurrent commits in different paragraphs merge without duplicates.
+ */
+export const replaceParagraphAnnotations = (
+  store: Y.Array<Signed<Annotation>>,
+  previous: Signed<Annotation>[],
+  next: Signed<Annotation>[],
+) => {
+  const previousIds = new Set(previous.map((annotation) => annotation.payload.id));
+  const nextById = new Map(next.map((annotation) => [annotation.payload.id, annotation]));
+  const annotations = store.toArray();
+  for (let at = annotations.length - 1; at >= 0; at -= 1) {
+    const id = annotations[at].payload.id;
+    if (!previousIds.has(id)) continue;
+    const replacement = nextById.get(id);
+    if (replacement === annotations[at]) continue;
+    store.delete(at, 1);
+    if (replacement) store.insert(at, [replacement]);
+  }
+};
+
+/**
  * A paragraph's annotations after an edit, re-signing the ones it moved, re-quoted or removed.
  * Null when the edit changed none of them.
  */

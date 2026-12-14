@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import type { Signed } from "./identity";
-import { annotationsAfterEdit } from "./project_annotations";
+import { annotationsAfterEdit, replaceParagraphAnnotations } from "./project_annotations";
 import type { Annotation } from "./project_types";
 
 const annotation = (id: string, start: number, end: number, text: string): Annotation => ({
@@ -41,5 +42,53 @@ describe("annotationsAfterEdit", () => {
       resigned: true,
     });
     expect(sign).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("replaceParagraphAnnotations", () => {
+  const scene = signed({ ...annotation("int", 0, 3, "INT. LIGHTHOUSE - NIGHT"), paragraphId: "p1" });
+  const action = signed({ ...annotation("mar", 0, 3, "Mara climbs the stairs."), paragraphId: "p2" });
+  const shifted = (entry: Signed<Annotation>) =>
+    ({
+      payload: { ...entry.payload, start: entry.payload.start + 1, end: entry.payload.end + 1 },
+      resigned: true,
+    }) as Signed<Annotation>;
+  const replace = (doc: Y.Doc, entry: Signed<Annotation>) => {
+    const store = doc.getArray<Signed<Annotation>>("annotations");
+    const previous = store.toArray().filter((a) => a.payload.paragraphId === entry.payload.paragraphId);
+    replaceParagraphAnnotations(store, previous, [shifted(entry)]);
+  };
+  const ids = (doc: Y.Doc) =>
+    doc
+      .getArray<Signed<Annotation>>("annotations")
+      .toArray()
+      .map((entry) => `${entry.payload.id}@${entry.payload.start}`);
+
+  it("keeps one copy of each note when two peers re-sign different paragraphs concurrently", () => {
+    const alice = new Y.Doc();
+    alice.getArray<Signed<Annotation>>("annotations").push([scene, action]);
+    const bob = new Y.Doc();
+    Y.applyUpdate(bob, Y.encodeStateAsUpdate(alice));
+
+    replace(alice, scene);
+    replace(bob, action);
+    Y.applyUpdate(bob, Y.encodeStateAsUpdate(alice));
+    Y.applyUpdate(alice, Y.encodeStateAsUpdate(bob));
+
+    expect(ids(alice)).toEqual(["int@1", "mar@1"]);
+    expect(ids(bob)).toEqual(["int@1", "mar@1"]);
+  });
+
+  it("drops notes the edit removed and leaves unchanged and newer ones in place", () => {
+    const doc = new Y.Doc();
+    const store = doc.getArray<Signed<Annotation>>("annotations");
+    store.push([rain, roof, action]);
+    const previous = [rain, roof];
+    const added = signed(annotation("new", 5, 10, text));
+    store.push([added]);
+
+    replaceParagraphAnnotations(store, previous, [rain]);
+
+    expect(store.toArray()).toEqual([rain, action, added]);
   });
 });
