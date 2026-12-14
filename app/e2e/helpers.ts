@@ -246,3 +246,39 @@ export function digestText(page: Page, value: string) {
     return digest(text) as Promise<string>;
   }, value);
 }
+
+/**
+ * Selects text in the Annotate view with a DOM Range spanning one or more paragraphs, then
+ * fires a bubbling mouseup so the page runs its cross-element selection handler.
+ */
+export async function selectAnnotatable(
+  page: Page,
+  from: { paragraph: number; offset: number },
+  to: { paragraph: number; offset: number },
+) {
+  await page.evaluate(
+    ([start, end]) => {
+      const roots = [...document.querySelectorAll<HTMLElement>(".annotation-selectable")];
+      const position = (root: HTMLElement, offset: number): [Node, number] => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let remaining = offset;
+        let node = walker.nextNode();
+        while (node) {
+          const length = node.textContent?.length || 0;
+          if (remaining <= length) return [node, remaining];
+          remaining -= length;
+          node = walker.nextNode();
+        }
+        throw new Error(`Offset ${offset} is outside the paragraph`);
+      };
+      const range = document.createRange();
+      range.setStart(...position(roots[start.paragraph], start.offset));
+      range.setEnd(...position(roots[end.paragraph], end.offset));
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      roots[end.paragraph].dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    },
+    [from, to],
+  );
+}
