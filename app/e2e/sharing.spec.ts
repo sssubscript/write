@@ -1,5 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { openFreshDraft, paragraphs, renderedParagraphs, typeParagraphs } from "./helpers";
+import {
+  addNote,
+  moveCaretInParagraph,
+  openFreshDraft,
+  paragraphs,
+  renderedParagraphs,
+  typeParagraphs,
+} from "./helpers";
 import { closeShareDialog, connection, join, share, test, type Writer } from "./writers";
 
 const title = (page: Page) => page.getByLabel("Screenplay title");
@@ -72,6 +79,37 @@ test("a shared draft syncs title, paragraphs and typing both ways", async ({ ali
   await expect(title(bobPage)).toHaveValue("Shared Pilot, Revised");
   await setTitle(bobPage, "Shared Pilot, Bob's Cut");
   await expect(title(alice.page)).toHaveValue("Shared Pilot, Bob's Cut");
+});
+
+test("concurrent edits in two noted paragraphs keep one copy of each note (#286)", async ({
+  alice,
+  bob,
+}) => {
+  const { bobPage } = await sharedPilot(alice, bob);
+  await expect(connection(bobPage)).toHaveText("2 in room");
+  const notesCount = (page: Page) => page.getByRole("tab", { name: /^Notes/ }).locator("span");
+  await addNote(alice.page, "Alice's note", 0);
+  await expect(notesCount(bobPage)).toHaveText("1");
+  await addNote(bobPage, "Bob's note", 1);
+  await expect(notesCount(alice.page)).toHaveText("2");
+
+  const startOf = async (page: Page, index: number) => {
+    await paragraphs(page).nth(index).locator(".paragraph-editor").click();
+    await moveCaretInParagraph(page, "start");
+  };
+  await startOf(alice.page, 0);
+  await startOf(bobPage, 1);
+  await Promise.all([alice.page.keyboard.type("A"), bobPage.keyboard.type("B")]);
+  const edited = ["AINT. LIGHTHOUSE - NIGHT", "BMara climbs the stairs."];
+  await expect.poll(() => texts(alice.page)).toEqual(edited);
+  await expect.poll(() => texts(bobPage)).toEqual(edited);
+
+  // Each edit commits about 400 ms after typing; give both commits time to sync both ways.
+  await alice.page.waitForTimeout(2_000);
+  await expect(notesCount(alice.page)).toHaveText("2");
+  await expect(notesCount(bobPage)).toHaveText("2");
+  await bobPage.reload();
+  await expect(notesCount(bobPage)).toHaveText("2");
 });
 
 test("joining keeps the recipient's own draft out of the shared script (#135)", async ({

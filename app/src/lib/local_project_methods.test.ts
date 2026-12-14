@@ -288,7 +288,8 @@ describe("LocalProject text edits and history", () => {
     project.updateParagraph("action-1", "Then a kettle whistles.");
     await project.flushPendingEdits();
 
-    const [kept, moved] = project.snapshot().annotations;
+    // The re-signed note keeps its place in the shared list (#286).
+    const [moved, kept] = project.snapshot().annotations;
     expect(kept).toEqual(untouched);
     expect(moved.payload).toMatchObject({
       id: original.payload.id,

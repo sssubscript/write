@@ -46,8 +46,14 @@ describe("annotationsAfterEdit", () => {
 });
 
 describe("replaceParagraphAnnotations", () => {
-  const scene = signed({ ...annotation("int", 0, 3, "INT. LIGHTHOUSE - NIGHT"), paragraphId: "p1" });
-  const action = signed({ ...annotation("mar", 0, 3, "Mara climbs the stairs."), paragraphId: "p2" });
+  const scene = signed({
+    ...annotation("int", 0, 3, "INT. LIGHTHOUSE - NIGHT"),
+    paragraphId: "p1",
+  });
+  const action = signed({
+    ...annotation("mar", 0, 3, "Mara climbs the stairs."),
+    paragraphId: "p2",
+  });
   const shifted = (entry: Signed<Annotation>) =>
     ({
       payload: { ...entry.payload, start: entry.payload.start + 1, end: entry.payload.end + 1 },
@@ -55,7 +61,9 @@ describe("replaceParagraphAnnotations", () => {
     }) as Signed<Annotation>;
   const replace = (doc: Y.Doc, entry: Signed<Annotation>) => {
     const store = doc.getArray<Signed<Annotation>>("annotations");
-    const previous = store.toArray().filter((a) => a.payload.paragraphId === entry.payload.paragraphId);
+    const previous = store
+      .toArray()
+      .filter((a) => a.payload.paragraphId === entry.payload.paragraphId);
     replaceParagraphAnnotations(store, previous, [shifted(entry)]);
   };
   const ids = (doc: Y.Doc) =>

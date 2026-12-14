@@ -419,7 +419,11 @@ export class LocalProject {
     if (!resignedAnnotations) return;
     this.doc.transact(
       () =>
-        replaceParagraphAnnotations(this.annotationStore, paragraphAnnotations, resignedAnnotations),
+        replaceParagraphAnnotations(
+          this.annotationStore,
+          paragraphAnnotations,
+          resignedAnnotations,
+        ),
       localOrigin,
     );
     this.undoManager.stopCapturing();
