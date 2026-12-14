@@ -56,13 +56,20 @@ export const replaceParagraphAnnotations = (
   const previousIds = new Set(previous.map((annotation) => annotation.payload.id));
   const nextById = new Map(next.map((annotation) => [annotation.payload.id, annotation]));
   const annotations = store.toArray();
+  // Where each note goes back in: its unchanged entry, or else the first of its copies, since a
+  // concurrent edit in the same paragraph can leave more than one (#294).
+  const keepAt = new Map<string, number>();
+  annotations.forEach((annotation, at) => {
+    const id = annotation.payload.id;
+    if (!keepAt.has(id) || nextById.get(id) === annotation) keepAt.set(id, at);
+  });
   for (let at = annotations.length - 1; at >= 0; at -= 1) {
     const id = annotations[at].payload.id;
     if (!previousIds.has(id)) continue;
     const replacement = nextById.get(id);
-    if (replacement === annotations[at]) continue;
+    if (keepAt.get(id) === at && replacement === annotations[at]) continue;
     store.delete(at, 1);
-    if (replacement) store.insert(at, [replacement]);
+    if (replacement && keepAt.get(id) === at) store.insert(at, [replacement]);
   }
 };
 
@@ -72,7 +79,7 @@ type Signer = <T>(payload: T) => Promise<Signed<T>>;
  * The note at its new position. The editor's own notes are signed again; anyone else's keep their
  * author's signed entry, with the new position in an anchor the editor signs (#285).
  */
-const reanchor = async (
+export const reanchor = async (
   entry: AnnotationEntry,
   moved: Annotation,
   sign: Signer,

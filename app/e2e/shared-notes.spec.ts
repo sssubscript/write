@@ -179,6 +179,44 @@ test("concurrent edits in two noted paragraphs keep exactly two notes (#286)", a
   }
 });
 
+test("concurrent edits in the same noted paragraph keep one note on the merged text (#294)", async ({
+  alice,
+  bob,
+}) => {
+  const bobPage = await sharedPilot(alice, bob);
+  await addNote(alice.page, "Highlight", ACTION, 0, 3, "Name check");
+  await expectNotesCount(bobPage, 1);
+
+  await switchMode(alice.page, "Write");
+  await switchMode(bobPage, "Write");
+  // Both type at the start of the noted paragraph within one commit delay of each other.
+  await placeCaret(alice.page, ACTION, 0);
+  await placeCaret(bobPage, ACTION, 0);
+  await Promise.all([alice.page.keyboard.type("A"), bobPage.keyboard.type("B")]);
+  await Promise.all([commitEdit(alice.page), commitEdit(bobPage)]);
+  const merged = new RegExp(`^(AB|BA)${PILOT[ACTION]}$`);
+  await expect(editors(alice.page).nth(ACTION)).toHaveText(merged);
+  await expect(editors(bobPage).nth(ACTION)).toHaveText(merged);
+
+  const expectOneNoteOnMar = async (page: Page) => {
+    await expectNotesCount(page, 1);
+    await expect(noteCards(page).locator("blockquote")).toHaveText(["Mar"]);
+    await expect(backdropSpans(page, ACTION).and(page.locator(".annotation-highlight"))).toHaveText(
+      ["Mar"],
+    );
+  };
+  for (const page of [alice.page, bobPage]) {
+    await expectOneNoteOnMar(page);
+    await page.waitForTimeout(1000);
+    await expectOneNoteOnMar(page);
+  }
+  for (const page of [alice.page, bobPage]) {
+    await page.reload();
+    await expect(editors(page).nth(ACTION)).toHaveText(merged);
+    await expectOneNoteOnMar(page);
+  }
+});
+
 test("a selection from inside a highlight to past its end notes the selected text", async ({
   alice,
 }) => {
