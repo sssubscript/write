@@ -34,6 +34,7 @@ export function useFocusRequest() {
 export function useEditorCaret(
   paragraphs: ScreenplayParagraph[],
   focusRequest: ReturnType<typeof useFocusRequest>,
+  remoteParagraphChanges = 0,
 ) {
   const { focusParagraphId, setFocusParagraphId, focusParagraphAt } = focusRequest;
   const [activeParagraphId, setActiveParagraphId] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function useEditorCaret(
   // The caret as of the last render or selection change, to keep it in place when a
   // collaborator's change rewrites its paragraph.
   const keptCaret = useRef<KeptCaret | null>(null);
+  const seenRemoteChanges = useRef(remoteParagraphChanges);
 
   // Re-run when paragraphs are added.
   useLayoutEffect(() => {
@@ -54,18 +56,21 @@ export function useEditorCaret(
   }, [focusParagraphId, paragraphs.length]);
 
   // Restore after each document change: where a local edit left it, or, when a collaborator
-  // changed the caret's paragraph, where it was in that paragraph's text.
+  // changed the caret's paragraph, where it was in that paragraph's text. Undo and Redo place
+  // the caret themselves.
   useLayoutEffect(() => {
     const nextCaret = pendingCaret.current;
+    const remote = seenRemoteChanges.current !== remoteParagraphChanges;
+    seenRemoteChanges.current = remoteParagraphChanges;
     if (nextCaret) {
       if (placeCaret(nextCaret.paragraphId, nextCaret.offset)) pendingCaret.current = null;
-    } else {
+    } else if (remote) {
       const kept = keptCaret.current;
       const text = paragraphs.find((paragraph) => paragraph.id === kept?.paragraphId)?.text;
       keepCaretAcrossTextChange(kept, text);
     }
     keptCaret.current = currentKeptCaret();
-  }, [paragraphs]);
+  }, [paragraphs, remoteParagraphChanges]);
 
   useEffect(() => {
     const updateActiveParagraph = () => {

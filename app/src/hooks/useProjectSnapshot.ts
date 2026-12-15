@@ -18,6 +18,7 @@ export const emptySnapshot: ProjectSnapshot = {
   canUndo: false,
   canRedo: false,
   collaboratorRestore: null,
+  remoteParagraphChanges: 0,
 };
 
 const noSubscription = () => () => undefined;

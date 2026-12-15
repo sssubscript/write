@@ -78,7 +78,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const snapshot = useProjectSnapshot(project);
   useSavedScriptTitle(session, snapshot);
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
-  const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
+  const caret = useEditorCaret(snapshot.paragraphs, focusRequest, snapshot.remoteParagraphChanges);
   useCursorPublisher(project);
   useHistoryCaret(project, focusRequest.focusParagraph);
   useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);

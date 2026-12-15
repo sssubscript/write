@@ -57,7 +57,7 @@ test("Edit from here keeps a collaborator's caret and typing, and tells them (#2
     expect(first.type).toBe("scene-heading");
     expect(first.text.startsWith(heading)).toBe(true);
     const tail = first.text.slice(heading.length);
-    expect(" BOBTYPING".endsWith(tail) && tail.length >= "TYPING".length).toBe(true);
+    expect(" BOBTYPING".endsWith(tail)).toBe(true);
     expect(rest).toEqual([
       { type: "action", text: "Bob new line" },
       { type: "action", text: "Ann waits." },

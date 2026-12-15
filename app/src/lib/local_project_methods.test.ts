@@ -756,8 +756,11 @@ describe("LocalProject versions", () => {
     sync();
     expect(bob.snapshot().collaboratorRestore).toBeNull();
 
+    const remoteChanges = bob.snapshot().remoteParagraphChanges;
+    expect(remoteChanges).toBeGreaterThan(0);
     bob.updateParagraph("scene-1", `${script[0].text} BOB`);
     expect(bob.snapshot().canUndo).toBe(true);
+    expect(bob.snapshot().remoteParagraphChanges).toBe(remoteChanges);
     await alice.checkout(first);
     sync();
 
@@ -767,6 +770,7 @@ describe("LocalProject versions", () => {
     ]);
     expect(texts(alice)).toEqual(texts(bob));
     expect(bob.snapshot().collaboratorRestore).toBe("v0");
+    expect(bob.snapshot().remoteParagraphChanges).toBe(remoteChanges + 1);
     expect(bob.snapshot().canUndo).toBe(false);
     expect(alice.snapshot().collaboratorRestore).toBeNull();
 

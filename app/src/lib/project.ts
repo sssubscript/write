@@ -128,6 +128,8 @@ export class LocalProject {
   private hasUnsavedChanges = false;
   // The version a collaborator last checked out, until this writer dismisses the notice.
   private collaboratorRestore: string | null = null;
+  // How many transactions from collaborators have changed the paragraphs.
+  private remoteParagraphChanges = 0;
 
   // A rename still being saved; signing waits for it so nothing is signed with the old name.
   private identityUpdate: Promise<void> = Promise.resolve();
@@ -167,6 +169,7 @@ export class LocalProject {
       () => this.emit(),
     );
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
+    this.doc.on("afterTransaction", this.countRemoteParagraphChange);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
     this.meta.observe(this.noticeCollaboratorRestore);
@@ -218,6 +221,11 @@ export class LocalProject {
   private repairRemoteDuplicates = (_event: unknown, transaction: Y.Transaction) => {
     if (transaction.local) return;
     this.doc.transact(() => removeDuplicateParagraphs(this.paragraphStore), repairOrigin);
+  };
+
+  private countRemoteParagraphChange = (transaction: Y.Transaction) => {
+    if (!transaction.local && transaction.changedParentTypes.has(this.paragraphStore))
+      this.remoteParagraphChanges++;
   };
 
   // A collaborator's checkout replaced the script, so this writer's undo history no longer applies.
@@ -282,6 +290,7 @@ export class LocalProject {
         canUndo: this.undoManager.undoStack.length > 0,
         canRedo: this.undoManager.redoStack.length > 0,
         collaboratorRestore: this.collaboratorRestore,
+        remoteParagraphChanges: this.remoteParagraphChanges,
       };
     }
     return this.snapshotCache;

@@ -85,6 +85,8 @@ export type ProjectSnapshot = {
   canRedo: boolean;
   /** The version a collaborator checked out with Edit from here, until dismissed. */
   collaboratorRestore: string | null;
+  /** Counts collaborators' changes to the paragraphs, so the editor can tell them from its own. */
+  remoteParagraphChanges: number;
 };
 
 export type RelayState = "connected" | "connecting" | "unreachable";
