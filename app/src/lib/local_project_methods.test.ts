@@ -738,6 +738,41 @@ describe("LocalProject versions", () => {
     });
     expect(await project.checkout(id)).toBe(false);
   });
+
+  it("tells a collaborator about a checkout and keeps their typing in the restored paragraph", async () => {
+    const alice = await openProject();
+    const first = (await alice.checkpoint("One")) as string;
+    alice.updateParagraph("action-1", "Changed.");
+    await alice.checkpoint("Two");
+    const bob = await LocalProject.open(identity, defaultConfig, {
+      projectId: `methods-${crypto.randomUUID()}`,
+      seedEmpty: false,
+    });
+    opened.push(bob);
+    const sync = () => {
+      Y.applyUpdate(bob.doc, Y.encodeStateAsUpdate(alice.doc, Y.encodeStateVector(bob.doc)));
+      Y.applyUpdate(alice.doc, Y.encodeStateAsUpdate(bob.doc, Y.encodeStateVector(alice.doc)));
+    };
+    sync();
+    expect(bob.snapshot().collaboratorRestore).toBeNull();
+
+    bob.updateParagraph("scene-1", `${script[0].text} BOB`);
+    expect(bob.snapshot().canUndo).toBe(true);
+    await alice.checkout(first);
+    sync();
+
+    expect(texts(bob)).toEqual([
+      `${script[0].text} BOB`,
+      ...script.slice(1).map(({ text }) => text),
+    ]);
+    expect(texts(alice)).toEqual(texts(bob));
+    expect(bob.snapshot().collaboratorRestore).toBe("v0");
+    expect(bob.snapshot().canUndo).toBe(false);
+    expect(alice.snapshot().collaboratorRestore).toBeNull();
+
+    bob.dismissCollaboratorRestore();
+    expect(bob.snapshot().collaboratorRestore).toBeNull();
+  });
 });
 
 describe("version label edge cases", () => {
