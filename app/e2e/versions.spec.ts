@@ -252,9 +252,7 @@ test.describe("previewing versions", () => {
     await expect(editors(page)).toHaveText(["First draft line branched"]);
     await expect(savedCards(page).locator("strong")).toHaveText(["v0.0", "v1", "v0"]);
     await expect(savedCard(page, "v0.0")).toContainText("Current Saved Version");
-    await expect(page.locator(".audit-stamp strong")).toHaveText(
-      /^(\d+)\/\1 signatures verified$/,
-    );
+    await expect(page.locator(".audit-stamp strong")).toHaveText(/^(\d+)\/\1 signatures verified$/);
   });
 
   test("a preview stays read-only in Single page and Annotate mode", async ({ page }) => {
@@ -269,7 +267,10 @@ test.describe("previewing versions", () => {
     await expect(page.locator(".version-diff")).toHaveCount(1);
     expect(await previewedTexts(page)).toEqual([texts.v0]);
 
-    await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Annotate" }).click();
+    await page
+      .getByRole("tablist", { name: "Mode" })
+      .getByRole("tab", { name: "Annotate" })
+      .click();
     await expect(page.locator(".annotation-selectable")).toHaveCount(0);
     await page.locator(".version-diff").first().selectText();
     await expect(page.getByRole("dialog")).toHaveCount(0);
