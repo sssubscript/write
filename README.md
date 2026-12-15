@@ -54,7 +54,7 @@ Character, Scene heading, and Transition text is *displayed* in upper case, but 
 - **How big one step is.** Edits made less than about half a second apart are merged into one step, so a sentence typed without pausing is undone all at once. Pressing Enter, changing an element's type, moving a scene, and adding or removing a paragraph always start a new step.
 - **Write and Annotate modes.** The keyboard shortcuts work only in Write mode. The toolbar **Undo** and **Redo** buttons work in both modes, and in Annotate mode they undo and redo notes as well as text. Both the buttons and the shortcuts are disabled while you preview a version from **History**.
 - **Shared drafts.** Undo reverses only your own edits, never a collaborator's. Your history still includes edits you made before you shared the script, so after a collaborator has made changes, repeated undos can still remove text you wrote earlier, even text a collaborator has since edited around.
-- **When history is cleared.** Undo history lasts only while the script is open in this tab. It is gone after a reload, and it is cleared when you switch to another script, create a new one, import an FDX file, or use **Edit from here** on a saved version (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
+- **When history is cleared.** Undo history lasts only while the script is open in this tab. It is gone after a reload, and it is cleared when you switch to another script, create a new one, import an FDX file, or use **Edit from here** on a saved version (see [Previewing and restoring a version](#previewing-and-restoring-a-version)). In a shared draft, a collaborator's **Edit from here** has the same effect on your undo history.
 
 Known limitations: after an undo or redo the caret doesn't always return to where the change was ([#233](https://github.com/sssubscript/write/issues/233)), and the browser's own **Undo** (**Edit › Undo** in the menu bar, or **Undo** in the right-click menu) bypasses this history and can undo something different ([#234](https://github.com/sssubscript/write/issues/234)).
 
@@ -163,6 +163,15 @@ While previewing, the toolbar shows which version you're viewing and two buttons
 
 - **Return to current version** closes the preview and takes you back to your current text, unchanged.
 - **Edit from here** replaces the script and its notes with that version's text and notes, and makes it the version you're working from. Undo history is cleared, so you can't undo back to the text you had before. That text is still in History, because it was saved as a version when you started the preview. Your next save starts a branch, as described in [Version numbers](#version-numbers).
+
+In a shared draft (see [Sharing and collaboration](#sharing-and-collaboration)), **Edit from here** affects everyone in the room, not only the writer who clicked it:
+
+- The script and its notes are replaced for every collaborator, and the restored version becomes everyone's **Current Saved Version**.
+- Collaborators get no notice that the script was restored.
+- The text collaborators had is still in History, in the version the restorer's preview saved first ("Saved before viewing history"). Edits a collaborator made after that save and before the restore are not in that version.
+- A collaborator's own undo history can't bring the replaced text back. Their **Undo** button can stay enabled, but it does nothing.
+
+Known limitation: a collaborator who is typing when someone uses **Edit from here** loses the last few characters they typed, and their caret jumps to the start of the paragraph, so the rest of their typing lands in front of the existing text ([#298](https://github.com/sssubscript/write/issues/298)).
 
 ### Signatures
 
