@@ -225,6 +225,77 @@ test.describe("previewing versions", () => {
     await expect(scenes).not.toContainText("LATER");
     await expect(notesTab).toContainText("0");
   });
+
+  test("Edit from here restores the version's notes and survives a reload", async ({ page }) => {
+    const notesTab = page.getByRole("tab", { name: /^Notes/ });
+    const undo = page.getByRole("button", { name: "Undo" });
+    await typeInParagraph(page, 0, "First draft line");
+    await saveWithShortcut(page, "v0");
+    await addNote(page, "Too dark?");
+    await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Write" }).click();
+    await typeInParagraph(page, 0, " revised");
+    await saveWithShortcut(page, "v1");
+    await expect(notesTab).toContainText("1");
+
+    await historyTab(page).click();
+    await editFromPreview(page, "v0");
+    await expect(editors(page)).toHaveText(["First draft line"]);
+    await expect(notesTab).toContainText("0");
+    await expect(undo).toBeDisabled();
+
+    await typeInParagraph(page, 0, " branched");
+    await saveWithShortcut(page, "v0.0");
+
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await historyTab(page).click();
+    await expect(editors(page)).toHaveText(["First draft line branched"]);
+    await expect(savedCards(page).locator("strong")).toHaveText(["v0.0", "v1", "v0"]);
+    await expect(savedCard(page, "v0.0")).toContainText("Current Saved Version");
+    await expect(page.locator(".audit-stamp strong")).toHaveText(/^(\d+)\/\1 signatures verified$/);
+  });
+
+  test("a preview stays read-only in Single page and Annotate mode", async ({ page }) => {
+    const texts = await saveTwoVersions(page);
+    await previewVersion(page, "v0");
+
+    await page.getByRole("button", { name: "Single page" }).click();
+    await expect(page.getByRole("button", { name: "Paged view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator(".version-diff")).toHaveCount(1);
+    expect(await previewedTexts(page)).toEqual([texts.v0]);
+
+    await page
+      .getByRole("tablist", { name: "Mode" })
+      .getByRole("tab", { name: "Annotate" })
+      .click();
+    await expect(page.locator(".annotation-selectable")).toHaveCount(0);
+    await page.locator(".version-diff").first().selectText();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Write" }).click();
+    const diffText = await page.locator(".version-diff").first().textContent();
+    await page.locator(".version-diff").first().click();
+    await page.keyboard.type("typed");
+    await page.keyboard.press("Backspace");
+    await expect(page.locator(".version-diff").first()).toHaveText(diffText ?? "");
+    expect(await previewedTexts(page)).toEqual([texts.v0]);
+    await expect(editors(page)).toHaveCount(0);
+
+    await previewBar(page).getByRole("button", { name: "Return to current version" }).click();
+    await expect(editors(page)).toHaveText([texts.v1]);
+  });
+
+  test("clicking the Current Saved Version card does not start a preview", async ({ page }) => {
+    const texts = await saveTwoVersions(page);
+    await expect(savedCard(page, "v1")).toContainText("Current Saved Version");
+
+    await savedCard(page, "v1").click();
+    await expect(previewBar(page)).toBeHidden();
+    await expect(editors(page)).toHaveText([texts.v1]);
+  });
 });
 
 test.describe("versions across reloads and scripts", () => {

@@ -9,6 +9,18 @@ export type Writer = { context: BrowserContext; page: Page };
  * signaling routed to one in-process broker so peers find each other without public relays.
  */
 export const test = base.extend<{ broker: SignalingBroker; alice: Writer; bob: Writer }>({
+  // Without this, Chromium hides host candidates behind mDNS names that two contexts on one
+  // machine can't resolve: signaling succeeds ("2 in room") but no WebRTC data ever arrives.
+  // It overrides the fixture rather than calling `test.use()` here: a module-level `test.use()`
+  // only applies to the first spec file a worker loads that imports this module, so later
+  // files in that worker fail with "inconsistent test.use() options".
+  launchOptions: [
+    async ({ launchOptions }, use) => {
+      const args = [...(launchOptions.args ?? []), "--disable-features=WebRtcHideLocalIpsWithMdns"];
+      await use({ ...launchOptions, args });
+    },
+    { scope: "worker" },
+  ],
   broker: async ({}, use) => {
     await use(new SignalingBroker());
   },
@@ -25,10 +37,6 @@ export const test = base.extend<{ broker: SignalingBroker; alice: Writer; bob: W
     await context.close();
   },
 });
-
-// Without this, Chromium hides host candidates behind mDNS names that two contexts on one
-// machine can't resolve: signaling succeeds ("2 in room") but no WebRTC data ever arrives.
-test.use({ launchOptions: { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] } });
 
 export const connection = (page: Page) => page.locator(".connection");
 
