@@ -83,6 +83,8 @@ export type ProjectSnapshot = {
   presences: CollaboratorPresence[];
   canUndo: boolean;
   canRedo: boolean;
+  /** The version a collaborator checked out with Edit from here, until dismissed. */
+  collaboratorRestore: string | null;
 };
 
 export type RelayState = "connected" | "connecting" | "unreachable";

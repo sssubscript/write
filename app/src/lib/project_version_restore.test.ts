@@ -4,7 +4,11 @@ import type { ScreenplayParagraph } from "./fdx";
 import { paragraphText, updateParagraphText } from "./project_document";
 import { orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
 import type { AnnotationEntry, Checkpoint } from "./project_types";
-import { findRestorableVersion, restoreVersion, type VersionStores } from "./project_version_commits";
+import {
+  findRestorableVersion,
+  restoreVersion,
+  type VersionStores,
+} from "./project_version_commits";
 
 const v0: ScreenplayParagraph[] = [
   { id: "h1", type: "scene-heading", text: "INT. HOUSE - DAY" },

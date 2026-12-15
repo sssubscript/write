@@ -1,10 +1,6 @@
 import type * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
-import {
-  mapParagraph,
-  migrateParagraphTextToYText,
-  updateParagraphText,
-} from "./project_document";
+import { mapParagraph, migrateParagraphTextToYText, updateParagraphText } from "./project_document";
 import { assignFreshKeys, fitOrderKeys, orderOf } from "./project_order_keys";
 
 export { ORDER_FIELD, orderKeyBetween, orderKeysBetween } from "./project_order_keys";

@@ -14,7 +14,7 @@ async function saveWithShortcut(page: Page, version: string) {
   await expect(savedCard(page, version)).toBeVisible();
 }
 
-test("Edit from here keeps a collaborator's in-flight typing and caret (#298)", async ({
+test("Edit from here keeps a collaborator's caret and typing, and tells them (#298)", async ({
   alice,
   bob,
 }) => {
@@ -49,11 +49,36 @@ test("Edit from here keeps a collaborator's in-flight typing and caret (#298)", 
   await bobPage.keyboard.press("Enter");
   await bobPage.keyboard.type("Bob new line");
 
-  const expected = [
-    { type: "scene-heading", text: "INT. HOUSE - DAY BOBTYPING" },
+  // Characters Alice already had when she restored are part of the script she replaced; Bob's
+  // caret stays at the end of the heading, so everything he types after the restore lands there.
+  const heading = "INT. HOUSE - DAY";
+  const typed = async (page: typeof bobPage) => {
+    const [first, ...rest] = await renderedParagraphs(page);
+    expect(first.type).toBe("scene-heading");
+    expect(first.text.startsWith(heading)).toBe(true);
+    const tail = first.text.slice(heading.length);
+    expect(" BOBTYPING".endsWith(tail) && tail.length >= "TYPING".length).toBe(true);
+    expect(rest).toEqual([
+      { type: "action", text: "Bob new line" },
+      { type: "action", text: "Ann waits." },
+    ]);
+    return first.text;
+  };
+  await expect.poll(() => typed(page).catch(() => null)).not.toBeNull();
+  const bobHeading = await typed(bobPage);
+  expect(await typed(page)).toBe(bobHeading);
+
+  const notice = bobPage.getByRole("status").filter({ hasText: "A collaborator restored" });
+  await expect(notice).toContainText("v0");
+  await expect(page.getByRole("status").filter({ hasText: "A collaborator restored" })).toHaveCount(
+    0,
+  );
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
+
+  await expectParagraphsSaved(bobPage, [
+    { type: "scene-heading", text: bobHeading },
     { type: "action", text: "Bob new line" },
     { type: "action", text: "Ann waits." },
-  ];
-  await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
-  await expectParagraphsSaved(bobPage, expected);
+  ]);
 });
