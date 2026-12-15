@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { useEffect, useMemo, useState } from "react";
 import { AnnotationDialog } from "./components/AnnotationDialog";
 import { CheckpointDialog } from "./components/CheckpointDialog";
+import { CollaboratorRestoreNotice } from "./components/CollaboratorRestoreNotice";
 import { DetailsDialog, useDetailsDraft } from "./components/DetailsDialog";
 import { DocumentTitle, Wordmark } from "./components/DocumentTitle";
 import { NewScriptDialog } from "./components/NewScriptDialog";
@@ -77,7 +78,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   const snapshot = useProjectSnapshot(project);
   useSavedScriptTitle(session, snapshot);
   const history = useHistoryView(snapshot, project, previewCommitId, setPreviewCommitId);
-  const caret = useEditorCaret(snapshot.paragraphs, focusRequest);
+  const caret = useEditorCaret(snapshot.paragraphs, focusRequest, snapshot.remoteParagraphChanges);
   useCursorPublisher(project);
   useHistoryCaret(project, focusRequest.focusParagraph);
   useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);
@@ -206,6 +207,10 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             onToggleAnnotations={() => setShowAnnotations(toggle)}
             tool={tool}
             setTool={setTool}
+          />
+          <CollaboratorRestoreNotice
+            version={snapshot.collaboratorRestore}
+            onDismiss={() => project?.dismissCollaboratorRestore()}
           />
           {session.openError ? (
             <div className="session-error" role="alert">

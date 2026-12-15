@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import { digest, type Signed } from "./identity";
-import { withOrderKeys } from "./project_paragraph_order";
+import { removeDuplicateParagraphs } from "./project_paragraph_moves";
+import { replaceParagraphs } from "./project_paragraph_order";
 import type { AnnotationEntry, Checkpoint } from "./project_types";
 import {
   currentVersionIdOf,
@@ -59,11 +60,14 @@ export const findRestorableVersion = (stores: VersionStores, versionId: string) 
   return version?.payload.state ? (version as RestorableVersion) : undefined;
 };
 
-/** Replaces the script with a saved version's and makes it the current one. Call inside a transaction. */
+/**
+ * Replaces the script with a saved version's and makes it the current one. Call inside a transaction.
+ * Paragraphs change in place, so a collaborator typing during the restore keeps their typing and caret.
+ */
 export const restoreVersion = (stores: VersionStores, version: RestorableVersion) => {
   const { state } = version.payload;
-  stores.paragraphStore.delete(0, stores.paragraphStore.length);
-  stores.paragraphStore.push(withOrderKeys(state.paragraphs));
+  removeDuplicateParagraphs(stores.paragraphStore);
+  replaceParagraphs(stores.paragraphStore, state.paragraphs);
   stores.annotationStore.delete(0, stores.annotationStore.length);
   stores.annotationStore.push(state.annotations);
   stores.meta.set("currentVersionId", version.payload.id);

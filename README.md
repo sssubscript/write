@@ -167,11 +167,10 @@ While previewing, the toolbar shows which version you're viewing and two buttons
 In a shared draft (see [Sharing and collaboration](#sharing-and-collaboration)), **Edit from here** affects everyone in the room, not only the writer who clicked it:
 
 - The script and its notes are replaced for every collaborator, and the restored version becomes everyone's **Current Saved Version**.
-- Collaborators get no notice that the script was restored.
+- Collaborators see a notice naming the version that was restored, which stays until they dismiss it.
 - The text collaborators had is still in History, in the version the restorer's preview saved first ("Saved before viewing history"). Edits a collaborator made after that save and before the restore are not in that version.
-- A collaborator's own undo history can't bring the replaced text back. Their **Undo** button can stay enabled, but it does nothing.
-
-Known limitation: a collaborator who is typing when someone uses **Edit from here** loses the last few characters they typed, and their caret jumps to the start of the paragraph, so the rest of their typing lands in front of the existing text ([#298](https://github.com/sssubscript/write/issues/298)).
+- A collaborator's own undo history is cleared, as yours is, so it can't bring the replaced text back.
+- A collaborator who is typing at that moment keeps their caret where it was, and the rest of what they type lands there. Characters the restorer had already received when they restored are part of the text being replaced, so they're replaced too.
 
 ### Signatures
 

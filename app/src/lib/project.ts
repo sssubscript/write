@@ -35,6 +35,7 @@ import {
   withOrderKeys,
 } from "./project_paragraph_order";
 import { PendingEdits } from "./project_pending_edits";
+import { collaboratorRestoredVersion } from "./project_remote_restore";
 import type {
   Annotation,
   AnnotationEntry,
@@ -125,6 +126,10 @@ export class LocalProject {
   private signingOperations = new Set<Promise<void>>();
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
+  // The version a collaborator last checked out, until this writer dismisses the notice.
+  private collaboratorRestore: string | null = null;
+  // How many transactions from collaborators have changed the paragraphs.
+  private remoteParagraphChanges = 0;
 
   // A rename still being saved; signing waits for it so nothing is signed with the old name.
   private identityUpdate: Promise<void> = Promise.resolve();
@@ -164,8 +169,10 @@ export class LocalProject {
       () => this.emit(),
     );
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
+    this.doc.on("afterTransaction", this.countRemoteParagraphChange);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
+    this.meta.observe(this.noticeCollaboratorRestore);
     this.annotationRepair = new AnnotationRepair(
       this.doc,
       this.annotationStore,
@@ -216,6 +223,25 @@ export class LocalProject {
     this.doc.transact(() => removeDuplicateParagraphs(this.paragraphStore), repairOrigin);
   };
 
+  private countRemoteParagraphChange = (transaction: Y.Transaction) => {
+    if (!transaction.local && transaction.changedParentTypes.has(this.paragraphStore))
+      this.remoteParagraphChanges++;
+  };
+
+  // A collaborator's checkout replaced the script, so this writer's undo history no longer applies.
+  private noticeCollaboratorRestore = (event: Y.YMapEvent<string>, transaction: Y.Transaction) => {
+    const version = collaboratorRestoredVersion(event, transaction, this.versionStores);
+    if (!version) return;
+    this.collaboratorRestore = version;
+    this.undoManager.clear();
+    this.emit();
+  };
+
+  dismissCollaboratorRestore() {
+    this.collaboratorRestore = null;
+    this.emit();
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -263,6 +289,8 @@ export class LocalProject {
         presences: this.collaboration.presences(),
         canUndo: this.undoManager.undoStack.length > 0,
         canRedo: this.undoManager.redoStack.length > 0,
+        collaboratorRestore: this.collaboratorRestore,
+        remoteParagraphChanges: this.remoteParagraphChanges,
       };
     }
     return this.snapshotCache;
@@ -677,6 +705,7 @@ export class LocalProject {
     this.discardPendingEdits();
     this.doc.transact(() => restoreVersion(this.versionStores, version), localOrigin);
     this.undoManager.clear();
+    this.collaboratorRestore = null;
     this.markSaved();
     return true;
   }
