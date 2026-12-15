@@ -1,15 +1,15 @@
 import * as Y from "yjs";
-import { applyDuplicateRepair, duplicateRepairs, uniqueAnnotations } from "./annotation_duplicates";
+import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, SignatureStatus, Signed } from "./identity";
 import { checkSignature, digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
+import { AnnotationRepair } from "./project_annotation_repair";
 import {
   annotationsAfterEdit,
   canDeleteAnnotation,
-  reanchor,
   removeParagraphAnnotations,
   replaceParagraphAnnotations,
 } from "./project_annotations";
@@ -79,7 +79,6 @@ export {
 const localOrigin = Symbol("signed-local-edit");
 const repairOrigin = Symbol("duplicate-paragraph-repair");
 const migrationOrigin = Symbol("paragraph-migration");
-const annotationRepairOrigin = Symbol("duplicate-annotation-repair");
 
 /** Optional settings for `LocalProject.open`. */
 export interface OpenOptions {
@@ -114,13 +113,12 @@ export class LocalProject {
     captureTimeout: 500,
   });
   private readonly historyCarets = new HistoryCarets(this.undoManager, (paragraphId) => {
-    const paragraph = this.paragraphStore
-      .toArray()
-      .find((candidate) => candidate.get("id") === paragraphId);
+    const paragraph = this.paragraphById(paragraphId);
     return paragraph ? paragraphText(paragraph).length : null;
   });
   private listeners = new Set<() => void>();
   private readonly collaboration: ProjectCollaboration;
+  private readonly annotationRepair: AnnotationRepair;
   private snapshotCache: ProjectSnapshot | null = null;
   private pendingEdits = new PendingEdits();
   private committingEdits = new Map<string, Promise<void>>();
@@ -168,7 +166,16 @@ export class LocalProject {
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
-    this.annotationStore.observe(this.scheduleAnnotationRepair);
+    this.annotationRepair = new AnnotationRepair(
+      this.doc,
+      this.annotationStore,
+      (paragraphId) => {
+        const paragraph = this.paragraphById(paragraphId);
+        return paragraph ? paragraphText(paragraph) : undefined;
+      },
+      this.sign,
+      () => this.identity.id,
+    );
     this.undoManager.on("stack-item-added", this.emit);
     this.undoManager.on("stack-item-popped", this.emit);
     this.undoManager.on("stack-cleared", this.emit);
@@ -190,7 +197,7 @@ export class LocalProject {
       await project.persistence.whenSynced;
       project.migrateParagraphText();
       project.migrateParagraphOrder();
-      await project.repairDuplicateAnnotations();
+      await project.annotationRepair.run();
       if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs);
       return project;
     });
@@ -209,41 +216,6 @@ export class LocalProject {
     this.doc.transact(() => removeDuplicateParagraphs(this.paragraphStore), repairOrigin);
   };
 
-  private annotationRepair: Promise<void> = Promise.resolve();
-
-  private scheduleAnnotationRepair = (_event: unknown, transaction: Y.Transaction) => {
-    if (transaction.origin === annotationRepairOrigin) return;
-    void this.repairDuplicateAnnotations();
-  };
-
-  /**
-   * Leaves one entry per note id after concurrent edits in the same noted paragraph each stored
-   * their own copy of a moved note (#294), and puts it on the merged paragraph text. Every peer
-   * keeps the same copy, so the repairs converge.
-   */
-  private repairDuplicateAnnotations() {
-    this.annotationRepair = this.annotationRepair.then(async () => {
-      const textOf = (paragraphId: string) => {
-        const paragraph = this.paragraphStore
-          .toArray()
-          .find((candidate) => candidate.get("id") === paragraphId);
-        return paragraph ? paragraphText(paragraph) : undefined;
-      };
-      for (const repair of duplicateRepairs(this.annotationStore.toArray(), textOf)) {
-        const replacement = repair.moved
-          ? await reanchor(repair.keep, repair.moved, this.sign, this.identity.id)
-          : repair.keep;
-        this.doc.transact(
-          () => applyDuplicateRepair(this.annotationStore, repair, replacement),
-          annotationRepairOrigin,
-        );
-      }
-    });
-    // A failed signature leaves the duplicate for the next change to repair.
-    this.annotationRepair = this.annotationRepair.catch(() => undefined);
-    return this.annotationRepair;
-  }
-
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -257,6 +229,10 @@ export class LocalProject {
   // whole-document keys; give every paragraph a scene and key where it reads. Not an undoable edit, so it uses its own origin.
   private migrateParagraphOrder() {
     this.doc.transact(() => repairParagraphOrder(this.paragraphStore), migrationOrigin);
+  }
+
+  private paragraphById(id: string) {
+    return this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
   }
 
   /** The paragraph maps in reading order. */
@@ -377,7 +353,7 @@ export class LocalProject {
   }
 
   updateParagraph(id: string, text: string) {
-    const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
+    const paragraph = this.paragraphById(id);
     if (!paragraph || paragraphText(paragraph) === text) return;
     this.pendingEdits.noteBefore(id, paragraphText(paragraph));
     let change: TextDelta | null = null;
@@ -441,7 +417,7 @@ export class LocalProject {
   }
 
   private async commitParagraphNow(id: string) {
-    const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
+    const paragraph = this.paragraphById(id);
     const edit = this.pendingEdits.take(id);
     if (!paragraph || !edit) return;
     const operation = await this.sign({
@@ -587,7 +563,7 @@ export class LocalProject {
   }
 
   async changeParagraphType(id: string, type: ScreenplayParagraph["type"]) {
-    const paragraph = this.paragraphStore.toArray().find((candidate) => candidate.get("id") === id);
+    const paragraph = this.paragraphById(id);
     if (!paragraph || paragraph.get("type") === type) return;
     const createdAt = new Date().toISOString();
     this.logWhenSigned(
@@ -649,10 +625,7 @@ export class LocalProject {
     } satisfies EditOperation);
     this.doc.transact(() => {
       // Every copy, in case concurrent edits left more than one (#294).
-      const annotations = this.annotationStore.toArray();
-      for (let at = annotations.length - 1; at >= 0; at -= 1) {
-        if (annotations[at].payload.id === id) this.annotationStore.delete(at, 1);
-      }
+      removeAnnotationCopies(this.annotationStore, id);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.markActivity();
