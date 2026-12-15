@@ -128,3 +128,11 @@ export const applyDuplicateRepair = (
   if (repair.moved && firstAt >= 0) store.insert(firstAt, [replacement]);
   return true;
 };
+
+/** Deletes every copy of a note, in case concurrent edits left more than one. */
+export const removeAnnotationCopies = (store: Y.Array<AnnotationEntry>, id: string) => {
+  const entries = store.toArray();
+  for (let at = entries.length - 1; at >= 0; at -= 1) {
+    if (entries[at].payload.id === id) store.delete(at, 1);
+  }
+};

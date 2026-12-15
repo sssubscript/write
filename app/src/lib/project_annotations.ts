@@ -44,6 +44,35 @@ export const removeParagraphAnnotations = (
 };
 
 /**
+ * Where each note goes back in: its unchanged entry, or else the first of its copies, since a
+ * concurrent edit in the same paragraph can leave more than one (#294).
+ */
+const keepIndexes = (
+  annotations: AnnotationEntry[],
+  nextById: Map<string, AnnotationEntry>,
+) => {
+  const keepAt = new Map<string, number>();
+  annotations.forEach((annotation, at) => {
+    const id = annotation.payload.id;
+    if (!keepAt.has(id) || nextById.get(id) === annotation) keepAt.set(id, at);
+  });
+  return keepAt;
+};
+
+/**
+ * What happens to the entry at `at`: it stays, or it is deleted and, when it is the note's kept
+ * slot and the note survived the edit, `replacement` goes in its place.
+ */
+const entryUpdate = (
+  entry: AnnotationEntry,
+  isKept: boolean,
+  replacement: AnnotationEntry | undefined,
+): { keep: true } | { keep: false; insert: AnnotationEntry | undefined } => {
+  if (isKept && replacement === entry) return { keep: true };
+  return { keep: false, insert: isKept ? replacement : undefined };
+};
+
+/**
  * Swaps a paragraph's annotations for their re-anchored versions in place, touching only the
  * entries the edit replaced. Entries of other paragraphs, and any added since the edit's
  * snapshot, stay put, so concurrent commits in different paragraphs merge without duplicates.
@@ -56,20 +85,14 @@ export const replaceParagraphAnnotations = (
   const previousIds = new Set(previous.map((annotation) => annotation.payload.id));
   const nextById = new Map(next.map((annotation) => [annotation.payload.id, annotation]));
   const annotations = store.toArray();
-  // Where each note goes back in: its unchanged entry, or else the first of its copies, since a
-  // concurrent edit in the same paragraph can leave more than one (#294).
-  const keepAt = new Map<string, number>();
-  annotations.forEach((annotation, at) => {
-    const id = annotation.payload.id;
-    if (!keepAt.has(id) || nextById.get(id) === annotation) keepAt.set(id, at);
-  });
+  const keepAt = keepIndexes(annotations, nextById);
   for (let at = annotations.length - 1; at >= 0; at -= 1) {
     const id = annotations[at].payload.id;
     if (!previousIds.has(id)) continue;
-    const replacement = nextById.get(id);
-    if (keepAt.get(id) === at && replacement === annotations[at]) continue;
+    const update = entryUpdate(annotations[at], keepAt.get(id) === at, nextById.get(id));
+    if (update.keep) continue;
     store.delete(at, 1);
-    if (replacement && keepAt.get(id) === at) store.insert(at, [replacement]);
+    if (update.insert) store.insert(at, [update.insert]);
   }
 };
 
