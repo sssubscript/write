@@ -47,10 +47,7 @@ export const removeParagraphAnnotations = (
  * Where each note goes back in: its unchanged entry, or else the first of its copies, since a
  * concurrent edit in the same paragraph can leave more than one (#294).
  */
-const keepIndexes = (
-  annotations: AnnotationEntry[],
-  nextById: Map<string, AnnotationEntry>,
-) => {
+const keepIndexes = (annotations: AnnotationEntry[], nextById: Map<string, AnnotationEntry>) => {
   const keepAt = new Map<string, number>();
   annotations.forEach((annotation, at) => {
     const id = annotation.payload.id;

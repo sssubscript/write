@@ -6,13 +6,13 @@ import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, SignatureStatus, Signed } from "./identity";
 import { checkSignature, digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
+import { AnnotationRepair } from "./project_annotation_repair";
 import {
   annotationsAfterEdit,
   canDeleteAnnotation,
   removeParagraphAnnotations,
   replaceParagraphAnnotations,
 } from "./project_annotations";
-import { AnnotationRepair } from "./project_annotation_repair";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
