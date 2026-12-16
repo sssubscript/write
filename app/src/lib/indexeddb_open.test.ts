@@ -76,6 +76,28 @@ describe("openDatabase", () => {
     for (const database of opened) database.close();
   });
 
+  it("asks again on a later stalled open when the flush request fails", async () => {
+    const name = `frozen-upgrade-${crypto.randomUUID()}`;
+    const evict = await freezePageCreating(name);
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockImplementationOnce(async () => {
+        evict();
+        return new Response(null, { status: 204 });
+      });
+    configureStalledOpenRecovery("/cache-flush", 10);
+
+    const first = openDatabase(name, 1, (created) => created.createObjectStore("device"));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = openDatabase(name, 1, (created) => created.createObjectStore("device"));
+
+    const opened = await Promise.all([first, second]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const database of opened) database.close();
+  });
+
   it("does not flush when the open finishes in time", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     configureStalledOpenRecovery("/cache-flush", 1000);
