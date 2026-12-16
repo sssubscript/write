@@ -172,3 +172,55 @@ describe("useScreenplayEditing with the browser's Undo and Redo", () => {
     expect(editors().map((element) => element.textContent)).toEqual(["INT. KITCHEN", "Ann cooks."]);
   });
 });
+
+describe("useScreenplayEditing with ArrowLeft and ArrowRight", () => {
+  const caret = () => {
+    const selection = window.getSelection()!;
+    return [selection.focusNode?.textContent, selection.focusOffset, selection.isCollapsed];
+  };
+  // Stepping the caret only moves the selection; it never edits the project.
+  const renderWriting = () => render(historyProject().local);
+
+  it("steps the caret from a paragraph's end into the next paragraph and back", () => {
+    renderWriting();
+    const [first, second] = editors();
+    select(first, "INT. KITCHEN".length);
+    expect(dispatch(first, keydown("ArrowRight")).defaultPrevented).toBe(true);
+    expect(caret()).toEqual(["Ann cooks.", 0, true]);
+    expect(dispatch(second, keydown("ArrowLeft")).defaultPrevented).toBe(true);
+    expect(caret()).toEqual(["INT. KITCHEN", "INT. KITCHEN".length, true]);
+  });
+
+  it("leaves the arrows to the browser away from a paragraph edge or past the last one", () => {
+    renderWriting();
+    const [first, second] = editors();
+    select(first, 4);
+    expect(dispatch(first, keydown("ArrowRight")).defaultPrevented).toBe(false);
+    expect(dispatch(first, keydown("ArrowLeft")).defaultPrevented).toBe(false);
+    expect(caret()).toEqual(["INT. KITCHEN", 4, true]);
+    select(second, "Ann cooks.".length);
+    expect(dispatch(second, keydown("ArrowRight")).defaultPrevented).toBe(false);
+    expect(caret()).toEqual(["Ann cooks.", "Ann cooks.".length, true]);
+  });
+
+  it("leaves the arrows to an IME composition or a modifier shortcut at a paragraph edge", () => {
+    renderWriting();
+    const [first] = editors();
+    select(first, "INT. KITCHEN".length);
+    const composing = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(dispatch(first, composing).defaultPrevented).toBe(false);
+    const wordJump = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(dispatch(first, wordJump).defaultPrevented).toBe(false);
+    expect(caret()).toEqual(["INT. KITCHEN", "INT. KITCHEN".length, true]);
+  });
+});
