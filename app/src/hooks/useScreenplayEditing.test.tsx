@@ -178,9 +178,11 @@ describe("useScreenplayEditing with ArrowLeft and ArrowRight", () => {
     const selection = window.getSelection()!;
     return [selection.focusNode?.textContent, selection.focusOffset, selection.isCollapsed];
   };
+  // Stepping the caret only moves the selection; it never edits the project.
+  const renderWriting = () => render(historyProject().local);
 
   it("steps the caret from a paragraph's end into the next paragraph and back", () => {
-    render();
+    renderWriting();
     const [first, second] = editors();
     select(first, "INT. KITCHEN".length);
     expect(dispatch(first, keydown("ArrowRight")).defaultPrevented).toBe(true);
@@ -190,7 +192,7 @@ describe("useScreenplayEditing with ArrowLeft and ArrowRight", () => {
   });
 
   it("leaves the arrows to the browser away from a paragraph edge or past the last one", () => {
-    render();
+    renderWriting();
     const [first, second] = editors();
     select(first, 4);
     expect(dispatch(first, keydown("ArrowRight")).defaultPrevented).toBe(false);
@@ -202,7 +204,7 @@ describe("useScreenplayEditing with ArrowLeft and ArrowRight", () => {
   });
 
   it("leaves the arrows to an IME composition or a modifier shortcut at a paragraph edge", () => {
-    render();
+    renderWriting();
     const [first] = editors();
     select(first, "INT. KITCHEN".length);
     const composing = new KeyboardEvent("keydown", {
