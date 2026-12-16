@@ -11,6 +11,7 @@ const bridge = () => ({ capture: vi.fn(), setPersonPropertiesOnce: vi.fn() });
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   delete window.subscriptWriteAnalytics;
+  vi.restoreAllMocks();
 });
 
 describe("analytics bridge", () => {
@@ -171,5 +172,40 @@ describe("first-touch attribution", () => {
       referring_domain: "$direct",
       landing_page: "https://write.subscript.to/",
     });
+  });
+
+  it("replaces stored first-touch data that is not valid JSON", () => {
+    localStorage.setItem("subscript.editor.first-touch.v1", "{not json");
+    expect(persistFirstTouch("https://write.subscript.to/?utm_source=retry", "")).toEqual({
+      utm_source: "retry",
+      referring_domain: "$direct",
+      landing_page: "https://write.subscript.to/",
+    });
+    expect(JSON.parse(localStorage.getItem("subscript.editor.first-touch.v1") ?? "")).toEqual({
+      utm_source: "retry",
+      referring_domain: "$direct",
+      landing_page: "https://write.subscript.to/",
+    });
+  });
+
+  it("records first touch for this visit when storage cannot be read", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    expect(persistFirstTouch("https://write.subscript.to/?utm_medium=email", "")).toEqual({
+      utm_medium: "email",
+      referring_domain: "$direct",
+      landing_page: "https://write.subscript.to/",
+    });
+  });
+
+  it("returns null and sends nothing when first touch cannot be stored", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    expect(persistFirstTouch("https://write.subscript.to/?utm_source=full", "")).toBeNull();
+    const injected = bridge();
+    createAnalytics(injected).recordFirstTouch();
+    expect(injected.setPersonPropertiesOnce).not.toHaveBeenCalled();
   });
 });
