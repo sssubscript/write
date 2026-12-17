@@ -46,7 +46,7 @@ Character, Scene heading, and Transition text is *displayed* in upper case, but 
 
 ### Copy, cut, and paste
 
-**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. The HTML records each element's type, so Write can recreate the elements when you paste them into a Write script.
+**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, and Dialogue are indented, and Transitions are right-aligned to a 60-column page. In both, Character, Scene heading, and Transition text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
 
 **Paste** (Cmd/Ctrl+V) works only in Write mode. A paste replaces the selection, even one that spans several paragraphs. What happens next depends on where the clipboard came from:
 
@@ -58,7 +58,7 @@ Character, Scene heading, and Transition text is *displayed* in upper case, but 
 
 Copy, cut, and paste all work across page breaks and on a whole script selected with **Select All** (Cmd/Ctrl+A).
 
-Known limitations: copied plain text keeps the letter case you typed for Character, Scene heading, and Transition rather than the upper case shown on the page, and doesn't indent Transitions or Shots ([#328](https://github.com/sssubscript/write/issues/328)); undoing one paste of several Write elements takes one undo step per pasted element ([#327](https://github.com/sssubscript/write/issues/327)); and pasting many Write elements at once freezes the page for a time that grows quickly with the number of elements ([#326](https://github.com/sssubscript/write/issues/326)).
+Known limitations: undoing one paste of several Write elements takes one undo step per pasted element ([#327](https://github.com/sssubscript/write/issues/327)); and pasting many Write elements at once freezes the page for a time that grows quickly with the number of elements ([#326](https://github.com/sssubscript/write/issues/326)).
 
 ### Undo and redo
 

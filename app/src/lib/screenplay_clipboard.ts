@@ -8,9 +8,33 @@ const indentation: Partial<Record<ParagraphType, string>> = {
   parenthetical: "               ",
 };
 
+/** Element types the page shows in upper case, whatever case the writer typed. */
+const upperCaseTypes: ReadonlySet<ParagraphType> = new Set([
+  "scene-heading",
+  "character",
+  "transition",
+]);
+
+/** Columns on a typed screenplay page; Transitions end at its right edge. */
+const pageColumns = 60;
+
+/** A paragraph's text as the page shows it. */
+const displayedText = (paragraph: ClipboardParagraph) =>
+  upperCaseTypes.has(paragraph.type) ? paragraph.text.toUpperCase() : paragraph.text;
+
+const rightAligned = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.padStart(pageColumns))
+    .join("\n");
+
 export const formatScreenplayClipboardText = (paragraphs: ClipboardParagraph[]) =>
   paragraphs
-    .map((paragraph) => `${indentation[paragraph.type] || ""}${paragraph.text}`)
+    .map((paragraph) => {
+      const text = displayedText(paragraph);
+      if (paragraph.type === "transition") return rightAligned(text);
+      return `${indentation[paragraph.type] || ""}${text}`;
+    })
     .join("\n\n");
 
 const htmlStyles: Partial<Record<ParagraphType, string>> = {
@@ -22,13 +46,22 @@ const htmlStyles: Partial<Record<ParagraphType, string>> = {
 };
 
 const escapeHtml = (value: string) =>
-  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+/**
+ * The visible text is upper-cased where the page shows it so, since many paste targets drop
+ * `text-transform`; `data-screenplay-text` keeps the typed text so pasting into Write keeps it.
+ */
 
 export const formatScreenplayClipboardHtml = (paragraphs: ClipboardParagraph[]) =>
   paragraphs
     .map(
       (paragraph) =>
-        `<div data-screenplay-type="${paragraph.type}" style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${escapeHtml(paragraph.text)}</div>`,
+        `<div data-screenplay-type="${paragraph.type}" data-screenplay-text="${escapeHtml(paragraph.text)}" style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${escapeHtml(displayedText(paragraph))}</div>`,
     )
     .join("");
 
@@ -43,7 +76,7 @@ export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[]
   [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("[data-screenplay-type]")]
     .map((element) => ({
       type: element.getAttribute("data-screenplay-type"),
-      text: element.textContent || "",
+      text: element.getAttribute("data-screenplay-text") ?? element.textContent ?? "",
     }))
     .filter((paragraph): paragraph is ClipboardParagraph => isParagraphType(paragraph.type));
 

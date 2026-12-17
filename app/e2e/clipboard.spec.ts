@@ -3,6 +3,7 @@ import {
   expectParagraphsSaved,
   moveCaretInParagraph,
   openFreshDraft,
+  paragraphs,
   readClipboard,
   renderedParagraphs,
   selectAcrossParagraphs,
@@ -80,4 +81,52 @@ test("copying paragraphs puts indented plain text and styled HTML on the clipboa
   expect(blocks[0].style).toContain("text-transform:uppercase");
   expect(blocks[1].style).toContain("margin-left:205px");
   expect(blocks[2].style).toContain("margin-left:100px");
+});
+
+test("copying lower-case headings, characters, and transitions puts them in upper case", async ({
+  page,
+}) => {
+  const typed = [
+    { type: "scene-heading", text: "int. house - day" },
+    { type: "character", text: "mara" },
+    { type: "parenthetical", text: "(quietly)" },
+    { type: "dialogue", text: "Hello there." },
+    { type: "transition", text: "cut to:" },
+  ];
+  await typeParagraphs(
+    page,
+    typed.map(({ text }) => text),
+  );
+  for (const [index, { type }] of typed.entries()) {
+    await paragraphs(page).nth(index).locator("select.element-type-select").selectOption(type);
+  }
+  await expectParagraphsSaved(page, typed);
+
+  await selectAcrossParagraphs(page, [0, 0], [4, "cut to:".length]);
+  await page.keyboard.press("ControlOrMeta+c");
+
+  const clipboard = await readClipboard(page);
+  expect(clipboard.text).toBe(
+    [
+      "INT. HOUSE - DAY",
+      `${" ".repeat(20)}MARA`,
+      `${" ".repeat(15)}(quietly)`,
+      `${" ".repeat(10)}Hello there.`,
+      `${" ".repeat(53)}CUT TO:`,
+    ].join("\n\n"),
+  );
+  const htmlTexts = await page.evaluate((html) => {
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    return Array.from(container.querySelectorAll("div")).map((element) => element.textContent);
+  }, clipboard.html);
+  expect(htmlTexts).toEqual(["INT. HOUSE - DAY", "MARA", "(quietly)", "Hello there.", "CUT TO:"]);
+
+  // Pasting Write's own copy back keeps the letter case the writer typed.
+  await caretAtEndOfLastParagraph(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect
+    .poll(async () => (await renderedParagraphs(page)).slice(-typed.length))
+    .toEqual(typed);
 });

@@ -103,7 +103,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("Copy", () => {
-  test.fixme("copies Scene heading, Character, and Transition in upper case as shown (#328)", async ({
+  test("copies Scene heading, Character, and Transition in upper case as shown (#328)", async ({
     page,
   }) => {
     await importScript(page, [
@@ -199,8 +199,11 @@ test.describe("Copy", () => {
 
     await page.keyboard.press("ControlOrMeta+a");
     const clipboard = await copySelection(page);
-    expect(clipboard.text).toBe(text);
-    expect(await copiedParagraphs(page, clipboard.html)).toEqual([{ type: "scene-heading", text }]);
+    // A Scene heading copies in upper case, as the page shows it; pasting back keeps the typed text.
+    expect(clipboard.text).toBe(text.toUpperCase());
+    expect(await copiedParagraphs(page, clipboard.html)).toEqual([
+      { type: "scene-heading", text: text.toUpperCase() },
+    ]);
 
     await moveCaretInParagraph(page, "end");
     await page.keyboard.press("Enter");
