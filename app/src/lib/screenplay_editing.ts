@@ -16,7 +16,7 @@ import {
   formatScreenplayClipboardText,
   pastedParagraphs,
 } from "./screenplay_clipboard";
-import { pasteIntoParagraph } from "./screenplay_paste";
+import { applyPaste } from "./screenplay_paste";
 
 /** What editing the screenplay in Write mode acts on: the project and the paragraphs on screen. */
 export type ScreenplayEditing = {
@@ -28,12 +28,14 @@ export type ScreenplayEditing = {
 
 type ParagraphEditing = Pick<ScreenplayEditing, "project" | "paragraphs" | "pendingCaret">;
 
-// Replacing a selection that spans paragraphs joins the first and last around `insert` and drops
-// those between, in the shared document rather than only on screen. Resolves to the joined
-// paragraph and caret once the dropped paragraphs are gone, or null without such a selection.
-export const replaceAcrossParagraphs = (
+// Joins a selection that spans paragraphs around `insert` and drops the paragraphs between, in
+// the shared document rather than only on screen. Every change is made synchronously, so a
+// caller's `asOneUpdate` sends them in one update; signing still in progress goes in `signing`.
+// Returns the joined paragraph and caret, or null without such a selection.
+const joinAcrossParagraphs = (
   { project, paragraphs, pendingCaret }: ParagraphEditing,
   insert: string,
+  signing: Promise<unknown>[],
 ) => {
   const selection = crossParagraphSelection(paragraphs);
   if (!selection) return null;
@@ -44,29 +46,39 @@ export const replaceAcrossParagraphs = (
   const caret = before.length + insert.length;
   pendingCaret.current = { paragraphId: startParagraph.id, offset: caret };
   project.updateParagraph(startParagraph.id, text);
+  for (let index = selection.endIndex; index > selection.startIndex; index -= 1)
+    signing.push(project.deleteParagraph(paragraphs[index].id));
+  return { paragraph: { ...startParagraph, text }, text, caret };
+};
+
+// Replacing a selection that spans paragraphs joins the first and last around `insert` and drops
+// those between, reaching collaborators as one update. Resolves to the joined paragraph and
+// caret once the dropped paragraphs are gone, or is null without such a selection.
+export const replaceAcrossParagraphs = (editing: ParagraphEditing, insert: string) => {
+  const signing: Promise<unknown>[] = [];
+  const joined = editing.project.asOneUpdate(() =>
+    joinAcrossParagraphs(editing, insert, signing),
+  );
+  if (!joined) return null;
   return (async () => {
-    for (let index = selection.endIndex; index > selection.startIndex; index -= 1) {
-      await project.deleteParagraph(paragraphs[index].id);
-    }
+    await Promise.all(signing);
     // Dropping paragraphs can re-render the page as a new editable host, which loses focus, so
     // put the caret back in the joined paragraph for the keys that follow.
-    focusParagraphEditor(startParagraph.id, false);
-    placeCaret(startParagraph.id, caret);
-    return { paragraph: { ...startParagraph, text }, text, caret };
+    focusParagraphEditor(joined.paragraph.id, false);
+    placeCaret(joined.paragraph.id, joined.caret);
+    return joined;
   })();
 };
 
-// The paragraph a paste lands in and the selected range it replaces, after joining a
-// selection that spans paragraphs.
-const pasteTarget = async (
+// The paragraph a paste lands in and the selected range it replaces. A selection that spans
+// paragraphs is joined first, synchronously, so the join and the paste go in as one update.
+const pasteTarget = (
   event: React.ClipboardEvent<HTMLDivElement>,
   editing: ParagraphEditing,
+  signing: Promise<unknown>[],
 ) => {
-  const joining = replaceAcrossParagraphs(editing, "");
-  if (joining) {
-    const { paragraph, caret } = await joining;
-    return { paragraph, start: caret, end: caret };
-  }
+  const joined = joinAcrossParagraphs(editing, "", signing);
+  if (joined) return { paragraph: joined.paragraph, start: joined.caret, end: joined.caret };
   const element = editedParagraphElement(event.target);
   const paragraph = editing.paragraphs.find((item) => item.id === element?.dataset.paragraphId);
   if (!element || !paragraph) return null;
@@ -88,17 +100,19 @@ export const pasteClipboard = async (
     text: event.clipboardData.getData("text/plain"),
   });
   // One undo removes the whole paste, along with any selection it replaced across paragraphs.
+  // Collaborators receive it as one update too: joining the selection and the paste both change
+  // the document before any signing is awaited.
   const pasting = await editing.project.asOneUndoStep(async () => {
-    const target = await pasteTarget(event, editing);
-    if (!target) return null;
-    const caret = await pasteIntoParagraph(
-      editing.project,
-      target.paragraph,
-      target.start,
-      target.end,
-      pasted,
-    );
-    return { target, caret };
+    const signing: Promise<unknown>[] = [];
+    const applied = editing.project.asOneUpdate(() => {
+      const target = pasteTarget(event, editing, signing);
+      if (!target) return null;
+      const { paragraph, start, end } = target;
+      const caret = applyPaste(editing.project, paragraph, start, end, { pasted, signing });
+      return { target, caret };
+    });
+    await Promise.all(signing);
+    return applied;
   });
   if (!pasting) return;
   const { target, caret } = pasting;
