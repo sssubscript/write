@@ -56,9 +56,7 @@ const joinAcrossParagraphs = (
 // caret once the dropped paragraphs are gone, or is null without such a selection.
 export const replaceAcrossParagraphs = (editing: ParagraphEditing, insert: string) => {
   const signing: Promise<unknown>[] = [];
-  const joined = editing.project.asOneUpdate(() =>
-    joinAcrossParagraphs(editing, insert, signing),
-  );
+  const joined = editing.project.asOneUpdate(() => joinAcrossParagraphs(editing, insert, signing));
   if (!joined) return null;
   return (async () => {
     await Promise.all(signing);

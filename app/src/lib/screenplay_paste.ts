@@ -65,7 +65,7 @@ function applyPasteAround(
   after: string,
   { pasted, signing }: Paste,
 ): PasteCaret {
-// Whole elements pasted after the end of an element follow it rather than joining it.
+  // Whole elements pasted after the end of an element follow it rather than joining it.
   if (pasted.length > 1 && pasted[0].type && before !== "" && after === "")
     return appendParagraphs(project, paragraph, pasted);
   const [first, ...rest] = pasted;
