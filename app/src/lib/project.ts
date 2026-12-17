@@ -3,8 +3,8 @@ import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicat
 import type { WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
-import type { DeviceIdentity, SignatureStatus, Signed } from "./identity";
-import { checkSignature, digest, sign as signPayload } from "./identity";
+import type { DeviceIdentity, Signed } from "./identity";
+import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
 import { AnnotationRepair } from "./project_annotation_repair";
 import {
@@ -13,6 +13,7 @@ import {
   removeParagraphAnnotations,
   replaceParagraphAnnotations,
 } from "./project_annotations";
+import { auditSignatures } from "./project_audit";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
@@ -23,6 +24,7 @@ import {
   reorderSceneParagraphs,
   updateParagraphText,
 } from "./project_document";
+import { paragraphDeletion } from "./project_paragraph_deletion";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
@@ -556,17 +558,10 @@ export class LocalProject {
 
   async deleteParagraph(id: string) {
     if (this.paragraphStore.length <= 1) return null;
-    const paragraphs = this.orderedParagraphs();
-    const index = paragraphs.findIndex((paragraph) => paragraph.get("id") === id);
-    if (index < 0) return null;
-    const previousValue = paragraphs[Math.max(0, index - 1)].get("id");
-    const previous = typeof previousValue === "string" ? previousValue : null;
+    const deletion = paragraphDeletion(this.orderedParagraphs(), id);
+    if (!deletion) return null;
+    const { target, previous, deleted } = deletion;
     const createdAt = new Date().toISOString();
-    const deleted = {
-      id: paragraphs[index].get("id"),
-      type: paragraphs[index].get("type"),
-      text: paragraphText(paragraphs[index]),
-    };
     this.logWhenSigned(
       Promise.all([digest(deleted), digest(null)]).then(
         ([before, after]): EditOperation => ({
@@ -580,7 +575,7 @@ export class LocalProject {
       ),
     );
     this.doc.transact(() => {
-      removeParagraph(this.paragraphStore, paragraphs[index]);
+      removeParagraph(this.paragraphStore, target);
       // Notes anchored to the deleted paragraph have nothing left to point at,
       // matching how deleting annotated text inside a paragraph drops its notes.
       removeParagraphAnnotations(this.annotationStore, id);
@@ -737,21 +732,15 @@ export class LocalProject {
     this.idleCommitTimer = null;
   }
 
-  async audit() {
-    const entries: Signed<unknown>[] = [
-      ...this.operationStore.toArray(),
-      ...this.annotationStore.toArray(),
-      ...this.annotationStore.toArray().flatMap((entry) => (entry.anchor ? [entry.anchor] : [])),
-      ...this.checkpointStore.toArray(),
-    ];
-    const results = await Promise.all(entries.map((entry) => checkSignature(entry, this.config)));
-    const count = (status: SignatureStatus) => results.filter((result) => result === status).length;
-    return {
-      valid: count("verified"),
-      failed: count("failed"),
-      unchecked: count("unchecked"),
-      total: results.length,
-    };
+  audit() {
+    return auditSignatures(
+      {
+        operations: this.operationStore.toArray(),
+        annotations: this.annotationStore.toArray(),
+        checkpoints: this.checkpointStore.toArray(),
+      },
+      this.config,
+    );
   }
 
   /** Builds the signed archive, first signing any pending edits so it matches the text on screen. */

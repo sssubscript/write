@@ -1,7 +1,7 @@
 import type * as Y from "yjs";
 import { digest, type Signed } from "./identity";
 import { removeDuplicateParagraphs } from "./project_paragraph_moves";
-import { replaceParagraphs } from "./project_paragraph_order";
+import { replaceParagraphs } from "./project_paragraph_replace";
 import type { AnnotationEntry, Checkpoint } from "./project_types";
 import {
   currentVersionIdOf,
