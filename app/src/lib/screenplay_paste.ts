@@ -58,6 +58,8 @@ function appendParagraphs(
   caret: PasteCaret = { paragraphId: paragraph.id, offset: paragraph.text.length },
   after = "",
 ): PasteCaret {
+  const last = pasted.at(-1);
+  if (!last) return caret;
   const ids = project.insertParagraphs(
     caret.paragraphId,
     pasted.map((item, index) => ({
@@ -65,7 +67,5 @@ function appendParagraphs(
       text: index === pasted.length - 1 ? `${item.text}${after}` : item.text,
     })),
   );
-  const last = pasted.at(-1);
-  const lastId = ids.at(-1);
-  return last && lastId ? { paragraphId: lastId, offset: last.text.length } : caret;
+  return { paragraphId: ids.at(-1) ?? caret.paragraphId, offset: last.text.length };
 }

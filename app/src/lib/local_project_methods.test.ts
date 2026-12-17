@@ -367,6 +367,57 @@ describe("LocalProject structure changes", () => {
     });
   });
 
+  it("inserts several paragraphs as one change, each signed with its text (#326)", async () => {
+    const project = await openProject();
+    const count = project.snapshot().operations.length;
+    const single = await openProject();
+    const singleListener = vi.fn();
+    single.subscribe(singleListener);
+    single.insertParagraphs("scene-1", [{ type: "action", text: "Steam rises." }]);
+    const perInsert = singleListener.mock.calls.length;
+    const listener = vi.fn();
+    project.subscribe(listener);
+    // The editor re-renders on each notification, so a longer run must not add any.
+    const inserted = project.insertParagraphs("scene-1", [
+      { type: "action", text: "Steam rises." },
+      { type: "scene-heading", text: "INT. STUDY - NIGHT" },
+      { type: "action", text: "Papers." },
+    ]);
+    expect(listener).toHaveBeenCalledTimes(perInsert);
+    expect(ids(project)).toEqual([
+      "scene-1",
+      ...inserted,
+      "action-1",
+      "scene-2",
+      "action-2",
+      "scene-3",
+    ]);
+    // The pasted heading starts a scene that takes the rest of the one it landed in.
+    expect(texts(project).slice(1, 5)).toEqual([
+      "Steam rises.",
+      "INT. STUDY - NIGHT",
+      "Papers.",
+      "A kettle whistles.",
+    ]);
+
+    await project.flushPendingEdits();
+    const operations = project.snapshot().operations.slice(count);
+    expect(operations.map(({ payload }) => [payload.kind, payload.paragraphId])).toEqual(
+      inserted.map((id) => ["insert", id]),
+    );
+    expect(operations[0].payload.after).toBe(
+      await digest({
+        afterId: "scene-1",
+        paragraph: { id: inserted[0], type: "action", text: "Steam rises." },
+      }),
+    );
+    for (const operation of operations) expect(await verify(operation)).toBe(true);
+
+    expect(project.undo()).toBe(true);
+    expect(ids(project)).toEqual(script.map(({ id }) => id));
+    expect(project.insertParagraphs("missing", [])).toEqual([]);
+  });
+
   it("inserts paragraphs before a given paragraph or at the end", async () => {
     const project = await openProject();
     const first = ids(project)[0];
