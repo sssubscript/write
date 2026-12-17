@@ -44,7 +44,7 @@ Two other controls set an element's type:
 
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
-**Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
+**Copy** puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page (Character, Parenthetical, and Dialogue indented, Transitions right-aligned to a 60-column page, and Character, Scene heading, and Transition text in upper case), and as styled HTML for pasting into rich-text editors, with the same text in upper case. Pasting Write's own copy back into Write keeps each element's type and the letter case you typed.
 
 ### Undo and redo
 

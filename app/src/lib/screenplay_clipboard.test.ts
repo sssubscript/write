@@ -15,6 +15,41 @@ describe("formatScreenplayClipboardText", () => {
       ]),
     ).toBe("She enters.\n\n                    MARA\n\n          Hello.");
   });
+
+  it("upper-cases Scene heading, Character, and Transition and right-aligns Transitions", () => {
+    expect(
+      formatScreenplayClipboardText([
+        { type: "scene-heading", text: "int. house - day" },
+        { type: "character", text: "mara" },
+        { type: "parenthetical", text: "(quietly)" },
+        { type: "dialogue", text: "Hello there." },
+        { type: "transition", text: "cut to:" },
+      ]),
+    ).toBe(
+      [
+        "INT. HOUSE - DAY",
+        "                    MARA",
+        "               (quietly)",
+        "          Hello there.",
+        `${" ".repeat(53)}CUT TO:`,
+      ].join("\n\n"),
+    );
+  });
+});
+
+describe("formatScreenplayClipboardHtml", () => {
+  it("upper-cases the text itself so targets that drop text-transform still show it", () => {
+    const html = formatScreenplayClipboardHtml([
+      { type: "scene-heading", text: "int. house - day" },
+      { type: "character", text: "mara" },
+      { type: "dialogue", text: "Hello there." },
+      { type: "transition", text: "cut to:" },
+    ]);
+    const texts = [...new DOMParser().parseFromString(html, "text/html").body.children].map(
+      (element) => element.textContent,
+    );
+    expect(texts).toEqual(["INT. HOUSE - DAY", "MARA", "Hello there.", "CUT TO:"]);
+  });
 });
 
 describe("pastedParagraphs", () => {
@@ -27,6 +62,16 @@ describe("pastedParagraphs", () => {
   it("reads Write's own copied paragraphs back with their types", () => {
     const html = `<meta charset="utf-8"><!--StartFragment-->${formatScreenplayClipboardHtml(copied)}<!--EndFragment-->`;
     expect(pastedParagraphs({ html, text: formatScreenplayClipboardText(copied) })).toEqual(copied);
+  });
+
+  it("keeps the typed letter case when pasting Write's copy back", () => {
+    const typed = [
+      { type: "scene-heading" as const, text: "int. house - day" },
+      { type: "character" as const, text: 'mara "M"' },
+      { type: "transition" as const, text: "cut to:" },
+    ];
+    const html = formatScreenplayClipboardHtml(typed);
+    expect(pastedParagraphs({ html, text: formatScreenplayClipboardText(typed) })).toEqual(typed);
   });
 
   it("keeps escaped markup in copied text as text", () => {
