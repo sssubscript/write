@@ -87,15 +87,21 @@ export const pasteClipboard = async (
     html: event.clipboardData.getData("text/html"),
     text: event.clipboardData.getData("text/plain"),
   });
-  const target = await pasteTarget(event, editing);
-  if (!target) return;
-  const caret = await pasteIntoParagraph(
-    editing.project,
-    target.paragraph,
-    target.start,
-    target.end,
-    pasted,
-  );
+  // One undo removes the whole paste, along with any selection it replaced across paragraphs.
+  const pasting = await editing.project.asOneUndoStep(async () => {
+    const target = await pasteTarget(event, editing);
+    if (!target) return null;
+    const caret = await pasteIntoParagraph(
+      editing.project,
+      target.paragraph,
+      target.start,
+      target.end,
+      pasted,
+    );
+    return { target, caret };
+  });
+  if (!pasting) return;
+  const { target, caret } = pasting;
   // The pasted paragraphs have already rendered by now, so no later document change would
   // restore a pending caret; place it directly unless its paragraph is not on screen yet.
   if (focusParagraphEditor(caret.paragraphId, true) && placeCaret(caret.paragraphId, caret.offset))

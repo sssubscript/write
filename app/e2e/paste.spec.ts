@@ -85,3 +85,40 @@ test("typing after a paste continues where the pasted text ends", async ({ page 
 
   await reloadedParagraphs(page, [{ type: "scene-heading", text: "INT.ABCZ KITCHEN" }]);
 });
+
+test("one undo removes a paste of several elements and one redo restores it (#327)", async ({
+  page,
+}) => {
+  await editors(page).first().click();
+  await page.keyboard.type("Start.");
+  // Let the typing become an undo step of its own before pasting.
+  await page.waitForTimeout(1000);
+  await page.evaluate(async () => {
+    const html = [
+      '<div data-screenplay-type="character">MARA</div>',
+      '<div data-screenplay-type="dialogue">Hi.</div>',
+      '<div data-screenplay-type="action">She goes.</div>',
+    ].join("");
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob(["MARA\nHi.\nShe goes."], { type: "text/plain" }),
+      }),
+    ]);
+  });
+  await page.keyboard.press("ControlOrMeta+v");
+  const pasted = [
+    { type: "scene-heading", text: "Start." },
+    { type: "character", text: "MARA" },
+    { type: "dialogue", text: "Hi." },
+    { type: "action", text: "She goes." },
+  ];
+  await expect.poll(() => renderedParagraphs(page)).toEqual(pasted);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "scene-heading", text: "Start." }]);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => renderedParagraphs(page)).toEqual(pasted);
+});
