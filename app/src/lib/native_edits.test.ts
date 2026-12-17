@@ -49,6 +49,7 @@ const editing = () => {
   const project = {
     updateParagraph: vi.fn(),
     deleteParagraph: vi.fn(async () => undefined),
+    asOneUpdate: <T>(edit: () => T) => edit(),
     undo: vi.fn(),
     redo: vi.fn(),
   };

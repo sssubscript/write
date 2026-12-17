@@ -1,20 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { defaultConfig } from "./config";
+import type { ScreenplayParagraph } from "./fdx";
 import { loadIdentity } from "./identity";
 import { LocalProject } from "./project";
 import { readParagraph } from "./project_document";
 import { orderedParagraphs } from "./project_paragraph_order";
 import { formatScreenplayClipboardHtml } from "./screenplay_clipboard";
-import { pasteClipboard } from "./screenplay_editing";
+import { cutAcrossParagraphs, pasteClipboard, replaceAcrossParagraphs } from "./screenplay_editing";
 
 const opened: LocalProject[] = [];
 
-const openProject = async () => {
+const openProject = async (
+  initialParagraphs: ScreenplayParagraph[] = [{ id: "start", type: "action", text: "Start." }],
+) => {
   const identity = await loadIdentity(defaultConfig);
   const project = await LocalProject.open(identity, defaultConfig, {
     projectId: `paste-sync-${crypto.randomUUID()}`,
-    initialParagraphs: [{ id: "start", type: "action", text: "Start." }],
+    initialParagraphs,
   });
   opened.push(project);
   return project;
@@ -55,20 +58,43 @@ const renderParagraph = (id: string, text: string, offset = text.length) => {
   return element;
 };
 
-const paste = (project: LocalProject, target: HTMLElement, html: string) =>
-  pasteClipboard(
-    {
-      target,
-      preventDefault: vi.fn(),
-      clipboardData: { getData: (type: string) => (type === "text/html" ? html : "") },
-    } as unknown as React.ClipboardEvent<HTMLDivElement>,
-    {
-      project,
-      paragraphs: project.snapshot().paragraphs,
-      pendingCaret: { current: null },
-      focusParagraph: vi.fn(),
+const editingOf = (project: LocalProject) => ({
+  project,
+  paragraphs: project.snapshot().paragraphs,
+  pendingCaret: { current: null },
+  focusParagraph: vi.fn(),
+});
+
+const clipboardEvent = (target: HTMLElement, html = "") =>
+  ({
+    target,
+    preventDefault: vi.fn(),
+    clipboardData: {
+      getData: (type: string) => (type === "text/html" ? html : ""),
+      setData: vi.fn(),
     },
-  );
+  }) as unknown as React.ClipboardEvent<HTMLDivElement>;
+
+const paste = (project: LocalProject, target: HTMLElement, html: string) =>
+  pasteClipboard(clipboardEvent(target, html), editingOf(project));
+
+const threeParagraphs: ScreenplayParagraph[] = [
+  { id: "one", type: "action", text: "First line." },
+  { id: "two", type: "action", text: "Second line." },
+  { id: "three", type: "action", text: "Third line." },
+];
+const beforeSelection = ["action:First line.", "action:Second line.", "action:Third line."];
+
+// Renders the three paragraphs and selects from "line." in the first to "line." in the third.
+const selectAcrossThree = () => {
+  const [one, , three] = threeParagraphs.map(({ id, text }) => renderParagraph(id, text));
+  const range = document.createRange();
+  range.setStart(one.firstChild!, 6);
+  range.setEnd(three.firstChild!, 6);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  return one;
+};
 
 const elements = formatScreenplayClipboardHtml([
   { type: "character", text: "MARA" },
@@ -130,5 +156,51 @@ describe("syncing a paste of several of Write's elements (#336)", () => {
 
     // The first element's edit and type change, and an insert for each of the other two.
     expect(logged() - before).toBe(4);
+  });
+});
+
+describe("syncing a paste over a selection that spans paragraphs (#338)", () => {
+  it("sends the joined selection and the paste to collaborators in one update", async () => {
+    const project = await openProject(threeParagraphs);
+    const remote = collaborator(project);
+    const target = selectAcrossThree();
+
+    await paste(project, target, elements);
+    await project.flushPendingEdits();
+
+    const pasted = ["action:First MARA", "dialogue:Hi.", "action:She goes.line."];
+    expect(readable(project.doc)).toEqual(pasted);
+    expect(remote.seen).toEqual([beforeSelection, pasted]);
+    // One undo restores the selected paragraphs, which also reach the collaborator at once.
+    expect(project.undo()).toBe(true);
+    expect(project.snapshot().canUndo).toBe(false);
+    expect(readable(project.doc)).toEqual(beforeSelection);
+    expect(remote.seen).toEqual([beforeSelection, pasted, beforeSelection]);
+  });
+
+  it("sends typing over the selection in one update", async () => {
+    const project = await openProject(threeParagraphs);
+    const remote = collaborator(project);
+    selectAcrossThree();
+
+    await replaceAcrossParagraphs(editingOf(project), "x");
+    await project.flushPendingEdits();
+
+    expect(readable(project.doc)).toEqual(["action:First xline."]);
+    expect(remote.seen).toEqual([beforeSelection, ["action:First xline."]]);
+  });
+
+  it("sends a cut of the selection in one update", async () => {
+    const project = await openProject(threeParagraphs);
+    const remote = collaborator(project);
+    const target = selectAcrossThree();
+    const event = clipboardEvent(target);
+
+    cutAcrossParagraphs(event, editingOf(project));
+    await project.flushPendingEdits();
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(readable(project.doc)).toEqual(["action:First line."]);
+    expect(remote.seen).toEqual([beforeSelection, ["action:First line."]]);
   });
 });

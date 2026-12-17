@@ -28,10 +28,7 @@ export async function pasteIntoParagraph(
 ): Promise<PasteCaret> {
   const signing: Promise<unknown>[] = [];
   const caret = project.asOneUpdate(() =>
-    applyPaste(project, paragraph, paragraph.text.slice(0, start), paragraph.text.slice(end), {
-      pasted,
-      signing,
-    }),
+    applyPaste(project, paragraph, start, end, { pasted, signing }),
   );
   await Promise.all(signing);
   return caret;
@@ -39,9 +36,29 @@ export async function pasteIntoParagraph(
 
 type Paste = { pasted: PastedParagraph[]; signing: Promise<unknown>[] };
 
-// Changes the document for the paste without waiting on anything, so the changes stay in the
-// one update `asOneUpdate` makes; signing still in progress is collected in `signing`.
-function applyPaste(
+/**
+ * Makes the document changes for pasting over `start`..`end` of `paragraph` without waiting on
+ * anything, so they stay in the one update of a caller's `asOneUpdate`, together with any
+ * other changes it makes, such as joining a selection that spans paragraphs. Signing still in
+ * progress is collected in `signing`.
+ */
+export function applyPaste(
+  project: PasteProject,
+  paragraph: ScreenplayParagraph,
+  start: number,
+  end: number,
+  paste: Paste,
+): PasteCaret {
+  return applyPasteAround(
+    project,
+    paragraph,
+    paragraph.text.slice(0, start),
+    paragraph.text.slice(end),
+    paste,
+  );
+}
+
+function applyPasteAround(
   project: PasteProject,
   paragraph: ScreenplayParagraph,
   before: string,
