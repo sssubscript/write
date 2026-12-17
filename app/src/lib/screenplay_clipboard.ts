@@ -9,7 +9,11 @@ const indentation: Partial<Record<ParagraphType, string>> = {
 };
 
 /** Element types the page shows in upper case, whatever case the writer typed. */
-const upperCaseTypes: ReadonlySet<ParagraphType> = new Set(["scene-heading", "character", "transition"]);
+const upperCaseTypes: ReadonlySet<ParagraphType> = new Set([
+  "scene-heading",
+  "character",
+  "transition",
+]);
 
 /** Columns on a typed screenplay page; Transitions end at its right edge. */
 const pageColumns = 60;
