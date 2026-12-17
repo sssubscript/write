@@ -31,7 +31,7 @@ const pasteEvent = (target: HTMLElement, clipboard: { text?: string; html?: stri
   }) as unknown as React.ClipboardEvent<HTMLDivElement>;
 
 const editing = (project: Partial<LocalProject>): ScreenplayEditing => ({
-  project: { asOneUndoStep: (edit) => edit(), ...project } as LocalProject,
+  project: { asOneUndoStep: (edit) => edit(), asOneUpdate: (edit) => edit(), ...project } as LocalProject,
   paragraphs: [rain],
   pendingCaret: { current: null },
   focusParagraph: vi.fn(),

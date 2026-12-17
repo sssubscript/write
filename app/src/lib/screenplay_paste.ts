@@ -4,7 +4,7 @@ import type { PastedParagraph } from "./screenplay_clipboard";
 
 export type PasteProject = Pick<
   LocalProject,
-  "updateParagraph" | "commitParagraph" | "insertParagraphs" | "changeParagraphType"
+  "updateParagraph" | "commitParagraph" | "insertParagraphs" | "changeParagraphType" | "asOneUpdate"
 >;
 
 /** Where the caret belongs once a paste has been applied. */
@@ -15,6 +15,9 @@ export type PasteCaret = { paragraphId: string; offset: number };
  * The first pasted paragraph joins the text before the selection, each later one becomes a new
  * element of its own type, and the text after the selection follows the last one. Several of
  * Write's elements pasted at the end of an element all become new elements after it.
+ *
+ * Every document change goes in as one update, so collaborators see the paste arrive whole
+ * rather than element by element (#336); its signed operations are logged afterwards.
  */
 export async function pasteIntoParagraph(
   project: PasteProject,
@@ -23,8 +26,28 @@ export async function pasteIntoParagraph(
   end: number,
   pasted: PastedParagraph[],
 ): Promise<PasteCaret> {
-  const before = paragraph.text.slice(0, start);
-  const after = paragraph.text.slice(end);
+  const signing: Promise<unknown>[] = [];
+  const caret = project.asOneUpdate(() =>
+    applyPaste(project, paragraph, paragraph.text.slice(0, start), paragraph.text.slice(end), {
+      pasted,
+      signing,
+    }),
+  );
+  await Promise.all(signing);
+  return caret;
+}
+
+type Paste = { pasted: PastedParagraph[]; signing: Promise<unknown>[] };
+
+// Changes the document for the paste without waiting on anything, so the changes stay in the
+// one update `asOneUpdate` makes; signing still in progress is collected in `signing`.
+function applyPaste(
+  project: PasteProject,
+  paragraph: ScreenplayParagraph,
+  before: string,
+  after: string,
+  { pasted, signing }: Paste,
+): PasteCaret {
   // Whole elements pasted after the end of an element follow it rather than joining it.
   if (pasted.length > 1 && pasted[0].type && before !== "" && after === "")
     return appendParagraphs(project, paragraph, pasted);
@@ -35,10 +58,10 @@ export async function pasteIntoParagraph(
   }
   const firstText = `${before}${first.text}`;
   project.updateParagraph(paragraph.id, rest.length ? firstText : `${firstText}${after}`);
-  await project.commitParagraph(paragraph.id);
+  signing.push(project.commitParagraph(paragraph.id));
   // A paste at the start of an element that ends up holding only pasted text takes its type.
   if (first.type && before === "" && (rest.length || after === ""))
-    await project.changeParagraphType(paragraph.id, first.type);
+    signing.push(project.changeParagraphType(paragraph.id, first.type));
   return appendParagraphs(
     project,
     paragraph,
