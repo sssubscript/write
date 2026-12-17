@@ -4,7 +4,7 @@ import type { PastedParagraph } from "./screenplay_clipboard";
 
 export type PasteProject = Pick<
   LocalProject,
-  "updateParagraph" | "commitParagraph" | "insertParagraph" | "changeParagraphType"
+  "updateParagraph" | "commitParagraph" | "insertParagraphs" | "changeParagraphType"
 >;
 
 /** Where the caret belongs once a paste has been applied. */
@@ -48,21 +48,24 @@ export async function pasteIntoParagraph(
   );
 }
 
-// Inserts each pasted paragraph as a new element after the caret's, with `after` appended to
-// the last one.
-async function appendParagraphs(
+// Inserts the pasted paragraphs as new elements after the caret's, with `after` appended to the
+// last one. They go in as one document change: one per element re-rendered the whole script
+// each time, so a long paste took time growing with the square of its length (#326).
+function appendParagraphs(
   project: PasteProject,
   paragraph: ScreenplayParagraph,
   pasted: PastedParagraph[],
   caret: PasteCaret = { paragraphId: paragraph.id, offset: paragraph.text.length },
   after = "",
-) {
-  let current = caret;
-  for (const [index, item] of pasted.entries()) {
-    const id = await project.insertParagraph(current.paragraphId, item.type || paragraph.type);
-    project.updateParagraph(id, index === pasted.length - 1 ? `${item.text}${after}` : item.text);
-    await project.commitParagraph(id);
-    current = { paragraphId: id, offset: item.text.length };
-  }
-  return current;
+): PasteCaret {
+  const ids = project.insertParagraphs(
+    caret.paragraphId,
+    pasted.map((item, index) => ({
+      type: item.type || paragraph.type,
+      text: index === pasted.length - 1 ? `${item.text}${after}` : item.text,
+    })),
+  );
+  const last = pasted.at(-1);
+  const lastId = ids.at(-1);
+  return last && lastId ? { paragraphId: lastId, offset: last.text.length } : caret;
 }

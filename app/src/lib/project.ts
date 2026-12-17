@@ -30,6 +30,7 @@ import { paragraphDeletion } from "./project_paragraph_deletion";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import {
   insertParagraphAt,
+  insertParagraphsAt,
   orderedParagraphs,
   removeParagraph,
   repairParagraphOrder,
@@ -145,13 +146,13 @@ export class LocalProject {
    * Adds the operation to the log once it is signed. Signing can wait on a token refresh, so
    * edits that move the caret apply to the document first and are logged here afterwards.
    */
-  private logWhenSigned(operation: Promise<EditOperation>) {
+  private logWhenSigned(operation: Promise<EditOperation | EditOperation[]>) {
     const documentId = this.meta.get("documentId");
     const signing = operation
-      .then(this.sign)
+      .then((operations) => Promise.all([operations].flat().map(this.sign)))
       .then((signed) => {
         if (this.meta.get("documentId") !== documentId) return;
-        this.doc.transact(() => this.operationStore.push([signed]), localOrigin);
+        this.doc.transact(() => this.operationStore.push(signed), localOrigin);
       })
       .finally(() => this.signingOperations.delete(signing));
     // flushPendingEdits reports a failed signature; this only keeps it from going unhandled.
@@ -491,6 +492,40 @@ export class LocalProject {
       type,
       (paragraph) => ({ afterId, paragraph }),
     );
+  }
+
+  /**
+   * Inserts `paragraphs` in order directly after `afterId` (at the end if it is missing) as one
+   * document change, so the editor renders and paginates once however many there are. Each is
+   * logged as a signed insert of its text. Returns the new paragraphs' ids.
+   */
+  insertParagraphs(afterId: string, paragraphs: Omit<ScreenplayParagraph, "id">[]) {
+    const inserted = paragraphs.map((paragraph) => ({ id: crypto.randomUUID(), ...paragraph }));
+    if (!inserted.length) return [];
+    const ordered = this.orderedParagraphs();
+    const afterIndex = ordered.findIndex((paragraph) => paragraph.get("id") === afterId);
+    const createdAt = new Date().toISOString();
+    this.logWhenSigned(
+      Promise.all(
+        inserted.map(async (paragraph, index) => ({
+          id: crypto.randomUUID(),
+          kind: "insert" as const,
+          paragraphId: paragraph.id,
+          after: await digest({ afterId: inserted[index - 1]?.id ?? afterId, paragraph }),
+          createdAt,
+        })),
+      ),
+    );
+    this.doc.transact(() => {
+      insertParagraphsAt(
+        this.paragraphStore,
+        afterIndex < 0 ? ordered.length : afterIndex + 1,
+        inserted.map(mapParagraph),
+      );
+    }, localOrigin);
+    this.undoManager.stopCapturing();
+    this.markActivity();
+    return inserted.map((paragraph) => paragraph.id);
   }
 
   /** Inserts an empty paragraph directly before `beforeId`, or at the end if it is missing. */
