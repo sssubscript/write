@@ -416,6 +416,19 @@ export class LocalProject {
     return this.undoSteps.group(edit);
   }
 
+  /**
+   * Applies every document change `edit` makes as one update, so collaborators receive them
+   * together, such as all the elements of a paste, rather than one at a time. Only changes made
+   * before `edit` returns are included; signing they start can be awaited afterwards.
+   */
+  asOneUpdate<T>(edit: () => T): T {
+    let result: T | undefined;
+    this.doc.transact(() => {
+      result = edit();
+    }, localOrigin);
+    return result as T;
+  }
+
   undo() {
     return this.stepHistory(this.undoManager.undoStack, () => this.undoManager.undo());
   }
