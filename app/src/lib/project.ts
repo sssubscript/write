@@ -24,9 +24,9 @@ import {
   reorderSceneParagraphs,
   updateParagraphText,
 } from "./project_document";
-import { paragraphDeletion } from "./project_paragraph_deletion";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
+import { paragraphDeletion } from "./project_paragraph_deletion";
 import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
 import {
   insertParagraphAt,
