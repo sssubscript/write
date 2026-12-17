@@ -44,7 +44,21 @@ Two other controls set an element's type:
 
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
-**Copy** puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page (Character, Parenthetical, and Dialogue indented, Transitions right-aligned to a 60-column page, and Character, Scene heading, and Transition text in upper case), and as styled HTML for pasting into rich-text editors, with the same text in upper case. Pasting Write's own copy back into Write keeps each element's type and the letter case you typed.
+### Copy, cut, and paste
+
+**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, and Dialogue are indented, and Transitions are right-aligned to a 60-column page. In both, Character, Scene heading, and Transition text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
+
+**Paste** (Cmd/Ctrl+V) works only in Write mode. A paste replaces the selection, even one that spans several paragraphs. What happens next depends on where the clipboard came from:
+
+- **Elements copied from Write** (from this script or any other Write script) are recreated with their element types. The first pasted element joins the text before the caret, each later one becomes a new element of its own type, and the text after the caret follows the last one. For example, with the caret in the middle of the Scene heading `Alpha| beta`, pasting a Character `MARA` and a Dialogue `Hi.` gives the Scene heading `AlphaMARA` and the Dialogue `Hi. beta`. Pasted at the very end of a non-empty element, several elements all become new elements after it instead.
+- **A paste at the start of an element** that leaves it holding only pasted text changes that element's type to the pasted one. For example, pasting a word copied from a Character into an empty Action makes it a Character.
+- **Text from other apps**, plain or rich, is pasted as plain text into the current element, keeping its line breaks inside that one element. It is not split into elements, so a screenplay pasted from a text editor, including Write's own plain-text copy, becomes one long element of the current type. To bring in a whole script with its element types, import an FDX file instead (see [Importing and exporting](#importing-and-exporting)).
+
+**Cut** (Cmd/Ctrl+X) across paragraphs copies the selection like Copy and then removes it, as one undo step. A cut within one paragraph is the browser's own: the text is removed, but its HTML carries no element type, so pasting it back doesn't restore the type the way a Copy does.
+
+Copy, cut, and paste all work across page breaks and on a whole script selected with **Select All** (Cmd/Ctrl+A).
+
+Known limitations: undoing one paste of several Write elements takes one undo step per pasted element ([#327](https://github.com/sssubscript/write/issues/327)); and pasting many Write elements at once freezes the page for a time that grows quickly with the number of elements ([#326](https://github.com/sssubscript/write/issues/326)).
 
 ### Undo and redo
 
