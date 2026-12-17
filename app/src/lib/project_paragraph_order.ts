@@ -136,14 +136,24 @@ export const insertParagraphAt = (
   store: ParagraphStore,
   position: number,
   paragraph: Y.Map<unknown>,
+) => insertParagraphsAt(store, position, [paragraph]);
+
+/**
+ * Inserts `paragraphs` so they read in the order given from `position`, as `insertParagraphAt`
+ * would one by one, but ordering and keying the document once for the whole run.
+ */
+export const insertParagraphsAt = (
+  store: ParagraphStore,
+  position: number,
+  paragraphs: Y.Map<unknown>[],
 ) => {
   repairParagraphOrder(store);
   const ordered = orderedParagraphs(store);
   const at = Math.max(0, Math.min(position, ordered.length));
   const previous = at > 0 ? ordered[at - 1] : null;
   const arrayIndex = previous ? store.toArray().indexOf(previous) + 1 : 0;
-  store.insert(arrayIndex, [paragraph]);
-  applyReadingOrder([...ordered.slice(0, at), paragraph, ...ordered.slice(at)]);
+  store.insert(arrayIndex, paragraphs);
+  applyReadingOrder([...ordered.slice(0, at), ...paragraphs, ...ordered.slice(at)]);
 };
 
 /** Deletes `paragraph`. A deleted scene heading's paragraphs join the scene before it. */
