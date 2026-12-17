@@ -3,32 +3,16 @@ import {
   expectParagraphsSaved,
   moveCaretInParagraph,
   openFreshDraft,
+  readClipboard,
   renderedParagraphs,
   selectAcrossParagraphs,
   typeParagraphs,
+  writeClipboard,
 } from "./helpers";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const threeParagraphs = ["INT. HOUSE - DAY", "Mara walks in.", "Rain falls."];
-
-/** Puts `items` (MIME type → text) on the system clipboard. */
-const writeClipboard = (page: Page, items: Record<string, string>) =>
-  page.evaluate(async (entries) => {
-    const blobs = Object.fromEntries(
-      Object.entries(entries).map(([type, text]) => [type, new Blob([text], { type })]),
-    );
-    await navigator.clipboard.write([new ClipboardItem(blobs)]);
-  }, items);
-
-/** Reads the system clipboard's plain text and HTML. */
-const readClipboard = (page: Page) =>
-  page.evaluate(async () => {
-    const [item] = await navigator.clipboard.read();
-    const read = async (type: string) =>
-      item.types.includes(type) ? (await item.getType(type)).text() : "";
-    return { text: await read("text/plain"), html: await read("text/html") };
-  });
 
 /** Places the caret at the end of the last paragraph. */
 async function caretAtEndOfLastParagraph(page: Page) {

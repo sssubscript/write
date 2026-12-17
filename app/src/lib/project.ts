@@ -47,6 +47,7 @@ import type {
   ProjectSnapshot,
   TextDelta,
 } from "./project_types";
+import { UndoSteps } from "./project_undo_steps";
 import {
   findRestorableVersion,
   planVersion,
@@ -83,6 +84,8 @@ export {
 const localOrigin = Symbol("signed-local-edit");
 const repairOrigin = Symbol("duplicate-paragraph-repair");
 const migrationOrigin = Symbol("paragraph-migration");
+// How close together local changes must be to undo as one step.
+const UNDO_CAPTURE_TIMEOUT = 500;
 
 /** Optional settings for `LocalProject.open`. */
 export interface OpenOptions {
@@ -114,8 +117,9 @@ export class LocalProject {
   };
   private readonly undoManager = new Y.UndoManager([this.paragraphStore, this.annotationStore], {
     trackedOrigins: new Set([localOrigin]),
-    captureTimeout: 500,
+    captureTimeout: UNDO_CAPTURE_TIMEOUT,
   });
+  private readonly undoSteps = new UndoSteps(this.undoManager, UNDO_CAPTURE_TIMEOUT);
   private readonly historyCarets = new HistoryCarets(this.undoManager, (paragraphId) => {
     const paragraph = this.paragraphById(paragraphId);
     return paragraph ? paragraphText(paragraph).length : null;
@@ -404,6 +408,14 @@ export class LocalProject {
     this.historyCarets.track(tracking);
   }
 
+  /**
+   * Runs `edit`, such as a paste of several elements, as one undo step: one undo removes every
+   * change it made and one redo restores them, rather than one step per paragraph it adds.
+   */
+  asOneUndoStep<T>(edit: () => Promise<T>) {
+    return this.undoSteps.group(edit);
+  }
+
   undo() {
     return this.stepHistory(this.undoManager.undoStack, () => this.undoManager.undo());
   }
@@ -480,7 +492,7 @@ export class LocalProject {
         ),
       localOrigin,
     );
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
   }
 
@@ -523,7 +535,7 @@ export class LocalProject {
         inserted.map(mapParagraph),
       );
     }, localOrigin);
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
     return inserted.map((paragraph) => paragraph.id);
   }
@@ -560,7 +572,7 @@ export class LocalProject {
     this.doc.transact(() => {
       insertParagraphAt(this.paragraphStore, index, mapParagraph(paragraph));
     }, localOrigin);
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
     return paragraph.id;
   }
@@ -586,7 +598,7 @@ export class LocalProject {
       if (moveSceneInStore(this.paragraphStore, sceneId, beforeSceneId))
         this.operationStore.push([operation]);
     }, localOrigin);
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
     return true;
   }
@@ -615,7 +627,7 @@ export class LocalProject {
       // matching how deleting annotated text inside a paragraph drops its notes.
       removeParagraphAnnotations(this.annotationStore, id);
     }, localOrigin);
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
     return previous;
   }
@@ -639,7 +651,7 @@ export class LocalProject {
     this.doc.transact(() => {
       setParagraphType(this.paragraphStore, paragraph, type);
     }, localOrigin);
-    this.undoManager.stopCapturing();
+    this.undoSteps.end();
     this.markActivity();
   }
 

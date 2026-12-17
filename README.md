@@ -44,14 +44,28 @@ Two other controls set an element's type:
 
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
-**Copy** puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors.
+### Copy, cut, and paste
+
+**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, with Character, Parenthetical, and Dialogue indented as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. The HTML records each element's type, so Write can recreate the elements when you paste them into a Write script.
+
+**Paste** (Cmd/Ctrl+V) works only in Write mode. A paste replaces the selection, even one that spans several paragraphs. What happens next depends on where the clipboard came from:
+
+- **Elements copied from Write** (from this script or any other Write script) are recreated with their element types. The first pasted element joins the text before the caret, each later one becomes a new element of its own type, and the text after the caret follows the last one. For example, with the caret in the middle of the Scene heading `Alpha| beta`, pasting a Character `MARA` and a Dialogue `Hi.` gives the Scene heading `AlphaMARA` and the Dialogue `Hi. beta`. Pasted at the very end of a non-empty element, several elements all become new elements after it instead.
+- **A paste at the start of an element** that leaves it holding only pasted text changes that element's type to the pasted one. For example, pasting a word copied from a Character into an empty Action makes it a Character.
+- **Text from other apps**, plain or rich, is pasted as plain text into the current element, keeping its line breaks inside that one element. It is not split into elements, so a screenplay pasted from a text editor, including Write's own plain-text copy, becomes one long element of the current type. To bring in a whole script with its element types, import an FDX file instead (see [Importing and exporting](#importing-and-exporting)).
+
+**Cut** (Cmd/Ctrl+X) across paragraphs copies the selection like Copy and then removes it, as one undo step. A cut within one paragraph is the browser's own: the text is removed, but its HTML carries no element type, so pasting it back doesn't restore the type the way a Copy does.
+
+Copy, cut, and paste all work across page breaks and on a whole script selected with **Select All** (Cmd/Ctrl+A).
+
+Known limitations: copied plain text keeps the letter case you typed for Character, Scene heading, and Transition rather than the upper case shown on the page, and doesn't indent Transitions or Shots ([#328](https://github.com/sssubscript/write/issues/328)); undoing one paste of several Write elements takes one undo step per pasted element ([#327](https://github.com/sssubscript/write/issues/327)); and pasting many Write elements at once freezes the page for a time that grows quickly with the number of elements ([#326](https://github.com/sssubscript/write/issues/326)).
 
 ### Undo and redo
 
 **Undo** and **Redo** in the toolbar, or **Cmd/Ctrl+Z** and **Cmd/Ctrl+Shift+Z** (or **Cmd/Ctrl+Y**), step back and forward through your changes to the screenplay.
 
-- **What can be undone.** Paragraph text, splitting and joining paragraphs, adding and removing paragraphs, element-type changes (Tab, Shift+Tab, or the element-type select), scene moves, and notes added or removed in Annotate mode. The title, logline, and genres are not undoable; change them back by hand.
-- **How big one step is.** Edits made less than about half a second apart are merged into one step, so a sentence typed without pausing is undone all at once. Pressing Enter, changing an element's type, moving a scene, and adding or removing a paragraph always start a new step.
+- **What can be undone.** Paragraph text, splitting and joining paragraphs, adding and removing paragraphs, element-type changes (Tab, Shift+Tab, or the element-type select), scene moves, pastes, and notes added or removed in Annotate mode. The title, logline, and genres are not undoable; change them back by hand.
+- **How big one step is.** Edits made less than about half a second apart are merged into one step, so a sentence typed without pausing is undone all at once. Pressing Enter, changing an element's type, moving a scene, and adding or removing a paragraph always start a new step. A paste is always one step of its own, however many elements it adds: one undo removes the whole paste, along with any selection it replaced, and one redo puts it back.
 - **Write and Annotate modes.** The keyboard shortcuts work only in Write mode. The toolbar **Undo** and **Redo** buttons work in both modes, and in Annotate mode they undo and redo notes as well as text. Both the buttons and the shortcuts are disabled while you preview a version from **History**.
 - **Shared drafts.** Undo reverses only your own edits, never a collaborator's. Your history still includes edits you made before you shared the script, so after a collaborator has made changes, repeated undos can still remove text you wrote earlier, even text a collaborator has since edited around.
 - **When history is cleared.** Undo history lasts only while the script is open in this tab. It is gone after a reload, and it is cleared when you switch to another script, create a new one, import an FDX file, or use **Edit from here** on a saved version (see [Previewing and restoring a version](#previewing-and-restoring-a-version)). In a shared draft, a collaborator's **Edit from here** has the same effect on your undo history.
