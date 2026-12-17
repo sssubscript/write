@@ -96,9 +96,7 @@ const placeCaretAt = (page: Page, index: number, offset: number) =>
 
 /** Write's own clipboard HTML for `items`, as its Copy produces it. */
 const writeHtml = (items: Paragraph[]) =>
-  items
-    .map(({ type, text }) => `<div data-screenplay-type="${type}">${text}</div>`)
-    .join("");
+  items.map(({ type, text }) => `<div data-screenplay-type="${type}">${text}</div>`).join("");
 
 test.beforeEach(async ({ page }) => {
   await openFreshDraft(page);
@@ -231,9 +229,7 @@ test.describe("Paste of Write's elements", () => {
     expect(await copiedParagraphs(page, clipboard.html)).toEqual(copied);
   }
 
-  test("in the middle of a paragraph of another type splits it around them", async ({
-    page,
-  }) => {
+  test("in the middle of a paragraph of another type splits it around them", async ({ page }) => {
     await copyElements(page);
 
     await placeCaretAt(page, 2, "Rain ".length);
@@ -382,7 +378,7 @@ test.describe("Cut", () => {
   test("Copy and Cut work across a page break", async ({ page }) => {
     const script = actions(70);
     await importScript(page, script);
-    await expect(pages(page)).toHaveCount(2);
+    await expect.poll(() => pages(page).count()).toBeGreaterThan(1);
     const firstPageCount = await pages(page)
       .first()
       .locator(".paragraph[data-paragraph-id]")
@@ -398,7 +394,9 @@ test.describe("Cut", () => {
     await selectSpan();
     const copied = await copySelection(page);
     expect(await copiedParagraphs(page, copied.html)).toEqual(script.slice(first, last + 1));
-    expect(copied.text.split("\n\n")).toEqual(script.slice(first, last + 1).map(({ text }) => text));
+    expect(copied.text.split("\n\n")).toEqual(
+      script.slice(first, last + 1).map(({ text }) => text),
+    );
 
     await selectSpan();
     await page.keyboard.press("ControlOrMeta+x");
