@@ -85,3 +85,34 @@ test("typing after a paste continues where the pasted text ends", async ({ page 
 
   await reloadedParagraphs(page, [{ type: "scene-heading", text: "INT.ABCZ KITCHEN" }]);
 });
+
+test("pasting a few hundred copied elements finishes promptly (#326)", async ({ page }) => {
+  const count = 240;
+  await editors(page).first().click();
+  await page.keyboard.type("Start.");
+  await page.evaluate(async (lines) => {
+    const html = Array.from(
+      { length: lines },
+      (_, index) => `<div data-screenplay-type="action">Line ${index + 1}</div>`,
+    ).join("");
+    await navigator.clipboard.write([
+      new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }) }),
+    ]);
+  }, count);
+
+  const started = Date.now();
+  // Each element used to re-render the whole script, so this froze the page for ~40 s.
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(editors(page)).toHaveCount(count + 1, { timeout: 10_000 });
+  await expect(editors(page).last()).toHaveText(`Line ${count}`);
+  expect(Date.now() - started).toBeLessThan(10_000);
+  await page.keyboard.type(" End.");
+
+  await reloadedParagraphs(page, [
+    { type: "scene-heading", text: "Start." },
+    ...Array.from({ length: count }, (_, index) => ({
+      type: "action",
+      text: index === count - 1 ? `Line ${count} End.` : `Line ${index + 1}`,
+    })),
+  ]);
+});
