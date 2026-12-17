@@ -55,7 +55,7 @@ describe("pasteClipboard", () => {
       updateParagraph: vi.fn(),
       commitParagraph: vi.fn(async () => undefined),
       changeParagraphType: vi.fn(async () => undefined),
-      insertParagraph: vi.fn(async () => "p2"),
+      insertParagraphs: vi.fn(() => ["p2"]),
     });
     await pasteClipboard(
       pasteEvent(element, {
