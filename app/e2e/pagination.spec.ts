@@ -168,10 +168,15 @@ test.describe("typing while the caret's paragraph moves to the next page (#340)"
 
     const text = [last, ...lines].join("\n");
     const expected = renderedActions(50);
-    expected.splice(first.length - 1, 1, { type: "action", text }, {
-      type: "action",
-      text: "After the break",
-    });
+    expected.splice(
+      first.length - 1,
+      1,
+      { type: "action", text },
+      {
+        type: "action",
+        text: "After the break",
+      },
+    );
     await expectParagraphsSaved(page, expected);
     const [firstAfter] = await pageTexts(page);
     expect(firstAfter).not.toContain(text);
