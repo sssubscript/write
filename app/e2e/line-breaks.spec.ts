@@ -342,9 +342,7 @@ test.describe("line breaks in other features", () => {
     await expectParagraphsSaved(page, [...script, ...script]);
   });
 
-  test.fixme("plain-text copy indents every line of a multi-line element (#341)", async ({
-    page,
-  }) => {
+  test("plain-text copy indents every line of a multi-line element (#341)", async ({ page }) => {
     await typeParagraphs(page, ["int. house", "mara", "Line one"]);
     await page.keyboard.press("Shift+Enter");
     await page.keyboard.type("line two");
