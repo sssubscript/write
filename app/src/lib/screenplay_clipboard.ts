@@ -28,12 +28,19 @@ const rightAligned = (text: string) =>
     .map((line) => line.padStart(pageColumns))
     .join("\n");
 
+/** Every line of a paragraph starts at its element's indent, not only the first. */
+const indented = (text: string, indent: string) =>
+  text
+    .split("\n")
+    .map((line) => `${indent}${line}`)
+    .join("\n");
+
 export const formatScreenplayClipboardText = (paragraphs: ClipboardParagraph[]) =>
   paragraphs
     .map((paragraph) => {
       const text = displayedText(paragraph);
       if (paragraph.type === "transition") return rightAligned(text);
-      return `${indentation[paragraph.type] || ""}${text}`;
+      return indented(text, indentation[paragraph.type] || "");
     })
     .join("\n\n");
 
