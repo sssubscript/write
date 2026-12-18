@@ -131,6 +131,53 @@ test.describe("page breaks", () => {
   });
 });
 
+test.describe("typing while the caret's paragraph moves to the next page (#340)", () => {
+  const sentence =
+    " She crosses the room slowly and picks up the phone and listens to the silence for a while.";
+
+  test("a long Action at the foot of page 1 keeps every keystroke", async ({ page }) => {
+    await importTwoPages(page);
+    const [first] = await pageTexts(page);
+    const last = first.at(-1) || "";
+
+    await placeCaret(page, last, "end");
+    const typed = sentence.repeat(3);
+    await page.keyboard.type(typed);
+
+    const [, second] = await pageTexts(page);
+    expect(second[0]).toBe(last + typed);
+    expect(await caretTextOffset(page)).toBe((last + typed).length);
+    const expected = renderedActions(50);
+    expected[first.length - 1] = { type: "action", text: last + typed };
+    await expectParagraphsSaved(page, expected);
+  });
+
+  test("Shift+Enter line breaks past the page foot keep every keystroke", async ({ page }) => {
+    await importTwoPages(page);
+    const [first] = await pageTexts(page);
+    const last = first.at(-1) || "";
+
+    await placeCaret(page, last, "end");
+    const lines = Array.from({ length: 8 }, (_, index) => `line ${index}`);
+    for (const line of lines) {
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type(line);
+    }
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("After the break");
+
+    const text = [last, ...lines].join("\n");
+    const expected = renderedActions(50);
+    expected.splice(first.length - 1, 1, { type: "action", text }, {
+      type: "action",
+      text: "After the break",
+    });
+    await expectParagraphsSaved(page, expected);
+    const [firstAfter] = await pageTexts(page);
+    expect(firstAfter).not.toContain(text);
+  });
+});
+
 test.describe("no clipping", () => {
   test("a dialogue block taller than a page stays visible (#115)", async ({ page }) => {
     await importScript(
