@@ -35,6 +35,26 @@ describe("formatScreenplayClipboardText", () => {
       ].join("\n\n"),
     );
   });
+
+  it("indents every line of multi-line Character, Parenthetical, and Dialogue elements", () => {
+    expect(
+      formatScreenplayClipboardText([
+        { type: "scene-heading", text: "int. house" },
+        { type: "character", text: "mara\n(v.o.)" },
+        { type: "parenthetical", text: "(quietly,\nslowly)" },
+        { type: "dialogue", text: "Line one\nline two" },
+        { type: "action", text: "She waits.\nNothing." },
+      ]),
+    ).toBe(
+      [
+        "INT. HOUSE",
+        "                    MARA\n                    (V.O.)",
+        "               (quietly,\n               slowly)",
+        "          Line one\n          line two",
+        "She waits.\nNothing.",
+      ].join("\n\n"),
+    );
+  });
 });
 
 describe("formatScreenplayClipboardHtml", () => {
