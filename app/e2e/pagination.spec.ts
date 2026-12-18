@@ -339,9 +339,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
 
   const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
 
-  test.fixme("an Action that wraps onto page 2 keeps the whole sentence (#340)", async ({
-    page,
-  }) => {
+  test("an Action that wraps onto page 2 keeps the whole sentence (#340)", async ({ page }) => {
     const typed = await fillFirstPage(page);
     await page.keyboard.type(sentence);
 
@@ -355,9 +353,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await expectParagraphsSaved(page, expected);
   });
 
-  test.fixme("an Action grown past a page with Shift+Enter keeps every line (#340)", async ({
-    page,
-  }) => {
+  test("an Action grown past a page with Shift+Enter keeps every line (#340)", async ({ page }) => {
     await page.locator(".paragraph-editor").first().click();
     await page.keyboard.type("INT. HOUSE");
     await page.keyboard.press("Enter");
@@ -365,7 +361,9 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("After.");
 
-    await expect(pages(page)).toHaveCount(2);
+    // The 60 lines are taller than a page, so they start page 2, which grows to fit them (#115),
+    // and "After." starts page 3.
+    await expect(pages(page)).toHaveCount(3);
     await expectParagraphsSaved(page, [
       { type: "scene-heading", text: "INT. HOUSE" },
       { type: "action", text: lines.join("\n") },
@@ -373,7 +371,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
     ]);
   });
 
-  test.fixme("a Dialogue grown past a page with Shift+Enter keeps every line (#340)", async ({
+  test("a Dialogue grown past a page with Shift+Enter keeps every line (#340)", async ({
     page,
   }) => {
     await page.locator(".paragraph-editor").first().click();
@@ -392,7 +390,9 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("After.");
 
-    await expect(pages(page)).toHaveCount(2);
+    // The 60 lines are taller than a page, so they start page 2, which grows to fit them (#115),
+    // and "After." starts page 3.
+    await expect(pages(page)).toHaveCount(3);
     await expectParagraphsSaved(page, [
       { type: "scene-heading", text: "INT. HOUSE" },
       { type: "character", text: "MARA" },
