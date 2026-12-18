@@ -24,11 +24,15 @@ In **Write** mode, each paragraph on the page is one screenplay element: Scene h
 | Key | What it does |
 | --- | --- |
 | **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, and General by Action. |
+| **Enter** at the start of a non-empty paragraph | Inserts a new, empty element above it. Its type is the one that follows the previous element, or the paragraph's own type when it is the first in the script. The caret stays at the start of the original text. |
 | **Enter** in the middle of a paragraph, or **Shift+Enter** anywhere | Inserts a line break inside the same element. |
+| **Enter** with text selected inside one paragraph | Replaces the selection with a line break, even when the selection reaches the end of the paragraph. For example, selecting the last two characters of `Hello world` and pressing Enter leaves `Hello wor` followed by a line break. A second Enter then starts a new element and leaves that trailing line break in place. |
 | **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. |
 | **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
+| **Backspace** at the start of a non-empty paragraph | Does nothing: it doesn't join the paragraph to the previous one. To join two paragraphs, press **Delete** at the end of the first. |
 | **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
 | **Delete** at the end of a paragraph | Joins the next paragraph onto the end of this one. |
+| **Backspace** at the start of a line, or **Delete** at the end of a line, inside a paragraph | Deletes the line break, joining the line to the one above (Backspace) or the next line onto this one (Delete). A paragraph whose only content is a line break counts as non-empty: delete the break first, then Backspace or Delete removes the empty paragraph. |
 | **Cmd/Ctrl+Z** | Undo (see [Undo and redo](#undo-and-redo)). |
 | **Cmd/Ctrl+Shift+Z** or **Cmd/Ctrl+Y** | Redo. |
 | **Cmd/Ctrl+S** | Saves a signed version, labelled "Saved with keyboard shortcut" (see [Saving a version](#saving-a-version)). This also works in Annotate mode. |
@@ -75,6 +79,11 @@ Known limitations: after an undo or redo the caret doesn't always return to wher
 ### Pages
 
 The script is laid out on printed-size pages, and page breaks are placed automatically as you write. A Character never ends up at the bottom of one page with its lines on the next: the Character and the Dialogue and Parentheticals under it move to the next page together. Each page shows its number in the top-right corner. When the paragraph you're typing in grows past the foot of a page and moves to the next one, the caret moves with it and typing continues normally.
+
+Nothing is cut off when an element is taller than a page:
+
+- **A single element taller than a page** isn't split. It starts a new page, and that page grows to fit it. A Character followed by a single Dialogue taller than a page is treated the same way: the two move to a new page together, which grows to fit them.
+- **A dialogue block taller than a page** that has more than one Dialogue or Parenthetical under its Character is split between those elements, never inside one. The first page ends with "(MORE)", and the next page starts with the character's name followed by "(CONT'D)".
 
 **Single page** in the toolbar shows the whole script on one continuous page with no page breaks; **Paged view** switches back. The choice isn't remembered: after a reload the script opens in paged view again.
 
