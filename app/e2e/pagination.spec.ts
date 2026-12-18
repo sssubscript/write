@@ -131,58 +131,6 @@ test.describe("page breaks", () => {
   });
 });
 
-test.describe("typing while the caret's paragraph moves to the next page (#340)", () => {
-  const sentence =
-    " She crosses the room slowly and picks up the phone and listens to the silence for a while.";
-
-  test("a long Action at the foot of page 1 keeps every keystroke", async ({ page }) => {
-    await importTwoPages(page);
-    const [first] = await pageTexts(page);
-    const last = first.at(-1) || "";
-
-    await placeCaret(page, last, "end");
-    const typed = sentence.repeat(3);
-    await page.keyboard.type(typed);
-
-    const [, second] = await pageTexts(page);
-    expect(second[0]).toBe(last + typed);
-    expect(await caretTextOffset(page)).toBe((last + typed).length);
-    const expected = renderedActions(50);
-    expected[first.length - 1] = { type: "action", text: last + typed };
-    await expectParagraphsSaved(page, expected);
-  });
-
-  test("Shift+Enter line breaks past the page foot keep every keystroke", async ({ page }) => {
-    await importTwoPages(page);
-    const [first] = await pageTexts(page);
-    const last = first.at(-1) || "";
-
-    await placeCaret(page, last, "end");
-    const lines = Array.from({ length: 8 }, (_, index) => `line ${index}`);
-    for (const line of lines) {
-      await page.keyboard.press("Shift+Enter");
-      await page.keyboard.type(line);
-    }
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("After the break");
-
-    const text = [last, ...lines].join("\n");
-    const expected = renderedActions(50);
-    expected.splice(
-      first.length - 1,
-      1,
-      { type: "action", text },
-      {
-        type: "action",
-        text: "After the break",
-      },
-    );
-    await expectParagraphsSaved(page, expected);
-    const [firstAfter] = await pageTexts(page);
-    expect(firstAfter).not.toContain(text);
-  });
-});
-
 test.describe("no clipping", () => {
   test("a dialogue block taller than a page stays visible (#115)", async ({ page }) => {
     await importScript(
@@ -391,9 +339,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
 
   const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
 
-  test.fixme("an Action that wraps onto page 2 keeps the whole sentence (#340)", async ({
-    page,
-  }) => {
+  test("an Action that wraps onto page 2 keeps the whole sentence (#340)", async ({ page }) => {
     const typed = await fillFirstPage(page);
     await page.keyboard.type(sentence);
 
@@ -407,9 +353,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await expectParagraphsSaved(page, expected);
   });
 
-  test.fixme("an Action grown past a page with Shift+Enter keeps every line (#340)", async ({
-    page,
-  }) => {
+  test("an Action grown past a page with Shift+Enter keeps every line (#340)", async ({ page }) => {
     await page.locator(".paragraph-editor").first().click();
     await page.keyboard.type("INT. HOUSE");
     await page.keyboard.press("Enter");
@@ -417,7 +361,9 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("After.");
 
-    await expect(pages(page)).toHaveCount(2);
+    // The 60 lines are taller than a page, so they start page 2, which grows to fit them (#115),
+    // and "After." starts page 3.
+    await expect(pages(page)).toHaveCount(3);
     await expectParagraphsSaved(page, [
       { type: "scene-heading", text: "INT. HOUSE" },
       { type: "action", text: lines.join("\n") },
@@ -425,7 +371,7 @@ test.describe("typing while the paragraph moves to the next page", () => {
     ]);
   });
 
-  test.fixme("a Dialogue grown past a page with Shift+Enter keeps every line (#340)", async ({
+  test("a Dialogue grown past a page with Shift+Enter keeps every line (#340)", async ({
     page,
   }) => {
     await page.locator(".paragraph-editor").first().click();
@@ -444,7 +390,9 @@ test.describe("typing while the paragraph moves to the next page", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("After.");
 
-    await expect(pages(page)).toHaveCount(2);
+    // The 60 lines are taller than a page, so they start page 2, which grows to fit them (#115),
+    // and "After." starts page 3.
+    await expect(pages(page)).toHaveCount(3);
     await expectParagraphsSaved(page, [
       { type: "scene-heading", text: "INT. HOUSE" },
       { type: "character", text: "MARA" },
