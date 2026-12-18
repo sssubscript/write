@@ -74,7 +74,7 @@ Known limitations: after an undo or redo the caret doesn't always return to wher
 
 ### Pages
 
-The script is laid out on printed-size pages, and page breaks are placed automatically as you write. A Character never ends up at the bottom of one page with its lines on the next: the Character and the Dialogue and Parentheticals under it move to the next page together. Each page shows its number in the top-right corner.
+The script is laid out on printed-size pages, and page breaks are placed automatically as you write. A Character never ends up at the bottom of one page with its lines on the next: the Character and the Dialogue and Parentheticals under it move to the next page together. Each page shows its number in the top-right corner. When the paragraph you're typing in grows past the foot of a page and moves to the next one, the caret moves with it and typing continues normally.
 
 **Single page** in the toolbar shows the whole script on one continuous page with no page breaks; **Paged view** switches back. The choice isn't remembered: after a reload the script opens in paged view again.
 

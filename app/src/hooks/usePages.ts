@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { placeCaret } from "../lib/caret";
+import { editorCursor } from "../lib/caret_geometry";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { paginateScreenplay } from "../lib/pagination";
 
@@ -28,6 +30,28 @@ export function usePages(paragraphs: ScreenplayParagraph[], singlePageMode: bool
     () => (singlePageMode ? [paragraphs] : paginateScreenplay(paragraphs, paragraphHeights)),
     [paragraphHeights, singlePageMode, paragraphs],
   );
+
+  // A new layout remounts the pages, which drops the caret out of a paragraph that moved to
+  // another page (#340). Note where it was while the old layout is still in the DOM, and put it
+  // back at the same text offsets once the new layout is committed.
+  const caretBeforeLayout = useRef<ReturnType<typeof editorCursor>>(null);
+  const laidOutPages = useRef(pages);
+  if (laidOutPages.current !== pages) {
+    laidOutPages.current = pages;
+    caretBeforeLayout.current = editorCursor();
+  }
+
+  useLayoutEffect(() => {
+    const caret = caretBeforeLayout.current;
+    caretBeforeLayout.current = null;
+    // Undo, Redo, and new paragraphs place the caret themselves; restore only a lost one.
+    if (!caret || editorCursor()) return;
+    placeCaret(
+      caret.paragraphId,
+      Math.min(caret.anchor, caret.head),
+      Math.max(caret.anchor, caret.head),
+    );
+  }, [pages]);
 
   useLayoutEffect(() => {
     const next = measureParagraphHeights(pageWrap.current);
