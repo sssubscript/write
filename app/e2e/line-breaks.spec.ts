@@ -200,9 +200,7 @@ test.describe("typing around a line break", () => {
     ]);
   });
 
-  test("Enter over a selection at the end of an element inserts a line break", async ({
-    page,
-  }) => {
+  test("Enter over a selection at the end of an element inserts a line break", async ({ page }) => {
     // Pins current behavior: Enter with a selection replaces it with a line break even at the end,
     // and only the next Enter starts a new element.
     await typeParagraphs(page, [HEADING.text, "Hello world"]);
@@ -286,7 +284,9 @@ test.describe("line breaks in other features", () => {
     await expect(dialog).toBeVisible();
     // The dialog and the card show the quoted line break as a space.
     await expect(dialog).toHaveAccessibleDescription("“line second”");
-    expect(await dialog.evaluate((element) => element.innerText)).toContain("“line second”");
+    expect(await dialog.evaluate((element) => (element as HTMLElement).innerText)).toContain(
+      "“line second”",
+    );
     await dialog.getByPlaceholder("Add context for collaborators…").fill("Across the break");
     await dialog.getByRole("button", { name: "Sign and add" }).click();
     await expect(dialog).toBeHidden();
@@ -295,9 +295,9 @@ test.describe("line breaks in other features", () => {
     await expect(card).toHaveCount(1);
     await expect(card.locator("small")).toHaveText("comment · signed");
     await expect(card.locator("blockquote")).toHaveText("line second");
-    expect(await card.locator("blockquote").evaluate((element) => element.innerText)).toBe(
-      "line second",
-    );
+    expect(
+      await card.locator("blockquote").evaluate((element) => (element as HTMLElement).innerText),
+    ).toBe("line second");
 
     await switchMode(page, "Write");
     await paragraphs(page).nth(1).locator(".paragraph-editor").click();
@@ -354,11 +354,13 @@ test.describe("line breaks in other features", () => {
     await page.keyboard.type("(v.o.)");
     await setType(page, 1, "character");
     await setType(page, 2, "dialogue");
-    await expect.poll(() => renderedParagraphs(page)).toEqual([
-      { type: "scene-heading", text: "int. house" },
-      { type: "character", text: "mara\n(v.o.)" },
-      { type: "dialogue", text: "Line one\nline two" },
-    ]);
+    await expect
+      .poll(() => renderedParagraphs(page))
+      .toEqual([
+        { type: "scene-heading", text: "int. house" },
+        { type: "character", text: "mara\n(v.o.)" },
+        { type: "dialogue", text: "Line one\nline two" },
+      ]);
 
     await paragraphs(page).nth(0).locator(".paragraph-editor").click();
     await page.keyboard.press("ControlOrMeta+a");
