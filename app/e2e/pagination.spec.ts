@@ -303,6 +303,105 @@ test("typing over a selection that spans a page break is saved", async ({ page }
   await expectParagraphsSaved(page, expected);
 });
 
+test.describe("typing while the paragraph moves to the next page", () => {
+  const sentence =
+    " She crosses the room slowly and picks up the phone and listens to the silence for a while" +
+    " before she puts it down again.";
+
+  /**
+   * Types a Scene heading and one-line Actions until page 1 is full: the next Enter would start
+   * page 2. Returns the texts typed, with the caret at the end of the last one on page 1.
+   */
+  async function fillFirstPage(page: Page) {
+    const typed = ["INT. HOUSE"];
+    await page.locator(".paragraph-editor").first().click();
+    await page.keyboard.type(typed[0]);
+    for (let index = 0; ; index++) {
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(index + 2);
+      if ((await pages(page).count()) > 1) break;
+      typed.push(`a${index}`);
+      await page.keyboard.type(typed.at(-1) as string);
+    }
+    await page.keyboard.press("Backspace");
+    await expect(pages(page)).toHaveCount(1);
+    await expect.poll(() => caretParagraphIndex(page)).toBe(typed.length - 1);
+    return typed;
+  }
+
+  /** Types `lines` joined with Shift+Enter into the paragraph holding the caret. */
+  async function typeLines(page: Page, lines: string[]) {
+    for (const [index, line] of lines.entries()) {
+      if (index > 0) await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type(line);
+    }
+  }
+
+  const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
+
+  test.fixme("an Action that wraps onto page 2 keeps the whole sentence (#340)", async ({
+    page,
+  }) => {
+    const typed = await fillFirstPage(page);
+    await page.keyboard.type(sentence);
+
+    await expect(pages(page)).toHaveCount(2);
+    const expected = typed.map((text, index) => ({
+      type: index === 0 ? "scene-heading" : "action",
+      text,
+    }));
+    expected[expected.length - 1].text += sentence;
+    await expect.poll(async () => (await pageTexts(page))[1]).toEqual([expected.at(-1)?.text]);
+    await expectParagraphsSaved(page, expected);
+  });
+
+  test.fixme("an Action grown past a page with Shift+Enter keeps every line (#340)", async ({
+    page,
+  }) => {
+    await page.locator(".paragraph-editor").first().click();
+    await page.keyboard.type("INT. HOUSE");
+    await page.keyboard.press("Enter");
+    await typeLines(page, lines);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("After.");
+
+    await expect(pages(page)).toHaveCount(2);
+    await expectParagraphsSaved(page, [
+      { type: "scene-heading", text: "INT. HOUSE" },
+      { type: "action", text: lines.join("\n") },
+      { type: "action", text: "After." },
+    ]);
+  });
+
+  test.fixme("a Dialogue grown past a page with Shift+Enter keeps every line (#340)", async ({
+    page,
+  }) => {
+    await page.locator(".paragraph-editor").first().click();
+    await page.keyboard.type("INT. HOUSE");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("MARA");
+    await paragraphs(page)
+      .nth(1)
+      .locator("select.element-type-select")
+      .selectOption("character", { force: true });
+    await paragraphs(page).nth(1).locator(".paragraph-editor").click();
+    await moveCaretInParagraph(page, "end");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await renderedParagraphs(page)).at(-1)?.type).toBe("dialogue");
+    await typeLines(page, lines);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("After.");
+
+    await expect(pages(page)).toHaveCount(2);
+    await expectParagraphsSaved(page, [
+      { type: "scene-heading", text: "INT. HOUSE" },
+      { type: "character", text: "MARA" },
+      { type: "dialogue", text: lines.join("\n") },
+      { type: "action", text: "After." },
+    ]);
+  });
+});
+
 test.describe("Single page", () => {
   test("shows the whole script on one unclipped page and toggles back", async ({ page }) => {
     await importTwoPages(page);
