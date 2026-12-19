@@ -67,14 +67,14 @@ test.describe("version numbering", () => {
     await branchAndSave(page, "v0", " A", "v0.0");
     await branchAndSave(page, "v1", " B", "v1.0");
     await branchAndSave(page, "v0.0", " C", "v0.1");
-    await expect(savedCard(page, "v0.1")).toContainText("Branched from v0.0");
     await branchAndSave(page, "v2", " D", "v3");
-    await expect(savedCard(page, "v3")).toContainText("After v2");
     await branchAndSave(page, "v0.0", " E", "v0.2");
 
     const labels = ["v0.2", "v3", "v0.1", "v1.0", "v0.0", "v2", "v1", "v0"];
     await expect(savedLabels(page)).toHaveText(labels);
     await expect(savedCard(page, "v0.2")).toContainText("Current Saved Version");
+    await expect(savedCard(page, "v0.1")).toContainText("Branched from v0.0");
+    await expect(savedCard(page, "v3")).toContainText("After v2");
 
     await reloadHistory(page);
     await expect(savedLabels(page)).toHaveText(labels);

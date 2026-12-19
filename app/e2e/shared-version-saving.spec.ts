@@ -67,10 +67,7 @@ test.fixme("simultaneous Ctrl/Cmd+S in both writers never duplicates a version n
   }
 });
 
-test("when both writers pause, one automatic version is saved for both", async ({
-  alice,
-  bob,
-}) => {
+test("when both writers pause, one automatic version is saved for both", async ({ alice, bob }) => {
   const pages = await sharedDraft(alice, bob);
   await typeInParagraph(pages[0], 0, " ALICE");
   await typeInParagraph(pages[1], 0, " BOB");
