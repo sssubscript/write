@@ -54,8 +54,8 @@ import type {
 } from "./project_types";
 import { UndoSteps } from "./project_undo_steps";
 import {
-  findRestorableVersion,
   currentVersionMatching,
+  findRestorableVersion,
   planVersion,
   recordVersion,
   restoreVersion,

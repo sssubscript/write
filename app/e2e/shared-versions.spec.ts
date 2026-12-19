@@ -97,6 +97,51 @@ test("Edit from here by both writers at once restores v0 without duplicating it"
   }
 });
 
+const savedLabels = (page: Page) =>
+  page.locator(".provenance-feed .history-card:not(.history-card--working) strong");
+const workingCard = (page: Page) => page.locator(".provenance-feed .history-card--working");
+
+/** Appends `text` to a paragraph by typing at its end. */
+async function appendTo(page: Page, paragraph: number, text: string) {
+  await editors(page).nth(paragraph).click();
+  await moveCaretInParagraph(page, "end");
+  await page.keyboard.type(text);
+}
+
+// Writers pause 10 seconds before saving; all but one wait 3 seconds more (`autoSaveDelay`).
+const AUTO_SAVE_MS = 13_000;
+const COLLABORATOR_SAVE_MS = 3_000;
+
+test("when both writers pause, one automatic version is saved for both (#358)", async ({
+  alice,
+  bob,
+}) => {
+  test.slow();
+  const bobPage = await sharedVersions(alice, bob);
+  const pages = [alice.page, bobPage];
+  await historyTab(alice.page).click();
+
+  await Promise.all([appendTo(alice.page, HEADING, " ALICE"), appendTo(bobPage, ACTION, " BOB")]);
+  const edited = [`${V1[HEADING]} ALICE`, `${V1[ACTION]} BOB`];
+  for (const page of pages) {
+    await expect(editors(page)).toHaveText(edited);
+    await expect(workingCard(page)).toBeVisible();
+  }
+
+  for (const page of pages) {
+    await expect(savedCard(page, "v2")).toBeVisible({ timeout: AUTO_SAVE_MS * 2 });
+  }
+  // Give a second, late automatic save time to appear before checking there is only one.
+  await alice.page.waitForTimeout(COLLABORATOR_SAVE_MS * 2);
+  for (const page of pages) {
+    await expect(savedLabels(page)).toHaveText(["v2", "v1", "v0"]);
+    await expect(savedCard(page, "v2")).toContainText("Saved automatically");
+    await expect(savedCard(page, "v2")).toContainText("Current Saved Version");
+    await expect(workingCard(page)).toBeHidden();
+    await expect(editors(page)).toHaveText(edited);
+  }
+});
+
 test("an idle collaborator's caret stays put when a writer restores a version", async ({
   alice,
   bob,

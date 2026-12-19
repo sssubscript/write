@@ -1,4 +1,5 @@
 import type * as Y from "yjs";
+import type { VersionStores } from "./project_version_commits";
 
 /** How long a writer pauses before the script saves automatically. */
 export const autoSaveDelayMs = 10_000;
@@ -24,12 +25,13 @@ export const autoSaveDelay = (clientId: number, roomClientIds: Iterable<number>)
 /** Whether a collaborator's transaction changed the paragraphs or notes that versions record. */
 export const changesScript = (
   transaction: Y.Transaction,
-  stores: { paragraphStore: Y.AbstractType<unknown>; annotationStore: Y.AbstractType<unknown> },
+  stores: Pick<VersionStores, "paragraphStore" | "annotationStore">,
 ) =>
   !transaction.local &&
   (transaction.changedParentTypes.has(stores.paragraphStore) ||
     transaction.changedParentTypes.has(stores.annotationStore));
 
 /** Whether a collaborator's transaction saved or checked out a version. */
-export const changesCurrentVersion = (transaction: Y.Transaction, meta: Y.Map<string>) =>
-  !transaction.local && Boolean(transaction.changed.get(meta)?.has("currentVersionId"));
+export const changesCurrentVersion = (transaction: Y.Transaction, meta: unknown) =>
+  !transaction.local &&
+  [...transaction.changed].some(([type, keys]) => type === meta && keys.has("currentVersionId"));

@@ -50,7 +50,10 @@ const script: ScreenplayParagraph[] = [
   { id: "action-1", type: "action", text: "Mara climbs the stairs." },
 ];
 
-const open = async (options: { initialParagraphs?: ScreenplayParagraph[]; seedEmpty?: boolean }) => {
+const open = async (options: {
+  initialParagraphs?: ScreenplayParagraph[];
+  seedEmpty?: boolean;
+}) => {
   const project = await LocalProject.open(identity, defaultConfig, {
     projectId: `auto-save-${crypto.randomUUID()}`,
     ...options,
@@ -72,14 +75,18 @@ const sharedScript = async ({ joinRoom = true, live = true } = {}) => {
   await alice.checkpoint("Start");
   const bob = await open({ seedEmpty: false });
   send(alice, bob);
-  for (const [from, to] of live ? [[alice, bob], [bob, alice]] : []) {
+  for (const [from, to] of live
+    ? [
+        [alice, bob],
+        [bob, alice],
+      ]
+    : []) {
     from.doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin !== to) Y.applyUpdate(to.doc, update, from);
     });
   }
   if (joinRoom) await Promise.all([alice.connect("secret"), bob.connect("secret")]);
-  const [leader, follower] =
-    alice.doc.clientID < bob.doc.clientID ? [alice, bob] : [bob, alice];
+  const [leader, follower] = alice.doc.clientID < bob.doc.clientID ? [alice, bob] : [bob, alice];
   return { alice, bob, leader, follower };
 };
 
