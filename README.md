@@ -176,6 +176,8 @@ Versions on the main line are numbered `v0`, `v1`, `v2`, and so on.
 
 If you go back to an older version and edit from it, the new versions start a branch numbered `vN.M` after the version you started from. For example, editing from `v0` while `v1` exists saves `v0.0`, then `v0.1`, and so on. Editing from a branch version, such as `v0.0`, adds another `v0.M` version to the same branch (`v0.2` here) rather than a deeper level.
 
+In a shared draft, two writers can save at the same moment, or one can save while offline, before either sees the other's version. Both versions are kept and every number stays unique: the version that synced first keeps its number, and the other is numbered as if it had been saved from the same starting point after the first one, usually as a branch (for example, `v0.0` after `v0`).
+
 Each card says where the version came from: **Initial Version**, **After vN** for the next version on the same line, or **Branched from vN** for a branch version. Branch versions are indented in the list.
 
 ### Previewing and restoring a version

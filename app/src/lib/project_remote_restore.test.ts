@@ -39,13 +39,26 @@ describe("collaboratorRestoredVersion", () => {
     expect(noticed).toEqual([null, null, "v0"]);
   });
 
-  it("ignores the writer's own checkouts and versions without a label", () => {
+  it("ignores the writer's own checkouts and numbers versions without a label as History does", () => {
     const { alice, bob, noticed } = peers();
     save(alice, "a");
     save(alice, "b", "v1");
     stores(alice).meta.set("currentVersionId", "a");
     stores(bob).meta.set("currentVersionId", "b");
-    expect(noticed).toEqual([null, null, "an earlier version", null]);
+    expect(noticed).toEqual([null, null, "v0", null]);
+  });
+
+  it("names a version that shares its saved number by the number History shows", () => {
+    const { alice, noticed } = peers();
+    save(alice, "a", "v0");
+    save(alice, "b", "v1");
+    alice.transact(() => {
+      stores(alice).checkpointStore.push([
+        { ...checkpoint("c", "v1"), payload: { id: "c", parent: "a", version: "v1" } } as never,
+      ]);
+    });
+    stores(alice).meta.set("currentVersionId", "c");
+    expect(noticed.at(-1)).toBe("v0.0");
   });
 
   it("ignores other meta changes and a checkout of an unknown version", () => {
