@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LocalProject } from "../lib/project";
 import { DialogShell } from "./DialogShell";
 
@@ -14,11 +14,22 @@ export function CheckpointDialog({
   project: LocalProject | null;
 }) {
   const [message, setMessage] = useState("");
-  const save = () =>
-    void project?.checkpoint(message).then(() => {
-      onOpenChange(false);
-      setMessage("");
-    });
+  // One save at a time: a second Enter or click while a save is still signing would
+  // otherwise start an overlapping save of the same version.
+  const saving = useRef(false);
+  const save = () => {
+    if (!project || saving.current) return;
+    saving.current = true;
+    void project
+      .checkpoint(message)
+      .then(() => {
+        onOpenChange(false);
+        setMessage("");
+      })
+      .finally(() => {
+        saving.current = false;
+      });
+  };
 
   return (
     <DialogShell
@@ -35,6 +46,12 @@ export function CheckpointDialog({
         autoFocus
         value={message}
         onChange={(event) => setMessage(event.target.value)}
+        onKeyDown={(event) => {
+          // Enter saves, as it does in New script; not while an IME is composing text.
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          save();
+        }}
         placeholder="What changed?"
       />
     </DialogShell>
