@@ -9,7 +9,7 @@ import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
 import { AnnotationRepair } from "./project_annotation_repair";
 import {
   annotationsAfterEdit,
-  canDeleteAnnotation,
+  deletableAnnotation,
   removeParagraphAnnotations,
   replaceParagraphAnnotations,
 } from "./project_annotations";
@@ -595,7 +595,6 @@ export class LocalProject {
   }
 
   async deleteParagraph(id: string) {
-    if (this.paragraphStore.length <= 1) return null;
     const deletion = paragraphDeletion(this.orderedParagraphs(), id);
     if (!deletion) return null;
     const { target, previous, deleted } = deletion;
@@ -671,10 +670,12 @@ export class LocalProject {
   }
 
   async deleteAnnotation(id: string) {
-    const annotation = uniqueAnnotations(this.annotationStore.toArray()).find(
-      (candidate) => candidate.payload.id === id,
+    const annotation = deletableAnnotation(
+      uniqueAnnotations(this.annotationStore.toArray()),
+      id,
+      this.identity.id,
     );
-    if (!annotation || !canDeleteAnnotation(annotation, this.identity.id)) return false;
+    if (!annotation) return false;
 
     const operation = await this.sign({
       id: crypto.randomUUID(),
