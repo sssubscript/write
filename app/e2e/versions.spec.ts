@@ -1,26 +1,23 @@
 import { expect, type Page, test } from "@playwright/test";
+import { addNote, fdxDocument, importFdx, paragraphs, saveWithMessage } from "./helpers";
 import {
-  addNote,
-  fdxDocument,
-  importFdx,
-  moveCaretInParagraph,
-  openFreshDraft,
-  paragraphs,
-  saveWithMessage,
-} from "./helpers";
+  editFromPreview,
+  editors,
+  historyTab,
+  openDraftWithHistory,
+  previewBar,
+  previewVersion,
+  savedCard,
+  savedCards,
+  saveWithShortcut,
+  titleInput,
+  typeInParagraph,
+  workingCard,
+} from "./history";
 
 // Auto-save fires after 10 seconds without edits (`LocalProject.markActivity`).
 const AUTO_SAVE_MS = 10_000;
 
-const historyTab = (page: Page) => page.getByRole("tab", { name: /History/ });
-const savedCards = (page: Page) =>
-  page.locator(".provenance-feed .history-card:not(.history-card--working)");
-const workingCard = (page: Page) => page.locator(".provenance-feed .history-card--working");
-const savedCard = (page: Page, version: string) =>
-  savedCards(page).filter({ has: page.locator("strong").getByText(version, { exact: true }) });
-const previewBar = (page: Page) => page.locator(".history-preview-bar");
-const editors = (page: Page) => page.locator(".paragraph-editor[data-paragraph-id]");
-const titleInput = (page: Page) => page.getByLabel("Screenplay title");
 const scriptList = (page: Page) => page.getByRole("navigation", { name: "Scripts" });
 
 /** The previewed text of each paragraph: the historic side of the diff against the live text. */
@@ -33,30 +30,6 @@ const previewedTexts = (page: Page) =>
     ),
   );
 
-/**
- * Opens a fresh draft under a fake clock, so auto-save only runs when a test advances time,
- * and shows the History tab.
- */
-async function openDraftWithHistory(page: Page) {
-  await page.clock.install();
-  await openFreshDraft(page);
-  await historyTab(page).click();
-}
-
-/** Appends text to a paragraph in Write mode. */
-async function typeInParagraph(page: Page, index: number, text: string) {
-  await editors(page).nth(index).click();
-  await moveCaretInParagraph(page, "end");
-  await page.keyboard.type(text);
-}
-
-/** Saves a manual version with Ctrl/Cmd+S and waits for its card. */
-async function saveWithShortcut(page: Page, version: string) {
-  await editors(page).first().focus();
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(savedCard(page, version)).toBeVisible();
-}
-
 /** Saves v0 with one line, then v1 with that line extended, and returns both texts. */
 async function saveTwoVersions(page: Page) {
   await typeInParagraph(page, 0, "First draft line");
@@ -64,18 +37,6 @@ async function saveTwoVersions(page: Page) {
   await typeInParagraph(page, 0, " revised");
   await saveWithShortcut(page, "v1");
   return { v0: "First draft line", v1: "First draft line revised" };
-}
-
-async function previewVersion(page: Page, version: string) {
-  await savedCard(page, version).click();
-  await expect(previewBar(page)).toContainText(`Viewing ${version}`);
-}
-
-async function editFromPreview(page: Page, version: string) {
-  await previewVersion(page, version);
-  await previewBar(page).getByRole("button", { name: "Edit from here" }).click();
-  await expect(previewBar(page)).toBeHidden();
-  await expect(savedCard(page, version)).toContainText("Current Saved Version");
 }
 
 test.describe("saving versions", () => {
@@ -96,8 +57,8 @@ test.describe("saving versions", () => {
     await expect(historyTab(page)).toContainText("1");
   });
 
-  // #65: the "What changed?" message is stored but never shown.
-  test.fixme("Save signed version shows its message on the version card", async ({ page }) => {
+  // Regression test for #65: the "What changed?" message was stored but never shown.
+  test("Save signed version shows its message on the version card", async ({ page }) => {
     await typeInParagraph(page, 0, "INT. HOUSE - DAY");
     await saveWithMessage(page, "Opening scene");
     await expect(savedCard(page, "v0")).toContainText("Opening scene");
