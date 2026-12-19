@@ -21,13 +21,17 @@ import {
   paragraphText,
   parseStoredGenres,
   readParagraph,
-  reorderSceneParagraphs,
   updateParagraphText,
 } from "./project_document";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
 import { paragraphDeletion } from "./project_paragraph_deletion";
-import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
+import { insertionIndex, insertOperations, withNewIds } from "./project_paragraph_insertion";
+import {
+  moveSceneInStore,
+  removeDuplicateParagraphs,
+  sceneMoveDigests,
+} from "./project_paragraph_moves";
 import {
   insertParagraphAt,
   insertParagraphsAt,
@@ -510,10 +514,8 @@ export class LocalProject {
   }
 
   async insertParagraph(afterId: string, type: ScreenplayParagraph["type"]) {
-    const paragraphs = this.orderedParagraphs();
-    const afterIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === afterId);
     return this.insertEmptyParagraph(
-      afterIndex < 0 ? paragraphs.length : afterIndex + 1,
+      insertionIndex(this.orderedParagraphs(), afterId, 1),
       type,
       (paragraph) => ({ afterId, paragraph }),
     );
@@ -525,28 +527,12 @@ export class LocalProject {
    * logged as a signed insert of its text. Returns the new paragraphs' ids.
    */
   insertParagraphs(afterId: string, paragraphs: Omit<ScreenplayParagraph, "id">[]) {
-    const inserted = paragraphs.map((paragraph) => ({ id: crypto.randomUUID(), ...paragraph }));
+    const inserted = withNewIds(paragraphs);
     if (!inserted.length) return [];
-    const ordered = this.orderedParagraphs();
-    const afterIndex = ordered.findIndex((paragraph) => paragraph.get("id") === afterId);
-    const createdAt = new Date().toISOString();
-    this.logWhenSigned(
-      Promise.all(
-        inserted.map(async (paragraph, index) => ({
-          id: crypto.randomUUID(),
-          kind: "insert" as const,
-          paragraphId: paragraph.id,
-          after: await digest({ afterId: inserted[index - 1]?.id ?? afterId, paragraph }),
-          createdAt,
-        })),
-      ),
-    );
+    const index = insertionIndex(this.orderedParagraphs(), afterId, 1);
+    this.logWhenSigned(insertOperations(afterId, inserted, new Date().toISOString()));
     this.doc.transact(() => {
-      insertParagraphsAt(
-        this.paragraphStore,
-        afterIndex < 0 ? ordered.length : afterIndex + 1,
-        inserted.map(mapParagraph),
-      );
+      insertParagraphsAt(this.paragraphStore, index, inserted.map(mapParagraph));
     }, localOrigin);
     this.undoSteps.end();
     this.markActivity();
@@ -555,10 +541,8 @@ export class LocalProject {
 
   /** Inserts an empty paragraph directly before `beforeId`, or at the end if it is missing. */
   async insertParagraphBefore(beforeId: string, type: ScreenplayParagraph["type"]) {
-    const paragraphs = this.orderedParagraphs();
-    const beforeIndex = paragraphs.findIndex((paragraph) => paragraph.get("id") === beforeId);
     return this.insertEmptyParagraph(
-      beforeIndex < 0 ? paragraphs.length : beforeIndex,
+      insertionIndex(this.orderedParagraphs(), beforeId, 0),
       type,
       (paragraph) => ({ beforeId, paragraph }),
     );
@@ -591,20 +575,14 @@ export class LocalProject {
   }
 
   async moveScene(sceneId: string, beforeSceneId: string | null) {
-    const current = this.orderedParagraphs().map((paragraph) => ({
-      id: String(paragraph.get("id")),
-      type: String(paragraph.get("type")) as ScreenplayParagraph["type"],
-      text: paragraphText(paragraph),
-    }));
-    const reordered = reorderSceneParagraphs(current, sceneId, beforeSceneId);
-    if (reordered === current) return false;
+    const digests = await sceneMoveDigests(this.orderedParagraphs(), sceneId, beforeSceneId);
+    if (!digests) return false;
 
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind: "move",
       paragraphId: sceneId,
-      before: await digest(current.map((paragraph) => paragraph.id)),
-      after: await digest(reordered.map((paragraph) => paragraph.id)),
+      ...digests,
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
     this.doc.transact(() => {
