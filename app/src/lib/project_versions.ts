@@ -87,8 +87,7 @@ export const versionLabels = (checkpoints: Signed<Checkpoint>[]) => {
 export const checkpointVersion = (
   checkpoint: Signed<Checkpoint>,
   checkpoints: Signed<Checkpoint>[],
-) =>
-  versionLabels(checkpoints).get(checkpoint.payload.id) || storedLabel(checkpoint, 0);
+) => versionLabels(checkpoints).get(checkpoint.payload.id) || storedLabel(checkpoint, 0);
 
 export const checkpointBranchDepth = (checkpointId: string, checkpoints: Signed<Checkpoint>[]) => {
   const checkpoint = checkpoints.find((entry) => entry.payload.id === checkpointId);

@@ -156,3 +156,43 @@ test("a collaborator's restore changes the Current Saved Version for both writer
     await expect(editors(page)).toHaveText(V0);
   }
 });
+
+test("Both writers saving at the same moment get distinct version numbers (#350)", async ({
+  alice,
+  bob,
+}) => {
+  const bobPage = await sharedVersions(alice, bob);
+  const save = (page: Page) =>
+    page.evaluate(() => {
+      const editor = document.querySelector(".paragraph-editor");
+      const isMac = navigator.platform.toLowerCase().includes("mac");
+      editor?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "s",
+          ctrlKey: !isMac,
+          metaKey: isMac,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  const cardNumbers = (page: Page) =>
+    page
+      .locator(".provenance-feed .history-card:not(.history-card--working) strong")
+      .allTextContents();
+
+  for (let round = 0; round < 3; round += 1) {
+    await Promise.all([save(alice.page), save(bobPage)]);
+    await expect.poll(async () => (await cardNumbers(alice.page)).length).toBe(4 + round * 2);
+    await expect.poll(async () => (await cardNumbers(bobPage)).length).toBe(4 + round * 2);
+  }
+
+  await expect
+    .poll(async () => (await cardNumbers(alice.page)).sort())
+    .toEqual((await cardNumbers(bobPage)).sort());
+  const numbers = await cardNumbers(alice.page);
+  expect(new Set(numbers).size).toBe(numbers.length);
+  await alice.page.reload();
+  await historyTab(alice.page).click();
+  await expect.poll(async () => new Set(await cardNumbers(alice.page)).size).toBe(8);
+});
