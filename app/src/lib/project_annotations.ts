@@ -6,6 +6,16 @@ import type { Annotation, AnnotationAnchor, AnnotationEntry, TextDelta } from ".
 export const canDeleteAnnotation = (annotation: Signed<Annotation>, identityId?: string) =>
   annotation.author.id === identityId;
 
+/** The note `id` among `annotations` when `identityId` may delete it, otherwise undefined. */
+export const deletableAnnotation = (
+  annotations: AnnotationEntry[],
+  id: string,
+  identityId?: string,
+) => {
+  const annotation = annotations.find((candidate) => candidate.payload.id === id);
+  return annotation && canDeleteAnnotation(annotation, identityId) ? annotation : undefined;
+};
+
 /** A note where it currently sits: its author's payload at the position later edits moved it to. */
 export const anchoredAnnotation = (entry: AnnotationEntry): Annotation => {
   const anchor = entry.anchor?.payload;

@@ -4,6 +4,7 @@ import type { Signed } from "./identity";
 import {
   anchoredAnnotation,
   annotationsAfterEdit,
+  deletableAnnotation,
   replaceParagraphAnnotations,
 } from "./project_annotations";
 import type { Annotation } from "./project_types";
@@ -139,5 +140,18 @@ describe("replaceParagraphAnnotations", () => {
     replaceParagraphAnnotations(store, previous, [rain]);
 
     expect(store.toArray()).toEqual([rain, action, added]);
+  });
+});
+
+describe("deletableAnnotation", () => {
+  const theirs = signed(annotation("theirs", 5, 10, text), "them");
+
+  it("finds a note its author may delete", () => {
+    expect(deletableAnnotation([rain, theirs], "rain", "me")).toBe(rain);
+  });
+
+  it("is undefined for someone else's note or a missing one", () => {
+    expect(deletableAnnotation([rain, theirs], "theirs", "me")).toBeUndefined();
+    expect(deletableAnnotation([rain, theirs], "missing", "me")).toBeUndefined();
   });
 });

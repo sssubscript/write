@@ -1,4 +1,7 @@
 import type * as Y from "yjs";
+import type { ScreenplayParagraph } from "./fdx";
+import { digest } from "./identity";
+import { paragraphText, reorderSceneParagraphs } from "./project_document";
 import {
   ORDER_FIELD,
   orderedParagraphs,
@@ -71,4 +74,28 @@ export const removeDuplicateParagraphs = (store: ParagraphStore) => {
     removed++;
   }
   return removed;
+};
+
+const paragraphIds = (paragraphs: ScreenplayParagraph[]) => paragraphs.map(({ id }) => id);
+
+/**
+ * The digests of the paragraph order before and after moving the scene `sceneId` before the scene
+ * heading `beforeSceneId` (or to the end), for logging the move. Null when the move changes nothing.
+ */
+export const sceneMoveDigests = async (
+  paragraphs: Y.Map<unknown>[],
+  sceneId: string,
+  beforeSceneId: string | null,
+) => {
+  const current = paragraphs.map((paragraph) => ({
+    id: String(paragraph.get("id")),
+    type: String(paragraph.get("type")) as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+  }));
+  const reordered = reorderSceneParagraphs(current, sceneId, beforeSceneId);
+  if (reordered === current) return null;
+  return {
+    before: await digest(paragraphIds(current)),
+    after: await digest(paragraphIds(reordered)),
+  };
 };

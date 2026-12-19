@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
+import { digest } from "./identity";
 import { mapParagraph, paragraphText } from "./project_document";
-import { moveSceneInStore, removeDuplicateParagraphs } from "./project_paragraph_moves";
+import {
+  moveSceneInStore,
+  removeDuplicateParagraphs,
+  sceneMoveDigests,
+} from "./project_paragraph_moves";
 import { insertParagraphAt, orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
 
 const script: ScreenplayParagraph[] = [
@@ -211,5 +216,21 @@ describe("removeDuplicateParagraphs", () => {
     for (const doc of [a, b, c]) expect(ids(doc).filter((id) => id === "s3")).toHaveLength(1);
     expect(ids(a)).toEqual(ids(b));
     expect(ids(a)).toEqual(ids(c));
+  });
+});
+
+describe("sceneMoveDigests", () => {
+  it("digests the paragraph order before and after the move", async () => {
+    const [doc] = peers([1]);
+    const digests = await sceneMoveDigests(orderedParagraphs(store(doc)), "s3", "s1");
+    expect(digests).toEqual({
+      before: await digest(["s1", "p1", "s2", "p2", "s3"]),
+      after: await digest(["s3", "s1", "p1", "s2", "p2"]),
+    });
+  });
+
+  it("is null when the scene is already there", async () => {
+    const [doc] = peers([1]);
+    expect(await sceneMoveDigests(orderedParagraphs(store(doc)), "s1", "s2")).toBeNull();
   });
 });
