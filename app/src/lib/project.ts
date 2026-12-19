@@ -727,6 +727,7 @@ export class LocalProject {
         annotations: this.snapshot().annotations,
       },
     });
+    console.log("DBG358", kind, JSON.stringify({ cur: plan.current?.payload.stateHash, pay: plan.payload?.stateHash, curState: findCheckpointDbg(this), state: { paragraphs: this.snapshot().paragraphs, annotations: this.snapshot().annotations } }));
     return plan.payload ? this.saveVersion(plan.payload) : this.keepCurrentVersion(plan.current);
   }
 
@@ -757,6 +758,7 @@ export class LocalProject {
   }
 
   private markSaved() {
+    console.log("DBG358 saved");
     this.hasUnsavedChanges = false;
     this.emit();
   }
@@ -769,6 +771,7 @@ export class LocalProject {
   // edits restart the idle timer without marking the script unsaved.
   private markActivity({ contentChanged = true } = {}) {
     if (contentChanged) this.hasUnsavedChanges = true;
+    console.log("DBG358 activity", contentChanged, new Error().stack?.split("\n").slice(2, 5).join(" | "));
     this.emit();
     this.clearIdleCommitTimer();
     this.idleCommitTimer = setTimeout(() => {
@@ -864,3 +867,6 @@ export class LocalProject {
     this.doc.destroy();
   }
 }
+
+// biome-ignore lint: debug
+const findCheckpointDbg = (p: any) => { const id = p.meta.get("currentVersionId"); return p.checkpointStore.toArray().find((c: any) => c.payload.id === id)?.payload.state; };
