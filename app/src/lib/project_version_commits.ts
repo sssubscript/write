@@ -46,6 +46,15 @@ export const planVersion = async (
   };
 };
 
+/** The current version, when the script `state` matches it. */
+export const currentVersionMatching = async (
+  stores: VersionStores,
+  state: VersionRequest["state"],
+) => {
+  const current = findCheckpoint(stores.checkpointStore.toArray(), currentVersionIdOf(stores.meta));
+  return current && current.payload.stateHash === (await digest(state)) ? current : undefined;
+};
+
 /** Adds a signed version and makes it the current one. Call inside a transaction. */
 export const recordVersion = (stores: VersionStores, version: Signed<Checkpoint>) => {
   stores.checkpointStore.push([version]);

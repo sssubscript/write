@@ -14,6 +14,7 @@ import {
   replaceParagraphAnnotations,
 } from "./project_annotations";
 import { auditSignatures } from "./project_audit";
+import { autoSaveDelay, changesCurrentVersion, changesScript } from "./project_auto_save";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
@@ -54,6 +55,7 @@ import type {
 import { UndoSteps } from "./project_undo_steps";
 import {
   findRestorableVersion,
+  currentVersionMatching,
   planVersion,
   recordVersion,
   restoreVersion,
@@ -138,6 +140,8 @@ export class LocalProject {
   private signingOperations = new Set<Promise<void>>();
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
+  // Counts this writer's edits, so a check that awaits can tell whether the script changed meanwhile.
+  private activityCount = 0;
   // The version a collaborator last checked out, until this writer dismisses the notice.
   private collaboratorRestore: string | null = null;
   // How many transactions from collaborators have changed the paragraphs.
@@ -182,6 +186,7 @@ export class LocalProject {
     );
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
     this.doc.on("afterTransaction", this.countRemoteParagraphChange);
+    this.doc.on("afterTransaction", this.followCollaboratorSaving);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
     this.meta.observe(this.noticeCollaboratorRestore);
@@ -239,6 +244,26 @@ export class LocalProject {
     if (!transaction.local && transaction.changedParentTypes.has(this.paragraphStore))
       this.remoteParagraphChanges++;
   };
+
+  /**
+   * Writers who pause together should save one automatic version between them. A collaborator's
+   * edit restarts a pending automatic save, so every writer's pause starts at the room's last
+   * edit, and a collaborator's version that matches this writer's script leaves nothing unsaved.
+   */
+  private followCollaboratorSaving = (transaction: Y.Transaction) => {
+    if (this.idleCommitTimer && changesScript(transaction, this.versionStores))
+      this.scheduleIdleCommit();
+    if (this.hasUnsavedChanges && changesCurrentVersion(transaction, this.meta))
+      void this.adoptMatchingVersion();
+  };
+
+  private async adoptMatchingVersion() {
+    const activity = this.activityCount;
+    const current = await currentVersionMatching(this.versionStores, this.versionState());
+    if (!current || activity !== this.activityCount) return;
+    this.clearIdleCommitTimer();
+    this.keepCurrentVersion(current);
+  }
 
   // A collaborator's checkout replaced the script, so this writer's undo history no longer applies.
   private noticeCollaboratorRestore = (event: Y.YMapEvent<string>, transaction: Y.Transaction) => {
@@ -722,13 +747,15 @@ export class LocalProject {
       kind,
       message,
       operationCount: this.operationStore.length,
-      state: {
-        paragraphs: this.snapshot().paragraphs,
-        annotations: this.snapshot().annotations,
-      },
+      state: this.versionState(),
     });
-    console.log("DBG358", kind, JSON.stringify({ cur: plan.current?.payload.stateHash, pay: plan.payload?.stateHash, curState: findCheckpointDbg(this), state: { paragraphs: this.snapshot().paragraphs, annotations: this.snapshot().annotations } }));
     return plan.payload ? this.saveVersion(plan.payload) : this.keepCurrentVersion(plan.current);
+  }
+
+  /** The paragraphs and notes a version records. */
+  private versionState() {
+    const { paragraphs, annotations } = this.snapshot();
+    return { paragraphs, annotations };
   }
 
   private async saveVersion(payload: Checkpoint) {
@@ -758,7 +785,6 @@ export class LocalProject {
   }
 
   private markSaved() {
-    console.log("DBG358 saved");
     this.hasUnsavedChanges = false;
     this.emit();
   }
@@ -770,14 +796,21 @@ export class LocalProject {
   // Versions record paragraphs and annotations only, so title and details
   // edits restart the idle timer without marking the script unsaved.
   private markActivity({ contentChanged = true } = {}) {
+    this.activityCount++;
     if (contentChanged) this.hasUnsavedChanges = true;
-    console.log("DBG358 activity", contentChanged, new Error().stack?.split("\n").slice(2, 5).join(" | "));
     this.emit();
+    this.scheduleIdleCommit();
+  }
+
+  private scheduleIdleCommit() {
     this.clearIdleCommitTimer();
-    this.idleCommitTimer = setTimeout(() => {
-      this.idleCommitTimer = null;
-      void this.commit("Saved automatically", "auto");
-    }, 10_000);
+    this.idleCommitTimer = setTimeout(
+      () => {
+        this.idleCommitTimer = null;
+        void this.commit("Saved automatically", "auto");
+      },
+      autoSaveDelay(this.doc.clientID, this.collaboration.roomClientIds()),
+    );
   }
 
   private clearIdleCommitTimer() {
@@ -867,6 +900,3 @@ export class LocalProject {
     this.doc.destroy();
   }
 }
-
-// biome-ignore lint: debug
-const findCheckpointDbg = (p: any) => { const id = p.meta.get("currentVersionId"); return p.checkpointStore.toArray().find((c: any) => c.payload.id === id)?.payload.state; };
