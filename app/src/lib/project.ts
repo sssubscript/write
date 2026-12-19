@@ -134,6 +134,7 @@ export class LocalProject {
   private snapshotCache: ProjectSnapshot | null = null;
   private pendingEdits = new PendingEdits();
   private committingEdits = new Map<string, Promise<void>>();
+  private committing: Promise<unknown> = Promise.resolve();
   private signingOperations = new Set<Promise<void>>();
   private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
   private hasUnsavedChanges = false;
@@ -704,8 +705,19 @@ export class LocalProject {
     return this.commit(message, "auto");
   }
 
-  async commit(message: string, kind: Checkpoint["kind"] = "manual") {
+  /**
+   * Saves a version after any save already in progress, so overlapping saves (the keyboard
+   * shortcut, the save dialog, the save before a history preview) each see the one before and
+   * get their own version number.
+   */
+  commit(message: string, kind: Checkpoint["kind"] = "manual") {
     if (kind === "manual") this.clearIdleCommitTimer();
+    const commit = this.committing.then(() => this.commitNow(message, kind));
+    this.committing = commit.catch(() => undefined);
+    return commit;
+  }
+
+  private async commitNow(message: string, kind: Checkpoint["kind"]) {
     const plan = await planVersion(this.versionStores, {
       kind,
       message,

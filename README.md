@@ -186,7 +186,7 @@ If you go back to an older version and edit from it, the new versions start a br
 
 Each card says where the version came from: **Initial Version**, **After vN** for a main-line version, or **Branched from vN** for a branch version, including one saved from another branch version (for example, **Branched from v0.0**). The version you're working from shows **Current Saved Version** instead, so a new branch version you just saved has no "Branched from" label until you save past it. Branch versions are indented in the list.
 
-In a shared draft, every writer's saves share one numbering, and the next number is the next free one in the History everyone sees. Two writers who save at the same moment can both get the same number, so History shows two cards with that number ([#350](https://github.com/sssubscript/write/issues/350)).
+In a shared draft, every writer's saves share one numbering, and the next number is the next free one in the History everyone sees. Two writers can save at the same moment, or one can save while offline, before either sees the other's version. Both versions are kept and every number stays unique: the version that synced first keeps its number, and the other is numbered as if it had been saved from the same starting point after the first one, usually as a branch (for example, `v1.0` branched from `v1` when both writers saved from `v1`).
 
 ### Previewing and restoring a version
 

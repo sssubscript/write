@@ -41,15 +41,46 @@ export const nextVersionLabel = (currentVersion: string | null, savedVersions: s
   return `v${current.primary}.${nextBranch}`;
 };
 
+const nextMainLineLabel = (labels: string[]) =>
+  `v${Math.max(-1, ...labels.map((label) => parseVersion(label)?.primary ?? -1)) + 1}`;
+
+/** The label a version was saved with, or its position for versions saved before labels. */
+const storedLabel = (checkpoint: Signed<Checkpoint>, index: number) =>
+  checkpoint.payload.version || `v${index}`;
+
+const labelCache = new WeakMap<Signed<Checkpoint>[], Map<string, string>>();
+
+/**
+ * Every version's label, by id. Two writers saving at the same moment, or a writer saving while
+ * offline, can each label a version with the same number before seeing the other's. The first
+ * version in the shared list keeps the number, and a later one is numbered as if it had been
+ * saved after the versions before it: from its parent, usually as a branch. Every writer's list
+ * is in the same order once synced, so every writer shows the same labels, and a version added
+ * at the end never changes the labels before it.
+ */
+export const versionLabels = (checkpoints: Signed<Checkpoint>[]) => {
+  const cached = labelCache.get(checkpoints);
+  if (cached) return cached;
+  const labels = new Map<string, string>();
+  const used = new Set<string>();
+  checkpoints.forEach((entry, index) => {
+    let label = storedLabel(entry, index);
+    if (used.has(label)) {
+      const parentLabel = (entry.payload.parent && labels.get(entry.payload.parent)) || null;
+      label = nextVersionLabel(parentLabel, [...used]);
+      if (used.has(label)) label = nextMainLineLabel([...used]);
+    }
+    used.add(label);
+    labels.set(entry.payload.id, label);
+  });
+  labelCache.set(checkpoints, labels);
+  return labels;
+};
+
 export const checkpointVersion = (
   checkpoint: Signed<Checkpoint>,
   checkpoints: Signed<Checkpoint>[],
-) =>
-  checkpoint.payload.version ||
-  `v${Math.max(
-    0,
-    checkpoints.findIndex((entry) => entry.payload.id === checkpoint.payload.id),
-  )}`;
+) => versionLabels(checkpoints).get(checkpoint.payload.id) || storedLabel(checkpoint, 0);
 
 export const checkpointBranchDepth = (checkpointId: string, checkpoints: Signed<Checkpoint>[]) => {
   const checkpoint = checkpoints.find((entry) => entry.payload.id === checkpointId);

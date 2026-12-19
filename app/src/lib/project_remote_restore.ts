@@ -1,6 +1,6 @@
 import type * as Y from "yjs";
 import type { VersionStores } from "./project_version_commits";
-import { findCheckpoint } from "./project_versions";
+import { checkpointVersion, findCheckpoint } from "./project_versions";
 
 /**
  * The label of the saved version a collaborator checked out with Edit from here in `transaction`,
@@ -17,6 +17,7 @@ export const collaboratorRestoredVersion = (
   const previous = event.changes.keys.get("currentVersionId")?.oldValue;
   const current = stores.meta.get("currentVersionId");
   if (!previous || !current || previous === current) return null;
-  const version = findCheckpoint(stores.checkpointStore.toArray(), current);
-  return version ? version.payload.version || "an earlier version" : null;
+  const checkpoints = stores.checkpointStore.toArray();
+  const version = findCheckpoint(checkpoints, current);
+  return version ? checkpointVersion(version, checkpoints) : null;
 };
