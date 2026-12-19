@@ -50,7 +50,19 @@ describe("versionLabels", () => {
     expect([...versionLabels(checkpoints).values()]).toEqual(["v0", "v1", "v0.0", "v2", "v0.1"]);
   });
 
-  it("avoids labels saved later in the list and numbers orphans on the main line", () => {
+  it("never relabels earlier versions when one is added at the end", () => {
+    const checkpoints = [
+      version("a", null, "v0"),
+      version("b", "a", "v1"),
+      version("c", "a", "v1"),
+    ];
+    const before = [...versionLabels(checkpoints).values()];
+    const after = [...versionLabels([...checkpoints, version("d", "c", "v0.3")]).values()];
+    expect(after.slice(0, 3)).toEqual(before);
+    expect(after).toEqual(["v0", "v1", "v0.0", "v0.3"]);
+  });
+
+  it("numbers a repeated label without a known parent on the main line", () => {
     const checkpoints = [
       version("a", null, "v0"),
       version("b", null, "v0"),

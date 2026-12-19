@@ -53,30 +53,23 @@ const labelCache = new WeakMap<Signed<Checkpoint>[], Map<string, string>>();
 /**
  * Every version's label, by id. Two writers saving at the same moment, or a writer saving while
  * offline, can each label a version with the same number before seeing the other's. The first
- * version in the shared list keeps the number, and each later one is numbered as if it had been
- * saved after seeing the others: from its parent, usually as a branch. Every writer's list is in
- * the same order once synced, so every writer shows the same labels.
+ * version in the shared list keeps the number, and a later one is numbered as if it had been
+ * saved after the versions before it: from its parent, usually as a branch. Every writer's list
+ * is in the same order once synced, so every writer shows the same labels, and a version added
+ * at the end never changes the labels before it.
  */
 export const versionLabels = (checkpoints: Signed<Checkpoint>[]) => {
   const cached = labelCache.get(checkpoints);
   if (cached) return cached;
   const labels = new Map<string, string>();
-  const claimed = new Set<string>();
-  const duplicates = new Set<string>();
+  const used = new Set<string>();
   checkpoints.forEach((entry, index) => {
-    const label = storedLabel(entry, index);
-    if (claimed.has(label)) duplicates.add(entry.payload.id);
-    else claimed.add(label);
-  });
-  const used = new Set(claimed);
-  checkpoints.forEach((entry, index) => {
-    if (!duplicates.has(entry.payload.id)) {
-      labels.set(entry.payload.id, storedLabel(entry, index));
-      return;
+    let label = storedLabel(entry, index);
+    if (used.has(label)) {
+      const parentLabel = (entry.payload.parent && labels.get(entry.payload.parent)) || null;
+      label = nextVersionLabel(parentLabel, [...used]);
+      if (used.has(label)) label = nextMainLineLabel([...used]);
     }
-    const parentLabel = (entry.payload.parent && labels.get(entry.payload.parent)) || null;
-    let label = nextVersionLabel(parentLabel, [...used]);
-    if (used.has(label)) label = nextMainLineLabel([...used]);
     used.add(label);
     labels.set(entry.payload.id, label);
   });
