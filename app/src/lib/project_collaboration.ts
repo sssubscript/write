@@ -110,6 +110,11 @@ export class ProjectCollaboration {
     });
   }
 
+  /** The client ids of every writer in the joined room, this one included; empty while local. */
+  roomClientIds(): number[] {
+    return this.provider ? [...this.provider.awareness.getStates().keys()] : [];
+  }
+
   presences(): CollaboratorPresence[] {
     if (!this.provider) return [];
     return remotePresencesFrom(this.provider.awareness.getStates(), this.doc.clientID);
