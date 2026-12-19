@@ -57,6 +57,20 @@ test.describe("saving versions", () => {
     await expect(historyTab(page)).toContainText("1");
   });
 
+  test("Enter in the What changed? field saves the version and closes the dialog (#351)", async ({
+    page,
+  }) => {
+    await typeInParagraph(page, 0, "INT. HOUSE - DAY");
+    await page.getByRole("button", { name: "Save signed version" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByPlaceholder("What changed?").fill("Opening scene");
+    await dialog.getByPlaceholder("What changed?").press("Enter");
+
+    await expect(dialog).toBeHidden();
+    await expect(savedCards(page)).toHaveCount(1);
+    await expect(savedCard(page, "v0")).toContainText("Current Saved Version");
+  });
+
   // Regression test for #65: the "What changed?" message was stored but never shown.
   test("Save signed version shows its message on the version card", async ({ page }) => {
     await typeInParagraph(page, 0, "INT. HOUSE - DAY");

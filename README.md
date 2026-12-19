@@ -161,10 +161,18 @@ Write keeps a signed history of saved versions for each script. Open the **Histo
 A version holds the script text and its notes at the moment it was saved. Versions are saved in three ways:
 
 - **Automatically**, 10 seconds after you stop editing. An automatic save is skipped when nothing has changed since the current version.
-- With **Save signed version** at the bottom of the side panel, or **Save version** in the **•••** menu. Both open a dialog where you can type an optional "What changed?" message. A manual save always creates a version, even when nothing has changed.
+- With **Save signed version** at the bottom of the side panel, or **Save version** in the **•••** menu. Both open a dialog where you can type an optional "What changed?" message, then press Enter or click **Save version**. A manual save always creates a version, even when nothing has changed.
 - With **Ctrl+S** (**Cmd+S** on macOS), which saves a version right away without the dialog.
 
-While you're previewing an older version, Ctrl/Cmd+S does nothing, and the save buttons save your current text, not the version on screen.
+While you're previewing an older version, Ctrl/Cmd+S does nothing, and the save buttons save your current text, not the version on screen. The preview stays open: the new version holds your current text and appears in History while the toolbar still says you're viewing the older one.
+
+**The "What changed?" message.** A version's message is shown on its card, above the line that says how it was saved ("Saved manually" or "Saved automatically") and how many signed changes it holds. There is no length limit, and a long message wraps in full on the card, so a very long message makes a very tall card. Saves you don't type a message for are labelled for you:
+
+- **Ctrl/Cmd+S** saves "Saved with keyboard shortcut", which shows on the card as its message.
+- Clicking a card while you have unsaved edits saves them first as "Saved before viewing history", which also shows on the card (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
+- Automatic saves, and dialog saves with an empty message, show no message line, only "Saved automatically" or "Saved manually".
+
+**The Save signed version dialog.** Click **Save version** to save. Pressing Enter in the message field does nothing yet ([#351](https://github.com/sssubscript/write/issues/351)), and Ctrl/Cmd+S is ignored while any dialog is open, including this one. Press Escape or click **Cancel** to close the dialog without saving: the message you typed is kept and is still in the field the next time the dialog opens.
 
 ### The working card
 
@@ -174,9 +182,11 @@ When you have edits that aren't in a saved version yet, a **Current Working Vers
 
 Versions on the main line are numbered `v0`, `v1`, `v2`, and so on.
 
-If you go back to an older version and edit from it, the new versions start a branch numbered `vN.M` after the version you started from. For example, editing from `v0` while `v1` exists saves `v0.0`, then `v0.1`, and so on. Editing from a branch version, such as `v0.0`, adds another `v0.M` version to the same branch (`v0.2` here) rather than a deeper level.
+If you go back to an older version and edit from it, the new versions start a branch numbered `vN.M` after the version you started from. For example, editing from `v0` while `v1` exists saves `v0.0`, then `v0.1`, and so on. Editing from a branch version adds another `v0.M` version to the same branch rather than a deeper level, and always takes the next free number on that branch: **Edit from here** on `v0.0` while `v0.1` exists saves `v0.2`. Editing from the newest main-line version continues the main line instead of branching, so editing from `v2` while `v0.0` and `v1.0` exist saves `v3`.
 
-Each card says where the version came from: **Initial Version**, **After vN** for the next version on the same line, or **Branched from vN** for a branch version. Branch versions are indented in the list.
+Each card says where the version came from: **Initial Version**, **After vN** for a main-line version, or **Branched from vN** for a branch version, including one saved from another branch version (for example, **Branched from v0.0**). The version you're working from shows **Current Saved Version** instead, so a new branch version you just saved has no "Branched from" label until you save past it. Branch versions are indented in the list.
+
+In a shared draft, every writer's saves share one numbering, and the next number is the next free one in the History everyone sees. Two writers who save at the same moment can both get the same number, so History shows two cards with that number ([#350](https://github.com/sssubscript/write/issues/350)).
 
 ### Previewing and restoring a version
 

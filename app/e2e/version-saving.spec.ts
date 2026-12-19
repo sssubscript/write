@@ -145,15 +145,6 @@ test.describe("Save signed version dialog", () => {
     await expect(savedCard(page, "v0")).toContainText("Opening scene");
   });
 
-  // #351: Enter in the Save signed version dialog does nothing.
-  test.fixme("Enter in the message field saves the version (#351)", async ({ page }) => {
-    await saveButton(page).click();
-    await messageInput(page).fill("Opening scene");
-    await page.keyboard.press("Enter");
-    await expect(saveDialog(page)).toBeHidden();
-    await expect(savedCard(page, "v0")).toContainText("Opening scene");
-  });
-
   test("saving while previewing keeps the preview and saves the live text", async ({ page }) => {
     await saveWithShortcut(page, "v0");
     await typeInParagraph(page, 0, " LATER");
