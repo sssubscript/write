@@ -161,7 +161,7 @@ Write keeps a signed history of saved versions for each script. Open the **Histo
 A version holds the script text and its notes at the moment it was saved. Versions are saved in three ways:
 
 - **Automatically**, 10 seconds after you stop editing. An automatic save is skipped when nothing has changed since the current version.
-- With **Save signed version** at the bottom of the side panel, or **Save version** in the **•••** menu. Both open a dialog where you can type an optional "What changed?" message. A manual save always creates a version, even when nothing has changed.
+- With **Save signed version** at the bottom of the side panel, or **Save version** in the **•••** menu. Both open a dialog where you can type an optional "What changed?" message, then press Enter or click **Save version**. A manual save always creates a version, even when nothing has changed.
 - With **Ctrl+S** (**Cmd+S** on macOS), which saves a version right away without the dialog.
 
 While you're previewing an older version, Ctrl/Cmd+S does nothing, and the save buttons save your current text, not the version on screen.
