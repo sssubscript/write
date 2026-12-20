@@ -175,7 +175,10 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
           scripts={session.scripts}
           projectId={session.projectId}
           workingVersionLabel={history.workingVersionLabel}
-          onPickScene={panels.closeDrawer}
+          onPickScene={(sceneId) => {
+            panels.closeDrawer();
+            if (mode === "write" && !history.isHistoryPreview) focusRequest.focusParagraph(sceneId);
+          }}
           onSwitchScript={(projectId) => {
             panels.closeDrawer();
             session.switchScript(projectId, exitPreview);

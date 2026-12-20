@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import type { LocalProject } from "../lib/project";
 
@@ -11,6 +11,46 @@ const scrollToParagraph = (paragraphId: string) =>
   document
     .getElementById(`paragraph-${paragraphId}`)
     ?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+const sceneButton = (sceneId: string) =>
+  document.querySelector<HTMLButtonElement>(
+    `.scene-list button[data-scene-id="${CSS.escape(sceneId)}"]`,
+  );
+
+/** Where Alt+ArrowUp/Down moves a scene: the scene to land before, or undefined at the edge. */
+const keyboardMoveTarget = (scenes: ScreenplayParagraph[], index: number, step: -1 | 1) => {
+  if (step === -1) return index > 0 ? scenes[index - 1].id : undefined;
+  return index < scenes.length - 1 ? (scenes[index + 2]?.id ?? null) : undefined;
+};
+
+/** Alt+ArrowUp/Down reordering of a focused scene, announced through a live region. */
+function useSceneKeyboardMove(project: LocalProject | null, scenes: ScreenplayParagraph[]) {
+  const [announcement, setAnnouncement] = useState("");
+  const refocusSceneId = useRef<string | null>(null);
+
+  // Moving a scene re-renders the list, which can drop focus from the moved button.
+  useEffect(() => {
+    const sceneId = refocusSceneId.current;
+    if (!sceneId || !scenes.some((scene) => scene.id === sceneId)) return;
+    refocusSceneId.current = null;
+    sceneButton(sceneId)?.focus();
+  }, [scenes]);
+
+  const move = async (scene: ScreenplayParagraph, index: number, step: -1 | 1) => {
+    const beforeSceneId = keyboardMoveTarget(scenes, index, step);
+    if (beforeSceneId === undefined) {
+      setAnnouncement(`${sceneLabel(scene, index)} is already ${step === -1 ? "first" : "last"}.`);
+      return;
+    }
+    if (!project || !(await project.moveScene(scene.id, beforeSceneId))) return;
+    refocusSceneId.current = scene.id;
+    setAnnouncement(
+      `Moved ${sceneLabel(scene, index)} to position ${index + step + 1} of ${scenes.length}.`,
+    );
+  };
+
+  return { announcement, move };
+}
 
 const DropIndicator = () => <span className="scene-drop-indicator" aria-hidden="true" />;
 
@@ -69,9 +109,11 @@ export function SceneList({
   project: LocalProject | null;
   scenes: ScreenplayParagraph[];
   isHistoryPreview: boolean;
-  onPick?: () => void;
+  onPick?: (sceneId: string) => void;
 }) {
   const drag = useSceneDrag(project, scenes);
+  const keyboardMove = useSceneKeyboardMove(project, scenes);
+  const instructionsId = useId();
 
   return (
     <nav className="scene-list" aria-label="Scenes">
@@ -81,14 +123,22 @@ export function SceneList({
           <button
             className={drag.draggedSceneId === scene.id ? "is-dragging" : ""}
             type="button"
+            data-scene-id={scene.id}
+            aria-describedby={isHistoryPreview ? undefined : instructionsId}
             draggable={!isHistoryPreview}
             onDragStart={(event) => drag.start(scene, event)}
             onDragOver={(event) => drag.preview(scene, event)}
             onDrop={drag.complete}
             onDragEnd={drag.cancel}
+            onKeyDown={(event) => {
+              if (isHistoryPreview || !event.altKey) return;
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              void keyboardMove.move(scene, index, event.key === "ArrowUp" ? -1 : 1);
+            }}
             onClick={() => {
               scrollToParagraph(scene.id);
-              onPick?.();
+              onPick?.(scene.id);
             }}
           >
             <span>{String(index + 1).padStart(2, "0")}</span>
@@ -97,6 +147,13 @@ export function SceneList({
         </div>
       ))}
       {drag.showsIndicatorBefore(null) && <DropIndicator />}
+      <p id={instructionsId} className="visually-hidden">
+        Press Enter to edit at this scene. Press Alt+Up Arrow or Alt+Down Arrow to move it, or drag
+        it.
+      </p>
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {keyboardMove.announcement}
+      </p>
     </nav>
   );
 }

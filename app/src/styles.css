@@ -142,6 +142,7 @@
 .scene-list button:hover { background: #212b39; color: #fff; }
 .scene-list button span { color: #637083; font: 12px ui-monospace, monospace; }
 .scene-list button.is-dragging { opacity: .3; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scene-drop-indicator { display: block; height: 3px; margin: 2px 8px; border-radius: 999px; background: #80d5c4; box-shadow: 0 0 0 1px #b8f0e566; }
 .script-list button.is-active { background: #263b3a; color: #d9f2ec; }
 .script-list .script-list__new { display: flex; align-items: center; gap: 7px; margin: 10px 4px; padding: 9px; border: 1px dashed #46615f; color: #87cfc1; }
