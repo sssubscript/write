@@ -34,6 +34,7 @@ import { useProjectSnapshot } from "./hooks/useProjectSnapshot";
 import { useScreenplayEditing } from "./hooks/useScreenplayEditing";
 import { useToolShortcuts } from "./hooks/useToolShortcuts";
 import { createAnalytics, persistFirstTouch } from "./lib/analytics";
+import { focusParagraphEditor } from "./lib/caret";
 import { mergeConfig, type WriteConfig } from "./lib/config";
 import type { EditorMode } from "./lib/editor_mode";
 import { configureStalledOpenRecovery } from "./lib/indexeddb_open";
@@ -177,7 +178,9 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
           workingVersionLabel={history.workingVersionLabel}
           onPickScene={(sceneId) => {
             panels.closeDrawer();
-            if (mode === "write" && !history.isHistoryPreview) focusRequest.focusParagraph(sceneId);
+            // Without scrolling, so the list's smooth scroll to the heading is not cut short.
+            if (mode === "write" && !history.isHistoryPreview)
+              focusParagraphEditor(sceneId, false, true);
           }}
           onSwitchScript={(projectId) => {
             panels.closeDrawer();

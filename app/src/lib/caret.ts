@@ -27,12 +27,16 @@ const paragraphBoundary = (input: HTMLElement, atEnd: boolean) => {
 
 /**
  * Focuses the editor and puts the caret at the start (or, with `atEnd`, the end) of a paragraph;
- * false if the paragraph is not rendered yet.
+ * false if the paragraph is not rendered yet. `preventScroll` leaves scrolling to the caller.
  */
-export const focusParagraphEditor = (paragraphId: string, atEnd: boolean) => {
+export const focusParagraphEditor = (
+  paragraphId: string,
+  atEnd: boolean,
+  preventScroll = false,
+) => {
   const input = paragraphEditor(paragraphId);
   if (!input) return false;
-  input.closest<HTMLElement>(".screenplay-editable")?.focus();
+  input.closest<HTMLElement>(".screenplay-editable")?.focus({ preventScroll });
   selectOnly(paragraphBoundary(input, atEnd));
   return true;
 };
