@@ -1,7 +1,7 @@
 import type * as Y from "yjs";
 import type { Signed } from "./identity";
-import { currentVersionMatching, type VersionStores } from "./project_version_commits";
 import type { Checkpoint } from "./project_types";
+import { currentVersionMatching, type VersionStores } from "./project_version_commits";
 
 /** How long a writer pauses before the script saves automatically. */
 export const autoSaveDelayMs = 10_000;

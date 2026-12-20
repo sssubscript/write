@@ -787,7 +787,6 @@ export class LocalProject {
     this.autoSave.noteActivity();
   }
 
-
   audit() {
     return auditSignatures(
       {

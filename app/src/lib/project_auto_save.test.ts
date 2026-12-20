@@ -2,9 +2,15 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { defaultConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
-import { type DeviceIdentity, loadIdentity } from "./identity";
+import { type DeviceIdentity, digest, loadIdentity, type Signed } from "./identity";
 import { LocalProject } from "./project";
-import { autoSaveDelay, autoSaveDelayMs, collaboratorAutoSaveDelayMs } from "./project_auto_save";
+import {
+  AutoSave,
+  autoSaveDelay,
+  autoSaveDelayMs,
+  collaboratorAutoSaveDelayMs,
+} from "./project_auto_save";
+import type { Checkpoint } from "./project_types";
 
 // Every writer in a test joins the same room, whose awareness lists all their client ids.
 const room = vi.hoisted(() => ({ states: new Map<number, Record<string, unknown>>() }));
@@ -171,5 +177,117 @@ describe("automatic saves in a shared draft", () => {
     await vi.waitFor(() => expect(bob.snapshot().hasUnsavedChanges).toBe(false));
     expect(await bob.saveWorkingCopy()).toBe(aliceVersion);
     expect(versions(bob)).toBe(2);
+  });
+});
+
+describe("AutoSave", () => {
+  const state = { paragraphs: script, annotations: [] };
+  const versionOf = async (versionState: typeof state) =>
+    ({
+      payload: { id: crypto.randomUUID(), stateHash: await digest(versionState) },
+    }) as Signed<Checkpoint>;
+
+  const setup = ({ unsaved = true } = {}) => {
+    const doc = new Y.Doc();
+    const stores = {
+      meta: doc.getMap<string>("meta"),
+      paragraphStore: doc.getArray<Y.Map<unknown>>("paragraphs"),
+      annotationStore: doc.getArray<never>("annotations"),
+      checkpointStore: doc.getArray<Signed<Checkpoint>>("checkpoints"),
+    };
+    const save = vi.fn();
+    const keep = vi.fn();
+    const autoSave = new AutoSave({
+      stores,
+      clientId: () => 5,
+      roomClientIds: () => [5],
+      hasUnsavedChanges: () => unsaved,
+      versionState: () => state,
+      save,
+      keep,
+    });
+    doc.on("afterTransaction", autoSave.follow);
+    /** Applies `change` as a collaborator's transaction. */
+    const remote = (change: () => void) => Y.transact(doc, change, "peer", false);
+    /** Records a collaborator's version and makes it the current one. */
+    const recordRemote = (version: Signed<Checkpoint>) =>
+      remote(() => {
+        stores.checkpointStore.push([version]);
+        stores.meta.set("currentVersionId", version.payload.id);
+      });
+    /** Records a collaborator's version of `versionState`. */
+    const remoteVersion = async (versionState: typeof state) => {
+      const version = await versionOf(versionState);
+      recordRemote(version);
+      return version;
+    };
+    return { doc, stores, autoSave, save, keep, remote, recordRemote, remoteVersion };
+  };
+
+  it("saves once the writer pauses, and not after a cancel", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { autoSave, save } = setup();
+    autoSave.noteActivity();
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs - 1);
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledOnce();
+
+    autoSave.noteActivity();
+    autoSave.cancel();
+    autoSave.cancel();
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs * 2);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("restarts a pending save when a collaborator changes the script", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { doc, stores, autoSave, save, remote } = setup();
+    remote(() => stores.paragraphStore.push([new Y.Map()]));
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs);
+    expect(save).not.toHaveBeenCalled();
+
+    autoSave.noteActivity();
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs - 1_000);
+    remote(() => stores.paragraphStore.push([new Y.Map()]));
+    doc.transact(() => stores.paragraphStore.push([new Y.Map()]));
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs - 1);
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a collaborator's version that matches the unsaved script", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { autoSave, save, keep, remoteVersion } = setup();
+    autoSave.noteActivity();
+    const version = await remoteVersion(state);
+    await vi.waitFor(() => expect(keep).toHaveBeenCalledWith(version));
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs * 2);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("ignores a collaborator's version that differs from the script", async () => {
+    const { keep, remoteVersion } = setup();
+    await remoteVersion({ paragraphs: [], annotations: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(keep).not.toHaveBeenCalled();
+  });
+
+  it("ignores a matching version once the writer has edited since", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { autoSave, save, keep, recordRemote } = setup();
+    recordRemote(await versionOf(state));
+    autoSave.noteActivity();
+    await vi.advanceTimersByTimeAsync(autoSaveDelayMs);
+    expect(keep).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("ignores collaborators' versions when nothing is unsaved", async () => {
+    const { keep, remoteVersion } = setup({ unsaved: false });
+    await remoteVersion(state);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(keep).not.toHaveBeenCalled();
   });
 });
