@@ -140,15 +140,19 @@ The selected genres appear as chips next to the title, followed by the logline. 
 
 ### Scenes
 
-The **Scenes** tab in the left panel lists every scene heading in the script, numbered in order. A scene heading with no text shows as "Untitled scene". Click a scene to scroll to it.
+The **Scenes** tab in the left panel lists every scene heading in the script. The list follows the script as you type: changing any element to **Scene heading** with the element-type select adds it to the list right away, labeled with the heading's full text. Long headings wrap onto more lines instead of being cut off. A scene heading that is empty or only spaces shows as "Untitled scene", and you can still pick and drag it like any other scene.
 
-To reorder scenes, **drag a scene** in the list:
+The numbers in the list (01, 02, …) are positions in the list, and they are recomputed after every move. They are not scene numbers stored in the script, and they are not exported to FDX.
+
+Click a scene to scroll the script so its heading is centered. Picking a scene only scrolls: it doesn't move the caret or focus, so click in the script to start typing there (see [#363](https://github.com/sssubscript/write/issues/363)). Picking works in Paged view, Single page, and Annotate mode, and while you preview a version from **History**, where the list shows the previewed version's scenes.
+
+To reorder scenes, **drag a scene** in the list with the mouse. There is no keyboard way to move a scene yet (see [#363](https://github.com/sssubscript/write/issues/363)).
 
 - The scene heading moves together with every paragraph after it, up to the next scene heading. Paragraphs before the first scene heading stay where they are.
 - Drop on the top half of a scene to place the dragged scene before it, or on the bottom half to place it after.
 - Press Escape to cancel a drag.
 
-A move is a signed edit, and **Cmd/Ctrl+Z** undoes it. Dragging is disabled while you preview a version from **History**.
+A move is a signed edit, and **Cmd/Ctrl+Z** undoes it: undo restores the previous scene order, and notes on the moved paragraphs stay attached to them. Dragging is disabled while you preview a version from **History**.
 
 Importing an FDX file or starting a new script switches the left panel to the **Scripts** tab (see [Scripts](#scripts)).
 
