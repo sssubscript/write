@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export type FdxParagraph = { type: string; text: string; uuid?: string };
 
@@ -299,4 +299,30 @@ export async function selectAnnotatable(
     },
     [from, to],
   );
+}
+
+/**
+ * Drives the scene list's native drag and drop with synthetic events sharing one DataTransfer,
+ * since Playwright's mouse does not start an HTML5 drag. The drop lands on the top or bottom
+ * half of `target`. `beforeDrop` runs between the dragover and the drop.
+ */
+export async function dragScene(
+  page: Page,
+  source: Locator,
+  target: Locator,
+  half: "top" | "bottom",
+  beforeDrop?: () => Promise<void>,
+) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  const box = await target.boundingBox();
+  if (!box) throw new Error("The drop target is not visible");
+  const point = {
+    clientX: box.x + box.width / 2,
+    clientY: box.y + (half === "top" ? box.height * 0.25 : box.height * 0.75),
+  };
+  await source.dispatchEvent("dragstart", { dataTransfer });
+  await target.dispatchEvent("dragover", { dataTransfer, ...point });
+  await beforeDrop?.();
+  await target.dispatchEvent("drop", { dataTransfer, ...point });
+  await source.dispatchEvent("dragend", { dataTransfer });
 }

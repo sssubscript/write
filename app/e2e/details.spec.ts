@@ -1,5 +1,12 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { fdxDocument, importFdx, openFreshDraft, paragraphs, renderedParagraphs } from "./helpers";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  dragScene,
+  fdxDocument,
+  importFdx,
+  openFreshDraft,
+  paragraphs,
+  renderedParagraphs,
+} from "./helpers";
 
 const titleInput = (page: Page) => page.getByLabel("Screenplay title");
 const detailsDialog = (page: Page) => page.getByRole("dialog", { name: "Screenplay details" });
@@ -261,32 +268,6 @@ async function openSceneScript(page: Page) {
   await scenesTab(page).click();
   await expect(scenesNav(page).getByRole("button")).toHaveCount(3);
   await expect.poll(() => renderedParagraphs(page)).toEqual(originalOrder);
-}
-
-/**
- * Drives the scene list's native drag and drop with synthetic events sharing one DataTransfer,
- * since Playwright's mouse does not start an HTML5 drag. The drop lands on the top or bottom
- * half of `target`. `beforeDrop` runs between the dragover and the drop.
- */
-async function dragScene(
-  page: Page,
-  source: Locator,
-  target: Locator,
-  half: "top" | "bottom",
-  beforeDrop?: () => Promise<void>,
-) {
-  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-  const box = await target.boundingBox();
-  if (!box) throw new Error("The drop target is not visible");
-  const point = {
-    clientX: box.x + box.width / 2,
-    clientY: box.y + (half === "top" ? box.height * 0.25 : box.height * 0.75),
-  };
-  await source.dispatchEvent("dragstart", { dataTransfer });
-  await target.dispatchEvent("dragover", { dataTransfer, ...point });
-  await beforeDrop?.();
-  await target.dispatchEvent("drop", { dataTransfer, ...point });
-  await source.dispatchEvent("dragend", { dataTransfer });
 }
 
 const auditCounts = async (page: Page) => {
