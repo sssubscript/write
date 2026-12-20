@@ -99,3 +99,16 @@ test("Alt+Arrow keys at either end of the list leave the order unchanged", async
   await page.keyboard.press("Space");
   expect(await sceneNames(page)).toEqual(before);
 });
+
+test("after a keyboard move, picking another scene keeps focus in the script", async ({ page }) => {
+  const scenes = await importScenes(page);
+  await scenes.getByRole("button", { name: /INT\. ROOM 3 - DAY/ }).focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(scenes.getByRole("status")).toContainText("position 2 of 12");
+
+  await scenes.getByRole("button", { name: /INT\. ROOM 9 - DAY/ }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("ZZZ ");
+  await expect(paragraphs(page).filter({ hasText: "ZZZ INT. ROOM 9 - DAY" })).toHaveCount(1);
+  await expect(page.locator(".screenplay-editable")).toBeFocused();
+});

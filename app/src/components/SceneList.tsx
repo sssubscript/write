@@ -26,14 +26,17 @@ const keyboardMoveTarget = (scenes: ScreenplayParagraph[], index: number, step: 
 /** Alt+ArrowUp/Down reordering of a focused scene, announced through a live region. */
 function useSceneKeyboardMove(project: LocalProject | null, scenes: ScreenplayParagraph[]) {
   const [announcement, setAnnouncement] = useState("");
-  const refocusSceneId = useRef<string | null>(null);
+  // The scene being moved and the position it lands at, to refocus it once the list shows it there.
+  const pendingMove = useRef<{ sceneId: string; index: number } | null>(null);
 
   // Moving a scene re-renders the list, which can drop focus from the moved button.
   useEffect(() => {
-    const sceneId = refocusSceneId.current;
-    if (!sceneId || !scenes.some((scene) => scene.id === sceneId)) return;
-    refocusSceneId.current = null;
-    sceneButton(sceneId)?.focus();
+    const pending = pendingMove.current;
+    if (!pending || scenes[pending.index]?.id !== pending.sceneId) return;
+    pendingMove.current = null;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !focused.closest(".scene-list")) return;
+    sceneButton(pending.sceneId)?.focus();
   }, [scenes]);
 
   const move = async (scene: ScreenplayParagraph, index: number, step: -1 | 1) => {
@@ -42,8 +45,13 @@ function useSceneKeyboardMove(project: LocalProject | null, scenes: ScreenplayPa
       setAnnouncement(`${sceneLabel(scene, index)} is already ${step === -1 ? "first" : "last"}.`);
       return;
     }
-    if (!project || !(await project.moveScene(scene.id, beforeSceneId))) return;
-    refocusSceneId.current = scene.id;
+    if (!project) return;
+    // Set before moving: the list can re-render with the new order before the move resolves.
+    pendingMove.current = { sceneId: scene.id, index: index + step };
+    if (!(await project.moveScene(scene.id, beforeSceneId))) {
+      pendingMove.current = null;
+      return;
+    }
     setAnnouncement(
       `Moved ${sceneLabel(scene, index)} to position ${index + step + 1} of ${scenes.length}.`,
     );
