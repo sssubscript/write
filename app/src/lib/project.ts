@@ -14,7 +14,7 @@ import {
   replaceParagraphAnnotations,
 } from "./project_annotations";
 import { auditSignatures } from "./project_audit";
-import { autoSaveDelay, changesCurrentVersion, changesScript } from "./project_auto_save";
+import { AutoSave } from "./project_auto_save";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
   mapParagraph,
@@ -54,7 +54,6 @@ import type {
 } from "./project_types";
 import { UndoSteps } from "./project_undo_steps";
 import {
-  currentVersionMatching,
   findRestorableVersion,
   planVersion,
   recordVersion,
@@ -138,10 +137,8 @@ export class LocalProject {
   private committingEdits = new Map<string, Promise<void>>();
   private committing: Promise<unknown> = Promise.resolve();
   private signingOperations = new Set<Promise<void>>();
-  private idleCommitTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly autoSave: AutoSave;
   private hasUnsavedChanges = false;
-  // Counts this writer's edits, so a check that awaits can tell whether the script changed meanwhile.
-  private activityCount = 0;
   // The version a collaborator last checked out, until this writer dismisses the notice.
   private collaboratorRestore: string | null = null;
   // How many transactions from collaborators have changed the paragraphs.
@@ -184,9 +181,18 @@ export class LocalProject {
       () => this.identity,
       () => this.emit(),
     );
+    this.autoSave = new AutoSave({
+      stores: this.versionStores,
+      clientId: () => this.doc.clientID,
+      roomClientIds: () => this.collaboration.roomClientIds(),
+      hasUnsavedChanges: () => this.hasUnsavedChanges,
+      versionState: () => this.versionState(),
+      save: () => void this.commit("Saved automatically", "auto"),
+      keep: (current) => this.keepCurrentVersion(current),
+    });
     this.persistence = new ResilientIndexeddbPersistence(`subscript-editor-${projectId}`, this.doc);
     this.doc.on("afterTransaction", this.countRemoteParagraphChange);
-    this.doc.on("afterTransaction", this.followCollaboratorSaving);
+    this.doc.on("afterTransaction", this.autoSave.follow);
     this.doc.on("update", this.emit);
     this.paragraphStore.observe(this.repairRemoteDuplicates);
     this.meta.observe(this.noticeCollaboratorRestore);
@@ -244,26 +250,6 @@ export class LocalProject {
     if (!transaction.local && transaction.changedParentTypes.has(this.paragraphStore))
       this.remoteParagraphChanges++;
   };
-
-  /**
-   * Writers who pause together should save one automatic version between them. A collaborator's
-   * edit restarts a pending automatic save, so every writer's pause starts at the room's last
-   * edit, and a collaborator's version that matches this writer's script leaves nothing unsaved.
-   */
-  private followCollaboratorSaving = (transaction: Y.Transaction) => {
-    if (this.idleCommitTimer && changesScript(transaction, this.versionStores))
-      this.scheduleIdleCommit();
-    if (this.hasUnsavedChanges && changesCurrentVersion(transaction, this.meta))
-      void this.adoptMatchingVersion();
-  };
-
-  private async adoptMatchingVersion() {
-    const activity = this.activityCount;
-    const current = await currentVersionMatching(this.versionStores, this.versionState());
-    if (!current || activity !== this.activityCount) return;
-    this.clearIdleCommitTimer();
-    this.keepCurrentVersion(current);
-  }
 
   // A collaborator's checkout replaced the script, so this writer's undo history no longer applies.
   private noticeCollaboratorRestore = (event: Y.YMapEvent<string>, transaction: Y.Transaction) => {
@@ -736,7 +722,7 @@ export class LocalProject {
    * get their own version number.
    */
   commit(message: string, kind: Checkpoint["kind"] = "manual") {
-    if (kind === "manual") this.clearIdleCommitTimer();
+    if (kind === "manual") this.autoSave.cancel();
     const commit = this.committing.then(() => this.commitNow(message, kind));
     this.committing = commit.catch(() => undefined);
     return commit;
@@ -775,7 +761,7 @@ export class LocalProject {
     const version = findRestorableVersion(this.versionStores, commitId);
     if (!version) return false;
     await this.flushPendingEdits();
-    this.clearIdleCommitTimer();
+    this.autoSave.cancel();
     this.discardPendingEdits();
     this.doc.transact(() => restoreVersion(this.versionStores, version), localOrigin);
     this.undoManager.clear();
@@ -796,28 +782,11 @@ export class LocalProject {
   // Versions record paragraphs and annotations only, so title and details
   // edits restart the idle timer without marking the script unsaved.
   private markActivity({ contentChanged = true } = {}) {
-    this.activityCount++;
     if (contentChanged) this.hasUnsavedChanges = true;
     this.emit();
-    this.scheduleIdleCommit();
+    this.autoSave.noteActivity();
   }
 
-  private scheduleIdleCommit() {
-    this.clearIdleCommitTimer();
-    this.idleCommitTimer = setTimeout(
-      () => {
-        this.idleCommitTimer = null;
-        void this.commit("Saved automatically", "auto");
-      },
-      autoSaveDelay(this.doc.clientID, this.collaboration.roomClientIds()),
-    );
-  }
-
-  private clearIdleCommitTimer() {
-    if (!this.idleCommitTimer) return;
-    clearTimeout(this.idleCommitTimer);
-    this.idleCommitTimer = null;
-  }
 
   audit() {
     return auditSignatures(
@@ -894,7 +863,7 @@ export class LocalProject {
 
   destroy() {
     this.discardPendingEdits();
-    this.clearIdleCommitTimer();
+    this.autoSave.cancel();
     this.collaboration.destroy();
     this.persistence.destroy();
     this.doc.destroy();
