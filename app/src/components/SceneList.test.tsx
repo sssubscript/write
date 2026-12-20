@@ -42,7 +42,8 @@ function Harness({
     (sceneId: string, beforeSceneId: string | null) =>
       new Promise<boolean>((resolve) => {
         resolveMove = (moved) => {
-          if (moved && !rejectMoves) setScenes((current) => reorder(current, sceneId, beforeSceneId));
+          if (moved && !rejectMoves)
+            setScenes((current) => reorder(current, sceneId, beforeSceneId));
           resolve(moved && !rejectMoves);
         };
       }),
@@ -63,7 +64,9 @@ const render = ({ hasProject = true, isHistoryPreview = false, rejectMoves = fal
   );
 
 const button = (sceneId: string) =>
-  container.querySelector<HTMLButtonElement>(`button[data-scene-id="${sceneId}"]`) as HTMLButtonElement;
+  container.querySelector<HTMLButtonElement>(
+    `button[data-scene-id="${sceneId}"]`,
+  ) as HTMLButtonElement;
 
 const order = () =>
   [...container.querySelectorAll<HTMLButtonElement>("button[data-scene-id]")].map(
