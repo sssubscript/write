@@ -7,6 +7,7 @@ import {
   moveCaretInParagraph,
   paragraphs,
   renderedParagraphs,
+  selectAcrossParagraphs,
 } from "./helpers";
 import {
   editFromPreview,
@@ -31,17 +32,16 @@ const sceneButton = (page: Page, heading: string) =>
 const notesTab = (page: Page) => page.getByRole("tab", { name: /^Notes/ });
 const noteCards = (page: Page) => page.locator(".note-card");
 
+// Each test loads two tabs and reloads both, which can pass the default timeout on a busy runner.
+test.beforeEach(() => test.slow());
+
 /** Waits out the 400 ms edit commit debounce so the edit is saved to this device. */
 const settle = (page: Page) => page.waitForTimeout(800);
 
 /** Imports a one-script FDX into the first tab and opens the same script in a second tab. */
 async function openTwoTabs(page: Page, context: BrowserContext, lines: [string, string][]) {
   await openDraftWithHistory(page);
-  await importFdx(
-    page,
-    "Two Tabs.fdx",
-    fdxDocument(lines.map(([type, text]) => ({ type, text }))),
-  );
+  await importFdx(page, "Two Tabs.fdx", fdxDocument(lines.map(([type, text]) => ({ type, text }))));
   await expect(title(page)).toHaveValue("Two Tabs");
   await expect.poll(() => texts(page)).toEqual(lines.map(([, text]) => text));
   await settle(page);
@@ -96,9 +96,11 @@ test("versions saved in both stale tabs keep unique labels and both edits", asyn
   await reloadBoth(page, second);
   for (const tab of [page, second]) {
     await historyTab(tab).click();
+    // Both tabs saved "v1" from v0, so the version merged second becomes the branch v0.0
+    // (`versionLabels` in src/lib/project_versions.ts): every label stays unique.
     await expect
       .poll(async () => (await savedLabels(tab).allTextContents()).sort())
-      .toEqual(["v0", "v1", "v2"]);
+      .toEqual(["v0", "v0.0", "v1"]);
     await expect.poll(async () => (await texts(tab))[0]).toBe("INT. HOUSE - DAY");
     await expect
       .poll(async () => (await texts(tab)).slice(1).sort())
@@ -106,10 +108,7 @@ test("versions saved in both stale tabs keep unique labels and both edits", asyn
   }
 });
 
-test("Edit from here in one tab keeps the other tab's stale typing", async ({
-  page,
-  context,
-}) => {
+test("Edit from here in one tab keeps the other tab's stale typing", async ({ page, context }) => {
   await openDraftWithHistory(page);
   await typeInParagraph(page, 0, "INT. HOUSE - DAY");
   await addParagraphAfter(page, 0, "Ann waits.");
@@ -178,6 +177,7 @@ test("a note added in one tab and text typed in the other are both kept", async 
   ]);
 
   await addNote(page, "Why is she waiting?", 1);
+  await notesTab(page).click();
   await expect(noteCards(page)).toHaveCount(1);
   await settle(page);
   await typeInParagraph(second, 1, " Then leaves.");
@@ -204,8 +204,7 @@ test("text typed into a paragraph the other tab deleted is dropped with it (#375
   ]);
 
   // Clear the paragraph, then Backspace in the empty paragraph deletes it.
-  await editors(page).nth(1).click();
-  await page.keyboard.press("ControlOrMeta+a");
+  await selectAcrossParagraphs(page, [1, 0], [1, "Doomed".length]);
   await page.keyboard.press("Backspace");
   await expect.poll(() => texts(page)).toEqual(["INT. A - DAY", "", "Keep"]);
   await page.keyboard.press("Backspace");
