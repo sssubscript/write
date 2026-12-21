@@ -150,4 +150,57 @@ describe("DocumentTitle title input", () => {
     expect(updateTitle).not.toHaveBeenCalled();
     expect(saved()).toBe("Alice title");
   });
+
+  it("saves a title still being typed when the page is unloaded (#374)", () => {
+    const { input, updateTitle, saved } = renderTitle("Draft");
+    type(input, "Unloaded");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(updateTitle).toHaveBeenCalledWith("Unloaded");
+    expect(saved()).toBe("Unloaded");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("saves a title still being typed when the page is hidden (#374)", () => {
+    const { input, updateTitle, saved } = renderTitle("Draft");
+    type(input, "Hidden");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } finally {
+      visibility.mockRestore();
+    }
+
+    expect(updateTitle).toHaveBeenCalledWith("Hidden");
+    expect(saved()).toBe("Hidden");
+  });
+
+  it("does not save on unload when the title is unchanged or was cancelled (#374)", () => {
+    const { input, updateTitle } = renderTitle("Draft");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    type(input, "Dropped");
+    press(input, "Escape");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(updateTitle).not.toHaveBeenCalled();
+  });
+
+  it("does not save on unload over a collaborator's rename when nothing was typed (#374)", () => {
+    const { input, updateTitle, rename } = renderTitle("Draft");
+    act(() => input.focus());
+    rename("Alice title");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(updateTitle).not.toHaveBeenCalled();
+  });
 });

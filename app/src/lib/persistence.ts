@@ -65,10 +65,10 @@ export class ResilientIndexeddbPersistence extends IndexeddbPersistence {
       return;
     }
     try {
-      database
-        .transaction([updatesStoreName], "readwrite")
-        .objectStore(updatesStoreName)
-        .add(update);
+      const transaction = database.transaction([updatesStoreName], "readwrite");
+      transaction.objectStore(updatesStoreName).add(update);
+      // Commit at once: a write left to auto-commit is dropped when it starts while the page unloads.
+      transaction.commit?.();
     } catch (error) {
       if (!isClosingConnectionError(error)) throw error;
       this.reconnect();

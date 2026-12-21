@@ -16,8 +16,8 @@ async function reloadNow(page: Page) {
   await expect(title(page)).not.toHaveValue("Opening local draft…");
 }
 
-// #374: the title is only saved on Enter or blur, and a reload doesn't blur the field.
-test.fixme("a title typed without Enter or blur survives a reload (#374)", async ({ page }) => {
+// #374: a reload doesn't blur the field, so the title is also saved when the page unloads.
+test("a title typed without Enter or blur survives a reload (#374)", async ({ page }) => {
   await openFreshDraft(page);
   await title(page).click();
   await title(page).fill("");

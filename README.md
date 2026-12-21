@@ -120,7 +120,7 @@ In a shared draft, notes follow the same rule as text in [Undo and redo](#undo-a
 
 ### Title
 
-Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. The title is saved only when you press Enter or the field loses focus, so a title you are still typing is lost if the tab is reloaded or closed first. In a shared draft, a collaborator's rename currently replaces a title you are in the middle of typing. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
+Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. In a shared draft, a collaborator's rename doesn't replace a title you are in the middle of typing. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
 
 Renaming is not a signed edit and does not count as an unsaved change, so it doesn't appear in a signed version's history.
 
