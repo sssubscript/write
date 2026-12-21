@@ -18,15 +18,18 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
   const [titleDraft, setTitleDraft] = useState("");
   // Set by Escape so the blur it triggers discards the draft instead of saving it.
   const cancelEdit = useRef(false);
+  // Set once the writer types, so a collaborator's rename can't replace the title mid-edit (#373).
+  const editing = useRef(false);
 
   useEffect(() => {
-    setTitleDraft(title);
+    if (!editing.current) setTitleDraft(title);
   }, [title]);
 
   const handleKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") event.currentTarget.blur();
     if (event.key === "Escape") {
       cancelEdit.current = true;
+      editing.current = false;
       setTitleDraft(title);
       event.currentTarget.blur();
     }
@@ -34,9 +37,12 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
 
   const handleBlur = () => {
     const cancelled = cancelEdit.current;
+    const edited = editing.current;
     cancelEdit.current = false;
+    editing.current = false;
     // Show the saved title even when normalising leaves it unchanged, so the effect never reruns.
-    setTitleDraft(cancelled || !project ? title : project.updateTitle(titleDraft));
+    // Without an edit, show the latest title so blurring never re-saves a stale one over a rename.
+    setTitleDraft(cancelled || !edited || !project ? title : project.updateTitle(titleDraft));
   };
 
   return (
@@ -47,6 +53,7 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
       placeholder="Untitled screenplay"
       onChange={(event) => {
         cancelEdit.current = false;
+        editing.current = true;
         setTitleDraft(event.currentTarget.value);
       }}
       onBlur={handleBlur}
