@@ -120,7 +120,7 @@ In a shared draft, notes follow the same rule as text in [Undo and redo](#undo-a
 
 ### Title
 
-Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
+Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
 
 Renaming is not a signed edit and does not count as an unsaved change, so it doesn't appear in a signed version's history.
 

@@ -24,7 +24,7 @@ function TitleInput({ project, title }: { project: LocalProject | null; title: s
   }, [title]);
 
   // A reload or tab close doesn't blur the input, so save a title still being typed when the
-  // page is hidden or unloaded (#374). The input keeps focus; the blur that follows saves again.
+  // page is hidden or unloaded (#374). The input keeps focus; a later blur saves again.
   const pending = useRef({ project, title, titleDraft });
   pending.current = { project, title, titleDraft };
   useEffect(() => {
