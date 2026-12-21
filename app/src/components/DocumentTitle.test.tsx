@@ -44,7 +44,13 @@ const renderTitle = (initial: string) => {
   act(render);
   const input = container.querySelector<HTMLInputElement>('input[aria-label="Screenplay title"]');
   if (!input) throw new Error("title input not rendered");
-  return { input, updateTitle, saved: () => saved };
+  // A collaborator's rename arriving as a snapshot update.
+  const rename = (title: string) =>
+    act(() => {
+      saved = title;
+      render();
+    });
+  return { input, updateTitle, rename, saved: () => saved };
 };
 
 const type = (input: HTMLInputElement, value: string) =>
@@ -110,6 +116,41 @@ describe("DocumentTitle title input", () => {
     expect(input.value).toBe("Padded");
   });
 
+  it("keeps the title being typed when a collaborator renames the script (#373)", () => {
+    const { input, updateTitle, rename, saved } = renderTitle("Draft");
+    type(input, "Bob is typing a long ti");
+    rename("Alice title");
+
+    expect(input.value).toBe("Bob is typing a long ti");
+    type(input, "Bob is typing a long title");
+    press(input, "Enter");
+
+    expect(updateTitle).toHaveBeenCalledWith("Bob is typing a long title");
+    expect(saved()).toBe("Bob is typing a long title");
+    expect(input.value).toBe("Bob is typing a long title");
+  });
+
+  it("shows the collaborator's title after Escape cancels an edit they renamed under (#373)", () => {
+    const { input, updateTitle, rename } = renderTitle("Draft");
+    type(input, "Abandoned");
+    rename("Alice title");
+    press(input, "Escape");
+
+    expect(updateTitle).not.toHaveBeenCalled();
+    expect(input.value).toBe("Alice title");
+  });
+
+  it("follows a rename while focused without typing, and blur does not re-save the old title (#373)", () => {
+    const { input, updateTitle, rename, saved } = renderTitle("Draft");
+    act(() => input.focus());
+    rename("Alice title");
+
+    expect(input.value).toBe("Alice title");
+    act(() => input.blur());
+    expect(updateTitle).not.toHaveBeenCalled();
+    expect(saved()).toBe("Alice title");
+  });
+
   it("saves a title still being typed when the page is unloaded (#374)", () => {
     const { input, updateTitle, saved } = renderTitle("Draft");
     type(input, "Unloaded");
@@ -138,13 +179,24 @@ describe("DocumentTitle title input", () => {
     expect(saved()).toBe("Hidden");
   });
 
-  it("does not save on unload when the title is unchanged or was cancelled", () => {
+  it("does not save on unload when the title is unchanged or was cancelled (#374)", () => {
     const { input, updateTitle } = renderTitle("Draft");
     act(() => {
       window.dispatchEvent(new Event("pagehide"));
     });
     type(input, "Dropped");
     press(input, "Escape");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(updateTitle).not.toHaveBeenCalled();
+  });
+
+  it("does not save on unload over a collaborator's rename when nothing was typed (#374)", () => {
+    const { input, updateTitle, rename } = renderTitle("Draft");
+    act(() => input.focus());
+    rename("Alice title");
     act(() => {
       window.dispatchEvent(new Event("pagehide"));
     });

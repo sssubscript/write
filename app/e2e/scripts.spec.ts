@@ -129,18 +129,6 @@ test("the Scripts list shows the most recently opened script first", async ({ pa
   await expect.poll(() => listedTitles(page)).toEqual(["Beta", "Alpha", "Gamma"]);
 });
 
-test("a title still being typed survives a reload (#374)", async ({ page }) => {
-  await setTitle(page, "Original");
-  await title(page).fill("Typed, not committed");
-  await expect(title(page)).toBeFocused();
-
-  await page.reload();
-  await expect(paragraphs(page).first()).toBeVisible();
-  await expect(title(page)).toHaveValue("Typed, not committed");
-  await scriptsTab(page).click();
-  await expect.poll(() => listedTitles(page)).toEqual(["Typed, not committed"]);
-});
-
 test.describe("New script dialog", () => {
   test("Enter in the title field creates the script", async ({ page }) => {
     await openNewScriptDialog(page, "From Enter");

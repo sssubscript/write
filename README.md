@@ -120,7 +120,7 @@ In a shared draft, notes follow the same rule as text in [Undo and redo](#undo-a
 
 ### Title
 
-Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
+Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. In a shared draft, a collaborator's rename doesn't replace a title you are in the middle of typing. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
 
 Renaming is not a signed edit and does not count as an unsaved change, so it doesn't appear in a signed version's history.
 
@@ -229,7 +229,13 @@ Each entry shows only the script's title, with no date or other detail, so scrip
 
 #### Opening a script in two tabs
 
-Tabs of the same browser don't sync with each other live. With one script open in two tabs, edits and title changes made in one tab don't appear in the other until you reload it, and a script created in one tab doesn't appear in the other tab's **Scripts** list until a reload. Nothing is lost: both tabs save to this device, and their edits merge when either tab reloads. Until then the other tab shows a stale copy, so keep each script open in one tab at a time.
+Tabs of the same browser don't sync with each other live. With one script open in two tabs, edits and title changes made in one tab don't appear in the other until you reload it, and a script created in one tab doesn't appear in the other tab's **Scripts** list until a reload. Both tabs save to this device, and their edits merge when either tab reloads, but the merge can drop text. Until then the other tab shows a stale copy, so keep each script open in one tab at a time.
+
+After a reload, the two tabs' changes combine like this:
+
+- **Edits to different paragraphs, scene moves, notes, and versions are all kept.** Versions saved in both tabs keep unique numbers, and **Edit from here** in one tab keeps the other tab's typing on top of the restored text.
+- **Text typed into a paragraph the other tab removed is dropped.** If one tab deletes a paragraph, or joins it into the paragraph next to it (for example with Backspace), text the other tab typed into that paragraph is gone from the script. It can come back only from a version saved in the typing tab before the reload.
+- **The last title rename wins.** If both tabs rename the script, the title saved last replaces the other.
 
 ## Importing and exporting
 
