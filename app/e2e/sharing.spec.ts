@@ -74,6 +74,28 @@ test("a shared draft syncs title, paragraphs and typing both ways", async ({ ali
   await expect(title(alice.page)).toHaveValue("Shared Pilot, Bob's Cut");
 });
 
+test("a collaborator's rename never replaces the title being typed (#373)", async ({
+  alice,
+  bob,
+}) => {
+  const { bobPage } = await sharedPilot(alice, bob);
+  await expect(connection(bobPage)).toHaveText("2 in room");
+
+  await title(bobPage).fill("Bob is typing a long ti");
+  await setTitle(alice.page, "Alice title");
+  // Updates arrive in order, so once this edit reaches Bob, so has Alice's rename.
+  await clickEndOf(alice.page, "Mara climbs the stairs.");
+  await alice.page.keyboard.type(" Synced.");
+  await expect.poll(() => texts(bobPage)).toContain("Mara climbs the stairs. Synced.");
+
+  await expect(title(bobPage)).toHaveValue("Bob is typing a long ti");
+  await title(bobPage).press("End");
+  await bobPage.keyboard.type("tle");
+  await title(bobPage).press("Enter");
+  await expect(title(bobPage)).toHaveValue("Bob is typing a long title");
+  await expect(title(alice.page)).toHaveValue("Bob is typing a long title");
+});
+
 test("joining keeps the recipient's own draft out of the shared script (#135)", async ({
   alice,
   bob,
