@@ -20,8 +20,7 @@ const keyboardMoveTarget = (scenes: ScreenplayParagraph[], index: number, step: 
 const hasLanded = (
   pending: PendingMove | null,
   scenes: ScreenplayParagraph[],
-): pending is PendingMove =>
-  pending !== null && scenes[pending.index]?.id === pending.sceneId;
+): pending is PendingMove => pending !== null && scenes[pending.index]?.id === pending.sceneId;
 
 /** Refocus only when focus is lost or still in the list, never stealing it from elsewhere. */
 const canRefocusSceneList = () => {
