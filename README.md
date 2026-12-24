@@ -131,7 +131,7 @@ Open **Screenplay details** with the document icon next to the title, or by clic
 - Choose up to **two genres** from Comedy, Drama, Horror, Sci-Fi, Action, Adventure, Thriller, Fantasy, and Western. Once two are selected, the others are disabled until you deselect one.
 - Write a logline of up to **1000 characters**. Leading and trailing spaces are trimmed, and saving a blank logline removes it.
 
-Choose **Save details** to apply your changes. Like the title, details are not signed and don't count as an unsaved change.
+Choose **Save details** to apply your changes. Saving writes only the fields you changed, so in a shared draft it keeps a collaborator's newer logline or genres. While the dialog is open, a field you haven't edited shows a collaborator's change as soon as it arrives. Like the title, details are not signed and don't count as an unsaved change.
 
 The selected genres appear as chips next to the title, followed by the logline. On narrower windows the top bar drops them to make room:
 
