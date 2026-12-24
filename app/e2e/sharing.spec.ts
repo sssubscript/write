@@ -96,6 +96,61 @@ test("a collaborator's rename never replaces the title being typed (#373)", asyn
   await expect(title(alice.page)).toHaveValue("Bob is typing a long title");
 });
 
+test("saving details keeps a collaborator's newer logline and genres (#381)", async ({
+  alice,
+  bob,
+}) => {
+  const dialog = (page: Page) => page.getByRole("dialog", { name: "Screenplay details" });
+  const genre = (page: Page, name: string) =>
+    dialog(page).getByRole("button", { name, exact: true });
+  const logline = (page: Page) => dialog(page).getByLabel("Logline");
+  const topbarLogline = (page: Page) => page.locator(".document-logline");
+  const openDetails = async (page: Page) => {
+    await page.getByRole("button", { name: "Edit screenplay details" }).click();
+    await expect(dialog(page)).toBeVisible();
+  };
+  const saveDetails = async (page: Page) => {
+    await dialog(page).getByRole("button", { name: "Save details" }).click();
+    await expect(dialog(page)).toBeHidden();
+  };
+
+  const { bobPage } = await sharedPilot(alice, bob);
+  await openDetails(alice.page);
+  await genre(alice.page, "Drama").click();
+  await logline(alice.page).fill("L1");
+  await saveDetails(alice.page);
+  await expect(topbarLogline(bobPage)).toHaveText("L1");
+
+  await openDetails(bobPage);
+  await expect(logline(bobPage)).toHaveValue("L1");
+  await openDetails(alice.page);
+  await logline(alice.page).fill("L2 by Alice");
+  await genre(alice.page, "Horror").click();
+  await saveDetails(alice.page);
+
+  // Bob's open dialog follows Alice's save, and a no-change save keeps it.
+  await expect(logline(bobPage)).toHaveValue("L2 by Alice");
+  await expect(genre(bobPage, "Horror")).toHaveAttribute("aria-pressed", "true");
+  await saveDetails(bobPage);
+  await expect(topbarLogline(alice.page)).toHaveText("L2 by Alice");
+  await expect(topbarLogline(bobPage)).toHaveText("L2 by Alice");
+
+  // Bob edits only the logline while Alice drops Drama: both changes are kept.
+  await openDetails(bobPage);
+  await logline(bobPage).fill("Bob's logline");
+  await openDetails(alice.page);
+  await genre(alice.page, "Drama").click();
+  await saveDetails(alice.page);
+  await expect(genre(bobPage, "Drama")).toHaveAttribute("aria-pressed", "false");
+  await saveDetails(bobPage);
+  for (const page of [alice.page, bobPage]) {
+    await expect(topbarLogline(page)).toHaveText("Bob's logline");
+    await openDetails(page);
+    await expect(genre(page, "Horror")).toHaveAttribute("aria-pressed", "true");
+    await expect(genre(page, "Drama")).toHaveAttribute("aria-pressed", "false");
+  }
+});
+
 test("joining keeps the recipient's own draft out of the shared script (#135)", async ({
   alice,
   bob,

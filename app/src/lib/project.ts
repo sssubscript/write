@@ -384,10 +384,13 @@ export class LocalProject {
     return saved;
   }
 
-  updateDetails(logline: string, genres: string[]) {
+  /** Saves only the given fields, so a collaborator's newer value for the others is kept. */
+  updateDetails(changes: { logline?: string; genres?: string[] }) {
+    const { logline, genres } = changes;
+    if (logline === undefined && genres === undefined) return;
     this.doc.transact(() => {
-      this.meta.set("logline", logline.trim());
-      this.meta.set("genres", JSON.stringify(genres));
+      if (logline !== undefined) this.meta.set("logline", logline.trim());
+      if (genres !== undefined) this.meta.set("genres", JSON.stringify(genres));
     }, localOrigin);
     this.markActivity({ contentChanged: false });
   }

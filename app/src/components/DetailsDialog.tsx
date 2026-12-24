@@ -22,24 +22,47 @@ const toggledGenres = (selected: string[], genre: string) => {
   return [...selected, genre];
 };
 
-/** Opening the details dialog starts its drafts from the script's saved logline and genres. */
+/** A field the writer has edited, with the saved value it was edited from. */
+type EditedField<T> = { value: T; base: T } | null;
+
+const sameGenres = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((genre, index) => genre === b[index]);
+
+/**
+ * Tracks the details dialog's drafts. A field the writer hasn't edited keeps showing the
+ * script's saved value, so a collaborator's change that arrives while the dialog is open
+ * appears in it. Saving writes only the fields the writer changed.
+ */
 export function useDetailsDraft(details: { logline: string; genres: string[] }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [loglineDraft, setLoglineDraft] = useState("");
-  const [genreDraft, setGenreDraft] = useState<string[]>([]);
+  const [logline, setLogline] = useState<EditedField<string>>(null);
+  const [genres, setGenres] = useState<EditedField<string[]>>(null);
   const openDetails = () => {
-    setLoglineDraft(details.logline);
-    setGenreDraft(details.genres);
+    setLogline(null);
+    setGenres(null);
     setDetailsOpen(true);
   };
+  const setLoglineDraft = (value: string) =>
+    setLogline((edited) => ({ value, base: edited?.base ?? details.logline }));
+  const setGenreDraft = (update: (selected: string[]) => string[]) =>
+    setGenres((edited) => ({
+      value: update(edited?.value ?? details.genres),
+      base: edited?.base ?? details.genres,
+    }));
+  /** The fields the writer changed from the values they started editing. */
+  const changedDetails = () => ({
+    ...(logline && logline.value.trim() !== logline.base.trim() ? { logline: logline.value } : {}),
+    ...(genres && !sameGenres(genres.value, genres.base) ? { genres: genres.value } : {}),
+  });
   return {
     detailsOpen,
     setDetailsOpen,
     openDetails,
-    loglineDraft,
+    loglineDraft: logline?.value ?? details.logline,
     setLoglineDraft,
-    genreDraft,
+    genreDraft: genres?.value ?? details.genres,
     setGenreDraft,
+    changedDetails,
   };
 }
 
@@ -81,7 +104,7 @@ export function DetailsDialog({
   draft: ReturnType<typeof useDetailsDraft>;
 }) {
   const saveDetails = () => {
-    project?.updateDetails(draft.loglineDraft, draft.genreDraft);
+    project?.updateDetails(draft.changedDetails());
     draft.setDetailsOpen(false);
   };
 
