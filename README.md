@@ -138,6 +138,19 @@ The selected genres appear as chips next to the title, followed by the logline. 
 - At window widths of **1400px and below**, the logline is hidden, so on a typical 1280–1366px laptop you only see it in the Details dialog.
 - At phone widths (**760px and below**), the genre chips are hidden as well (see [Phones and narrow windows](#phones-and-narrow-windows)).
 
+**In a shared draft** (see [Sharing and collaboration](#sharing-and-collaboration)), saved details reach every writer in the room right away: the genre chips and logline in each collaborator's top bar update as soon as one writer clicks **Save details**.
+
+- The dialog shows the details as they were when you opened it. It doesn't update while it's open, so a collaborator's change that arrives in the meantime isn't shown until you close and reopen it.
+- **Save details** always writes both the logline and the genres from your dialog, even a field you didn't touch and even when you changed nothing. Whoever saves last wins for both fields, so saving from a dialog that was opened before a collaborator's save silently replaces their logline and genres with the older values. This is a known issue ([#381](https://github.com/sssubscript/write/issues/381)). Until it's fixed, close and reopen the dialog before you edit if a collaborator may have changed the details.
+
+**Details aren't part of saved versions.** A signed version holds only the script text and its notes, so the title, genres, and logline aren't stored in it:
+
+- While you preview an older version from **History**, the top bar still shows the **current** title, genres, and logline, not the ones the script had when that version was saved.
+- The title and **Edit screenplay details** stay enabled during a preview. Renaming or saving details there changes the live script, not the version you're previewing.
+- **Edit from here** restores the version's text and notes but leaves the current title and details as they are (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
+
+**Import FDX** opens a new script with no logline or genres, because Write doesn't import FDX metadata (see [Importing and exporting](#importing-and-exporting)). In a shared draft, importing doesn't change the shared script's details, and it doesn't affect a collaborator's open Screenplay details dialog.
+
 ### Scenes
 
 The **Scenes** tab in the left panel lists every scene heading in the script. The list follows the script as you type: changing any element to **Scene heading** with the element-type select adds it to the list right away, labeled with the heading's full text. Long headings wrap onto more lines instead of being cut off. A scene heading that is empty or only spaces shows as "Untitled scene", and you can still pick and drag it like any other scene.
@@ -200,6 +213,8 @@ While previewing, the toolbar shows which version you're viewing and two buttons
 
 - **Return to current version** closes the preview and takes you back to your current text, unchanged.
 - **Edit from here** replaces the script and its notes with that version's text and notes, and makes it the version you're working from. Undo history is cleared, so you can't undo back to the text you had before. That text is still in History, because it was saved as a version when you started the preview. Your next save starts a branch, as described in [Version numbers](#version-numbers).
+
+Versions don't store the script's title or its genres and logline, so neither a preview nor **Edit from here** brings back older ones. The top bar keeps showing the current title and details during a preview, and you can still rename the script or save details there, which changes the live script (see [Screenplay details](#screenplay-details)).
 
 In a shared draft (see [Sharing and collaboration](#sharing-and-collaboration)), **Edit from here** affects everyone in the room, not only the writer who clicked it:
 
