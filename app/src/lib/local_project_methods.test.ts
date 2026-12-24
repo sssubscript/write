@@ -137,7 +137,7 @@ describe("LocalProject metadata", () => {
 
   it("stores trimmed logline and genres", async () => {
     const project = await openProject();
-    project.updateDetails("  A cook hides a secret.  ", ["Drama", "Thriller"]);
+    project.updateDetails({ logline: "  A cook hides a secret.  ", genres: ["Drama", "Thriller"] });
     const snapshot = project.snapshot();
     expect(snapshot.logline).toBe("A cook hides a secret.");
     expect(snapshot.genres).toEqual(["Drama", "Thriller"]);
@@ -149,6 +149,20 @@ describe("LocalProject metadata", () => {
       genres: ["Drama", "Thriller"],
       paragraphs: script,
     });
+  });
+
+  it("updates only the details fields it is given", async () => {
+    const project = await openProject();
+    project.updateDetails({ logline: "First", genres: ["Drama"] });
+    project.updateDetails({ genres: ["Drama", "Horror"] });
+    expect(project.snapshot()).toMatchObject({ logline: "First", genres: ["Drama", "Horror"] });
+    project.updateDetails({ logline: "Second" });
+    expect(project.snapshot()).toMatchObject({ logline: "Second", genres: ["Drama", "Horror"] });
+
+    const listener = vi.fn();
+    project.subscribe(listener);
+    project.updateDetails({});
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it("unsubscribes listeners", async () => {
@@ -700,7 +714,7 @@ describe("LocalProject versions", () => {
     expect(project.snapshot().hasUnsavedChanges).toBe(false);
 
     project.updateTitle("Alpha Renamed");
-    project.updateDetails("A cook hides a secret.", ["Drama"]);
+    project.updateDetails({ logline: "A cook hides a secret.", genres: ["Drama"] });
     expect(project.snapshot().hasUnsavedChanges).toBe(false);
 
     await vi.advanceTimersByTimeAsync(10_000);
