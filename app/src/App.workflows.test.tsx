@@ -838,6 +838,41 @@ describe("annotating", () => {
     // The annotated element now shows the marked segment.
     await waitFor(() => host.querySelector(".annotation-selectable .annotation-strikethrough"));
   });
+
+  it("opens the note dialog once for a selection made without a mouseup (#393)", async () => {
+    await setup();
+    await writeTwoScenes();
+    await click(button("Annotate", host));
+    const roots = await waitFor(() => {
+      const found = host.querySelectorAll<HTMLElement>(".annotation-selectable");
+      return found.length === 3 && found;
+    });
+    // Touch handles and the keyboard change the selection without firing a mouseup.
+    const selectQuietly = (start: number, end: number) => {
+      window
+        .getSelection()!
+        .setBaseAndExtent(roots[1].firstChild!, start, roots[1].firstChild!, end);
+      document.dispatchEvent(new Event("selectionchange"));
+    };
+    selectQuietly(0, 3);
+    const noteDialog = await dialog();
+    expect(noteDialog.textContent).toContain("“Ann”");
+    // Selection events while the dialog is open, and the same selection after it closes, do not
+    // reopen it.
+    selectQuietly(1, 2);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await press(noteDialog.querySelector("textarea")!, "Escape");
+    await noDialog();
+    selectQuietly(0, 3);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    // Clearing the selection lets the same text open the dialog again.
+    window.getSelection()!.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    selectQuietly(0, 3);
+    expect((await dialog()).textContent).toContain("“Ann”");
+  });
 });
 
 describe("versions", () => {

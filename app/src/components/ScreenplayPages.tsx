@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { extendAnnotationSelection } from "../lib/annotation_keyboard";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { dialogueContinuations } from "../lib/pagination";
@@ -79,6 +80,7 @@ export function ScreenplayPages({
   useNativeEditGuard(pageWrap, editing.guardNativeEdit);
   const { mode, isHistoryPreview, project } = context;
   const editable = mode === "write" && !isHistoryPreview;
+  const annotating = mode === "annotate" && !isHistoryPreview;
   const lastParagraph = context.liveParagraphs.at(-1);
   const showsAddElementButton = editable && lastParagraph !== undefined;
   const paragraphContext = { ...context, hoveredParagraphId };
@@ -96,7 +98,12 @@ export function ScreenplayPages({
       ref={pageWrap}
       contentEditable={editable}
       suppressContentEditableWarning
-      onKeyDown={editing.handleScreenplayKey}
+      // Focusable in Annotate mode so Shift+Arrow can select the read-only text for a note.
+      tabIndex={annotating ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (annotating) extendAnnotationSelection(event);
+        else editing.handleScreenplayKey(event);
+      }}
       onInput={editing.handleScreenplayInput}
       onCopy={editing.copyFormattedSelection}
       onPaste={editing.pastePlainOrScreenplayText}
