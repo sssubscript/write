@@ -17,10 +17,16 @@ import { auditSignatures } from "./project_audit";
 import { AutoSave } from "./project_auto_save";
 import { ProjectCollaboration } from "./project_collaboration";
 import {
+  type DetailChanges,
+  hasDetailChanges,
+  readDetails,
+  savedTitle,
+  writeDetails,
+} from "./project_details";
+import {
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
-  parseStoredGenres,
   readParagraph,
   updateParagraphText,
 } from "./project_document";
@@ -160,14 +166,17 @@ export class LocalProject {
     const documentId = this.meta.get("documentId");
     const signing = operation
       .then((operations) => Promise.all([operations].flat().map(this.sign)))
-      .then((signed) => {
-        if (this.meta.get("documentId") !== documentId) return;
-        this.doc.transact(() => this.operationStore.push(signed), localOrigin);
-      })
+      .then((signed) => this.logForDocument(documentId, signed))
       .finally(() => this.signingOperations.delete(signing));
     // flushPendingEdits reports a failed signature; this only keeps it from going unhandled.
     signing.catch(() => undefined);
     this.signingOperations.add(signing);
+  }
+
+  /** Logs signed operations unless the script they were made for has since been replaced. */
+  private logForDocument(documentId: string | undefined, signed: Signed<EditOperation>[]) {
+    if (this.meta.get("documentId") !== documentId) return;
+    this.doc.transact(() => this.operationStore.push(signed), localOrigin);
   }
 
   private constructor(
@@ -297,9 +306,7 @@ export class LocalProject {
   snapshot = (): ProjectSnapshot => {
     if (!this.snapshotCache) {
       this.snapshotCache = {
-        title: this.meta.get("title") || "Untitled screenplay",
-        logline: this.meta.get("logline") || "",
-        genres: parseStoredGenres(this.meta.get("genres")),
+        ...readDetails(this.meta),
         paragraphs: this.orderedParagraphs().map(readParagraph),
         annotations: uniqueAnnotations(this.annotationStore.toArray()),
         operations: this.operationStore.toArray(),
@@ -355,7 +362,7 @@ export class LocalProject {
     const paragraphs = [paragraph];
     const documentId = crypto.randomUUID();
     this.doc.transact(() => {
-      this.meta.set("title", title.trim() || "Untitled screenplay");
+      this.meta.set("title", savedTitle(title));
       this.meta.delete("logline");
       this.meta.delete("genres");
       this.meta.set("owner", this.identity.id);
@@ -376,7 +383,7 @@ export class LocalProject {
 
   /** Saves the trimmed title, or the default for a blank one, and returns what was saved. */
   updateTitle(title: string) {
-    const saved = title.trim() || "Untitled screenplay";
+    const saved = savedTitle(title);
     this.doc.transact(() => {
       this.meta.set("title", saved);
     }, localOrigin);
@@ -385,13 +392,9 @@ export class LocalProject {
   }
 
   /** Saves only the given fields, so a collaborator's newer value for the others is kept. */
-  updateDetails(changes: { logline?: string; genres?: string[] }) {
-    const { logline, genres } = changes;
-    if (logline === undefined && genres === undefined) return;
-    this.doc.transact(() => {
-      if (logline !== undefined) this.meta.set("logline", logline.trim());
-      if (genres !== undefined) this.meta.set("genres", JSON.stringify(genres));
-    }, localOrigin);
+  updateDetails(changes: DetailChanges) {
+    if (!hasDetailChanges(changes)) return;
+    this.doc.transact(() => writeDetails(this.meta, changes), localOrigin);
     this.markActivity({ contentChanged: false });
   }
 
@@ -402,8 +405,7 @@ export class LocalProject {
       after: await digest(paragraphs),
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
-    if (this.meta.get("documentId") !== documentId) return;
-    this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
+    this.logForDocument(documentId, [operation]);
   }
 
   updateParagraph(id: string, text: string) {
