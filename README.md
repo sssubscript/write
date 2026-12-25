@@ -97,10 +97,12 @@ To add a note:
 
 1. Switch from **Write** to **Annotate** in the toolbar.
 2. Choose a tool: **Highlight**, **Strike**, **Replace** (suggests replacement text), or **Comment**. Comment is selected by default.
-3. Select the text you want to mark. A dialog opens with the quoted text.
+3. Select the text you want to mark with the mouse, by dragging across it or double-clicking a word. The dialog opens with the quoted text when the mouse selection ends. Touch and keyboard selections don't open it yet, so you can't add a note on a phone or tablet or from the keyboard ([#393](https://github.com/sssubscript/write/issues/393)).
 4. Type your note, and for **Replace** the replacement text, then choose **Sign and add**. Press Enter to save or Escape to cancel. Shift+Enter adds a line break in the note.
 
 A selection that spans several paragraphs becomes one note per paragraph.
+
+The element-type select is disabled in Annotate mode, so you can't change a paragraph's type there.
 
 Notes are listed in the **Notes** tab of the side panel. Only a note's author sees **Remove** on it, so you can remove your own notes but not anyone else's.
 
@@ -399,6 +401,8 @@ Write shrinks to fit narrower windows by hiding parts of the top bar and side pa
   - The right panel (Notes and History) becomes a drawer that slides in from the right, opened and closed with the right panel button in the top bar. It always starts closed, opening either drawer closes the other, and tapping outside it or pressing Escape closes it.
   - **Import FDX** moves into the **•••** Document menu, alongside export and **Save version**. The genre chips are hidden.
   - The element-type select moves to the right edge of the paragraph (the left edge for Transitions).
+  - The toolbar doesn't fit and scrolls sideways; it shows no scrollbar. In Annotate mode the **Highlight**, **Strike**, **Replace**, and **Comment** buttons start off screen (in a 390px-wide window they sit at about x 385–717), so swipe the toolbar to the left to reach them.
+  - In Annotate mode the element-type select is disabled, but it can stay visible on the paragraph you last edited, over its text, until you tap another paragraph ([#394](https://github.com/sssubscript/write/issues/394)).
 - At **560px and below**, **New script** leaves the top bar. You can still start one from the **Scripts** tab in the left panel.
 - At **420px and below**, **Share draft** moves from the top bar into the **•••** Document menu.
 
@@ -412,6 +416,8 @@ These phone-width problems are open:
 
 - [#246](https://github.com/sssubscript/write/issues/246): on phones the element-type select covers the paragraph's text and can't be tapped, so you can't change an element's type by touch.
 - [#247](https://github.com/sssubscript/write/issues/247): the scenes drawer stays open over the script after you pick a scene, tap outside it, or press Escape, and reopens after a reload.
+- [#393](https://github.com/sssubscript/write/issues/393): in Annotate mode a touch selection doesn't open the note dialog, so you can't add notes on a phone or tablet.
+- [#394](https://github.com/sssubscript/write/issues/394): in Annotate mode the disabled element-type select can cover the text of the paragraph you last edited.
 - [#248](https://github.com/sssubscript/write/issues/248): narrowing a desktop window to phone width collapses the left panel, and it stays collapsed after you widen the window and reload.
 
 ## Developing
