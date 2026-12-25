@@ -19,18 +19,23 @@ const script = [
 ];
 
 const noteDialog = (page: Page) => page.getByRole("dialog");
-const noteBody = (page: Page) => noteDialog(page).getByPlaceholder("Add context for collaborators…");
+const noteBody = (page: Page) =>
+  noteDialog(page).getByPlaceholder("Add context for collaborators…");
 const noteCards = (page: Page) => page.locator(".note-card");
 const selectables = (page: Page) => page.locator(".annotation-selectable");
 const modeTab = (page: Page, mode: "Write" | "Annotate") =>
   page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: mode });
 
-/** Imports the two-paragraph script and taps into Annotate mode. */
-async function openScriptInAnnotate(page: Page) {
+/** Imports the two-paragraph script and enters Annotate mode by tap or from the keyboard. */
+async function openScriptInAnnotate(page: Page, input: "touch" | "keyboard" = "touch") {
   await openFreshDraft(page);
   await importFdx(page, "Kitchen.fdx", fdxDocument(script));
   await expect.poll(() => renderedParagraphs(page)).toHaveLength(script.length);
-  await modeTab(page, "Annotate").tap();
+  if (input === "touch") await modeTab(page, "Annotate").tap();
+  else {
+    await modeTab(page, "Annotate").focus();
+    await page.keyboard.press("Enter");
+  }
   await expect(selectables(page).nth(ACTION)).toHaveText(script[ACTION].text);
 }
 
@@ -92,20 +97,13 @@ test.describe("Annotate mode on a touch phone", () => {
     await expect(noteDialog(page)).toContainText("“Mara”");
   });
 
-  // #393: a selection made from the keyboard never fires mouseup either.
-  test.fixme("a keyboard selection opens the note dialog", async ({ page }) => {
-    await openScriptInAnnotate(page);
-    await selectWithoutMouse(page, ACTION, 0, 0);
-    for (let step = 0; step < 4; step += 1) await page.keyboard.press("Shift+ArrowRight");
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Mara");
-
-    await expect(noteDialog(page)).toBeVisible();
-    await expect(noteDialog(page)).toContainText("“Mara”");
-  });
-
   test("a note is added, shown, and removed by touch", async ({ page }) => {
     await openScriptInAnnotate(page);
-    await selectAnnotatable(page, { paragraph: ACTION, offset: 0 }, { paragraph: ACTION, offset: 4 });
+    await selectAnnotatable(
+      page,
+      { paragraph: ACTION, offset: 0 },
+      { paragraph: ACTION, offset: 4 },
+    );
     await expect(noteDialog(page)).toBeVisible();
     await expect(noteDialog(page)).toContainText("“Mara”");
 
@@ -143,7 +141,11 @@ test.describe("Annotate mode on a touch phone", () => {
     await highlight.tap();
     await expect(highlight).toHaveAttribute("aria-pressed", "true");
 
-    await selectAnnotatable(page, { paragraph: ACTION, offset: 0 }, { paragraph: ACTION, offset: 4 });
+    await selectAnnotatable(
+      page,
+      { paragraph: ACTION, offset: 0 },
+      { paragraph: ACTION, offset: 4 },
+    );
     await expect(noteDialog(page).getByRole("heading")).toHaveText("Add highlight note");
   });
 
@@ -171,5 +173,23 @@ test.describe("Annotate mode on a touch phone", () => {
         text.y < box.y + box.height;
       expect(overlaps).toBe(false);
     }
+  });
+});
+
+// #393: a selection made from the keyboard never fires mouseup either. Keyboard selection is a
+// desktop path, so this runs without touch emulation.
+test.describe("Annotate mode with a keyboard", () => {
+  test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
+
+  test.fixme("a keyboard selection opens the note dialog", async ({ page }) => {
+    await openScriptInAnnotate(page, "keyboard");
+    await selectWithoutMouse(page, ACTION, 0, 3);
+    // Chromium extends a selection in read-only text with Shift+Arrow only while nothing has focus.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Mara");
+
+    await expect(noteDialog(page)).toBeVisible();
+    await expect(noteDialog(page)).toContainText("“Mara”");
   });
 });
