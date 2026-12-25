@@ -445,6 +445,10 @@
   .paragraph.is-hovered .element-type-select { opacity: 0; }
   .paragraph.is-active .element-type-select, .element-type-select:focus { opacity: 1; visibility: visible; }
   .paragraph-transition .element-type-select { left: 0; right: auto; }
+  /* Annotate mode disables the select, so it gets no room and stays out of the text being marked up. */
+  .screenplay-page--annotate .paragraph.is-active { padding-top: 0; }
+  .screenplay-page--annotate .paragraph.is-active > .annotation-backdrop { top: 0; }
+  .screenplay-page--annotate .paragraph.is-active .element-type-select { opacity: 0; visibility: hidden; }
   .paragraph textarea, .dialog-content input, .dialog-content textarea { font-size: 16px; }
   .dialog-content { width: calc(100vw - 24px); padding: 18px; }
 }

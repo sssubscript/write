@@ -53,3 +53,27 @@ test.describe("element type select on a touch phone", () => {
       .toEqual(["scene-heading", "character"]);
   });
 });
+
+test("in Annotate mode the active paragraph shows no select and keeps its text in place", async ({
+  page,
+}) => {
+  await openFreshDraft(page);
+  await editors(page).first().tap();
+  await page.keyboard.type("INT. LAB - NIGHT");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Maria walks to the window and stares.");
+  await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(2);
+  await expect(paragraphs(page).nth(1)).toHaveClass(/is-active/);
+
+  await page.getByRole("tablist", { name: "Mode" }).getByRole("tab", { name: "Annotate" }).tap();
+  const selectable = paragraphs(page).nth(1).locator(".annotation-selectable");
+  await expect(selectable).toBeVisible();
+  await expect(typeSelect(page, 1)).toBeHidden();
+
+  // No room is made above the text, so the text underneath, which places highlights, lines up
+  // with the selectable text.
+  const text = await selectable.boundingBox();
+  const field = await paragraphs(page).nth(1).locator("textarea, .paragraph-editor").boundingBox();
+  if (!text || !field) throw new Error("missing layout box");
+  expect(field.y).toBe(text.y);
+});
