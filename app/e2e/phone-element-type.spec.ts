@@ -70,14 +70,10 @@ test("in Annotate mode the active paragraph shows no select and keeps its text i
   await expect(selectable).toBeVisible();
   await expect(typeSelect(page, 1)).toBeHidden();
 
-  // The highlight layer and the text editor line up with the selectable text again.
-  const boxes = await paragraphs(page)
-    .nth(1)
-    .evaluate((paragraph) =>
-      [".annotation-selectable", ".annotation-backdrop", ".paragraph-editor"].map(
-        (selector) => paragraph.querySelector(selector)?.getBoundingClientRect().top,
-      ),
-    );
-  expect(boxes[0]).toBeDefined();
-  expect(new Set(boxes).size).toBe(1);
+  // No room is made above the text, so the text underneath, which places highlights, lines up
+  // with the selectable text.
+  const text = await selectable.boundingBox();
+  const field = await paragraphs(page).nth(1).locator("textarea, .paragraph-editor").boundingBox();
+  if (!text || !field) throw new Error("missing layout box");
+  expect(field.y).toBe(text.y);
 });
