@@ -546,7 +546,10 @@ export class LocalProject {
     this.markActivity();
   }
 
-  private async signEdit(id: string, edit: { before: string; after: string; changes: TextDelta[] }) {
+  private async signEdit(
+    id: string,
+    edit: { before: string; after: string; changes: TextDelta[] },
+  ) {
     return this.sign({
       id: crypto.randomUUID(),
       kind: "edit",
