@@ -61,8 +61,7 @@ async function selectWithoutMouse(page: Page, paragraph: number, start: number, 
 }
 
 test.describe("Annotate mode on a touch phone", () => {
-  // #393: the note dialog only opens on mouseup.
-  test.fixme("a touch selection opens the note dialog with the quoted text", async ({ page }) => {
+  test("a touch selection opens the note dialog with the quoted text", async ({ page }) => {
     await openScriptInAnnotate(page);
     await selectWithoutMouse(page, ACTION, 0, 4);
     await selectables(page)
@@ -176,18 +175,18 @@ test.describe("Annotate mode on a touch phone", () => {
   });
 });
 
-// #393: a selection made from the keyboard never fires mouseup either. Keyboard selection is a
-// desktop path, so this runs without touch emulation.
+// Keyboard selection is a desktop path, so this runs without touch emulation.
 test.describe("Annotate mode with a keyboard", () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
 
-  test.fixme("a keyboard selection opens the note dialog", async ({ page }) => {
+  test("a keyboard selection opens the note dialog", async ({ page }) => {
     await openScriptInAnnotate(page, "keyboard");
+    // Annotate mode makes the script focusable so Shift+Arrow can extend a selection in it.
+    await page.locator(".page-wrap").focus();
     await selectWithoutMouse(page, ACTION, 0, 3);
-    // Chromium extends a selection in read-only text with Shift+Arrow only while nothing has focus.
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // Releasing Shift settles the selection at once, and the dialog then takes focus, so its quote
+    // (not the live selection) shows that Shift+ArrowRight extended "Mar" to "Mara".
     await page.keyboard.press("Shift+ArrowRight");
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Mara");
 
     await expect(noteDialog(page)).toBeVisible();
     await expect(noteDialog(page)).toContainText("“Mara”");
