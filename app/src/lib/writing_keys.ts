@@ -20,6 +20,8 @@ export type WritingProject = Pick<
   | "commitParagraph"
   | "changeParagraphType"
   | "insertParagraphBefore"
+  | "asOneUndoStep"
+  | "asOneUpdate"
 >;
 
 /** Everything a key press in a paragraph editor needs to act on the shared document. */
@@ -62,17 +64,25 @@ const deleteEmptyParagraphForward = async (context: WritingKeyContext) => {
   context.focusParagraph(nextId);
 };
 
+// Dropping the next paragraph and appending its text are one undo step and one update, so
+// undo never passes through a state with the joined text missing, and neither do collaborators.
 const mergeFollowingParagraph = async (context: WritingKeyContext) => {
   const nextParagraph = followingParagraph(context);
   if (!nextParagraph) return;
   const merged = mergeWithNextElement(context.text, nextParagraph.text);
-  context.setCaret(merged.caret);
-  // The following paragraph's notes move with its text rather than going with it (#403).
-  await context.project.joinParagraph(context.paragraph.id, merged.text, {
-    paragraphId: nextParagraph.id,
-    keptFrom: 0,
-    offset: context.text.length,
-  });
+  const { project } = context;
+  // One undo step and one update, and the following paragraph's notes move with its text
+  // rather than going with it (#403, #404).
+  await project.asOneUndoStep(() =>
+    project.asOneUpdate(() => {
+      context.setCaret(merged.caret);
+      return project.joinParagraph(context.paragraph.id, merged.text, {
+        paragraphId: nextParagraph.id,
+        keptFrom: 0,
+        offset: context.text.length,
+      });
+    }),
+  );
 };
 
 const deleteForward = async (context: WritingKeyContext) => {

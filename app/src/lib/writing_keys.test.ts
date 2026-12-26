@@ -18,6 +18,8 @@ const contextWithPendingCommit = (
     commitParagraph: vi.fn(() => new Promise<void>(() => undefined)),
     changeParagraphType: vi.fn(async () => undefined),
     insertParagraphBefore: vi.fn(async () => "inserted"),
+    asOneUndoStep: vi.fn((edit: () => Promise<unknown>) => edit()),
+    asOneUpdate: vi.fn((edit: () => unknown) => edit()),
   };
   return {
     key: "Enter",

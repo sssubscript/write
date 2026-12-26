@@ -3,6 +3,7 @@ import {
   expectParagraphsSaved,
   fdxDocument,
   importFdx,
+  moveCaretInParagraph,
   openFreshDraft,
   paragraphs,
   renderedParagraphs,
@@ -215,6 +216,31 @@ test.describe("Annotate mode", () => {
       { type: "action", text: "Mara walks in. Slowly." },
     ]);
   });
+});
+
+test("one Undo reverts a Delete join and one Redo joins again (#404)", async ({ page }) => {
+  const rain = "Rain hammers the window.";
+  await openScene(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(rain);
+  await pause(page);
+  const original = [HEADING.text, ACTION.text, rain];
+  const joined = [HEADING.text, `${ACTION.text}${rain}`];
+  await paragraphs(page).nth(1).locator(".paragraph-editor").click();
+  await moveCaretInParagraph(page, "end");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => texts(page)).toEqual(joined);
+  await pause(page);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => texts(page)).toEqual(original);
+  await pause(page);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => texts(page)).toEqual(joined);
+  await pause(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => texts(page)).toEqual(original);
+  await expectParagraphsSaved(page, [HEADING, ACTION, { type: "action", text: rain }]);
 });
 
 test("Undo reverts script text but never the title", async ({ page }) => {

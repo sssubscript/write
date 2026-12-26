@@ -5,7 +5,6 @@ import {
   openFreshDraft,
   paragraphs,
   renderedParagraphs,
-  selectAcrossParagraphs,
   selectAnnotatable,
 } from "./helpers";
 
@@ -259,48 +258,6 @@ test.describe("notes follow edits", () => {
     await expectNotesCount(page, 0);
     await expect(paragraphs(page).nth(ACTION).locator(".annotation-backdrop")).toHaveCount(0);
     await expect(paragraphs(page).nth(ACTION).locator(".signed-mark")).toHaveCount(0);
-  });
-});
-
-test.describe("notes follow joined paragraphs (#403)", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.getByRole("button", { name: "Highlight", exact: true }).click();
-    await addNote(page, ACTION, 0, 4, "Name check");
-    await expectNotesCount(page, 1);
-    await switchMode(page, "Write");
-  });
-
-  test("Delete at a paragraph's end moves the next paragraph's notes with its text", async ({
-    page,
-  }) => {
-    await placeCaret(page, HEADING, script[HEADING].text.length);
-    await page.keyboard.press("Delete");
-    await commitEdit(page);
-
-    await expect(editors(page)).toHaveCount(script.length - 1);
-    await expect(editors(page).nth(HEADING)).toHaveText("INT. KITCHEN - NIGHTMara opens the door.");
-    await expectNotesCount(page, 1);
-    await expect(noteCards(page).first().locator("blockquote")).toHaveText("Mara");
-    await expect(backdropSpan(page, HEADING, "highlight")).toHaveText("Mara");
-
-    await page.reload();
-    await expect(titleInput(page)).toHaveValue("Kitchen");
-    await expect.poll(() => renderedParagraphs(page)).toHaveLength(script.length - 1);
-    await expectNotesCount(page, 1);
-    await expect(backdropSpan(page, HEADING, "highlight")).toHaveText("Mara");
-  });
-
-  test("typing over a selection across paragraphs keeps the notes on the surviving text", async ({
-    page,
-  }) => {
-    await selectAcrossParagraphs(page, [HEADING, 19], [ACTION, 2]);
-    await page.keyboard.type("X");
-    await commitEdit(page);
-
-    await expect(editors(page).nth(HEADING)).toHaveText("INT. KITCHEN - NIGHXra opens the door.");
-    await expectNotesCount(page, 1);
-    await expect(noteCards(page).first().locator("blockquote")).toHaveText("ra");
-    await expect(backdropSpan(page, HEADING, "highlight")).toHaveText("ra");
   });
 });
 

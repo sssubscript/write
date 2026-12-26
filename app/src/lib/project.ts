@@ -425,16 +425,19 @@ export class LocalProject {
   /**
    * Sets paragraph `id` to `text`, which now holds the text of paragraph `join.paragraphId` from
    * `join.keptFrom` on at `join.offset`, and deletes that paragraph. Its notes on the kept text
-   * move with it when the edit commits, rather than going with the paragraph (#403). Every
-   * document change is made before this returns; the returned promise resolves like
-   * `deleteParagraph`.
+   * move with it, rather than going with the paragraph (#403). Every document change to the
+   * text is made before this returns. The edit is committed at once, so the moved notes land in
+   * the same `asOneUndoStep` as the join; the returned promise resolves like `deleteParagraph`
+   * once they have.
    */
-  joinParagraph(id: string, text: string, join: ParagraphJoin) {
+  async joinParagraph(id: string, text: string, join: ParagraphJoin) {
     const before = this.paragraphById(id);
     const changed = before !== undefined && paragraphText(before) !== text;
     this.updateParagraph(id, text);
     if (changed) this.pendingEdits.join(id, join);
-    return this.deleteParagraph(join.paragraphId, { keepAnnotations: changed });
+    const deleting = this.deleteParagraph(join.paragraphId, { keepAnnotations: changed });
+    const [previous] = await Promise.all([deleting, changed && this.commitParagraph(id)]);
+    return previous;
   }
 
   /**
