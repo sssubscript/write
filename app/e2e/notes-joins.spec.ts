@@ -199,9 +199,7 @@ test("Enter inside a highlight splits its quote, Undo restores it, and the split
   const expectSplit = async () => {
     await expect.poll(() => texts(page)).toEqual([split, SECOND, THIRD]);
     await expect.poll(() => quotes(page).allTextContents()).toContain(splitQuote);
-    expect(await marks(page, 0)).toEqual([
-      { className: "annotation-highlight", text: splitQuote },
-    ]);
+    expect(await marks(page, 0)).toEqual([{ className: "annotation-highlight", text: splitQuote }]);
   };
 
   // Between `opens` and ` the door`.
