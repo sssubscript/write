@@ -108,11 +108,29 @@ Notes are listed in the **Notes** tab of the side panel. Only a note's author se
 
 Notes can overlap: you can mark text that already has a note, and each note gets its own card in the **Notes** tab. Each card shows the time of day the note was added, not the date.
 
+Each tool marks the text on the page the same way in **Write** and **Annotate** modes:
+
+- **Highlight**: a yellow background.
+- **Strike**: a red line through the text.
+- **Replace**: a red tint with a red line through the text. The replacement text appears only on the note's card, after an arrow (`→ text`), not on the page.
+- **Comment**: a dotted teal underline.
+
+Where notes overlap, their markings combine, so text with both a Highlight and a Comment has a yellow background and a dotted underline.
+
 In **Write** mode, **Hide notes** hides the note markup on the page so you can read the script clean, and **Show notes** brings it back.
+
+Note cards don't link to their place in the script: clicking a card does nothing. The quote on a card shows the text in the case you typed it, even for elements that appear in uppercase on the page, such as Scene heading, Character, and Transition.
 
 #### When the text under a note is edited
 
 Notes stay attached to their text as the script is edited: they move when text is inserted or deleted around them, and a note is dropped when all of the text it marks is deleted. The quote on a note's card follows the text it now covers, so typing inside a highlighted word changes the quote shown on the card.
+
+How splitting and joining paragraphs affects notes:
+
+- **Enter in the middle of a noted phrase** inserts a line break inside the same element (see [Writing](#writing)), so the note stays on the phrase and its quote now includes the line break. The card shows that line break as a space, as it does for any note that spans a line break.
+- **Joining paragraphs** with **Delete** at the end of a paragraph, or **Backspace** at the start of the next one, keeps the notes on both paragraphs. Notes on the second paragraph move with its text into the joined paragraph.
+- **Typing over, cutting, or pasting over a selection that spans paragraphs** keeps the notes on the text that survives. A note on the last paragraph of the selection moves with its remaining text into the joined paragraph, shrinking to the part that wasn't replaced, as a delete inside one paragraph does. A note whose text is all inside the selection is dropped.
+- **Undo** of a join is one step: it restores both paragraphs and puts the second paragraph's notes back on it.
 
 Moving a note doesn't change who wrote it: when you edit text around a collaborator's note, the note keeps its author and signature, and its new position is signed separately by you. The card still shows the collaborator's name, and only they see **Remove** on it. Your own notes are signed again with your key when your edit moves them.
 
