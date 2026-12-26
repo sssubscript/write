@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultConfig } from "./config";
 import { loadIdentity } from "./identity";
-import { LocalProject } from "./project";
+import { anchoredAnnotation, LocalProject } from "./project";
 import { type WritingKeyContext, writingKeyAction } from "./writing_keys";
 
 const opened: LocalProject[] = [];
@@ -65,11 +65,15 @@ describe("joining paragraphs with Delete", () => {
 
     await deleteAtEndOfFirst(project);
     expect(shown(project)).toEqual(joined);
-    expect(notes()).toEqual([]);
+    // The note moves with its text into the joined paragraph (#403).
+    expect(project.snapshot().annotations.map(anchoredAnnotation)).toMatchObject([
+      { paragraphId: "door", start: 20, end: 24, quote: "Rain" },
+    ]);
 
     expect(project.undo()).toBe(true);
     expect(shown(project)).toEqual(original);
     expect(notes()).toEqual(["rain"]);
+    expect(project.snapshot().annotations[0].payload).toMatchObject({ start: 0, end: 4 });
 
     expect(project.redo()).toBe(true);
     expect(shown(project)).toEqual(joined);

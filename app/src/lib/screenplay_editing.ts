@@ -45,8 +45,15 @@ const joinAcrossParagraphs = (
   const text = `${before}${insert}${endParagraph.text.slice(selection.endOffset)}`;
   const caret = before.length + insert.length;
   pendingCaret.current = { paragraphId: startParagraph.id, offset: caret };
-  project.updateParagraph(startParagraph.id, text);
-  for (let index = selection.endIndex; index > selection.startIndex; index -= 1)
+  // The notes on the end paragraph's kept text move with it into the joined paragraph (#403).
+  signing.push(
+    project.joinParagraph(startParagraph.id, text, {
+      paragraphId: endParagraph.id,
+      keptFrom: selection.endOffset,
+      offset: caret,
+    }),
+  );
+  for (let index = selection.endIndex - 1; index > selection.startIndex; index -= 1)
     signing.push(project.deleteParagraph(paragraphs[index].id));
   return { paragraph: { ...startParagraph, text }, text, caret };
 };
