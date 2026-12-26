@@ -14,6 +14,7 @@ const contextWithPendingCommit = (
   const project = {
     updateParagraph: vi.fn(),
     deleteParagraph: vi.fn(async () => null),
+    joinParagraph: vi.fn(async () => null),
     commitParagraph: vi.fn(() => new Promise<void>(() => undefined)),
     changeParagraphType: vi.fn(async () => undefined),
     insertParagraphBefore: vi.fn(async () => "inserted"),
@@ -63,5 +64,19 @@ describe("writing keys while a commit is being signed", () => {
     await press(context);
     expect(context.project.changeParagraphType).toHaveBeenCalledWith("scene", "action");
     expect(context.focusParagraph).toHaveBeenCalledWith("scene", { start: 3, end: 5 });
+  });
+});
+
+describe("joining paragraphs with Delete", () => {
+  it("joins the following paragraph so its notes move with its text (#403)", async () => {
+    const context = contextWithPendingCommit({ key: "Delete" });
+    await press(context);
+    expect(context.setCaret).toHaveBeenCalledWith(17);
+    expect(context.project.joinParagraph).toHaveBeenCalledWith(
+      "scene",
+      "INT. OFFICE - DAYPhones ring.",
+      { paragraphId: "action", keptFrom: 0, offset: 17 },
+    );
+    expect(context.project.deleteParagraph).not.toHaveBeenCalled();
   });
 });

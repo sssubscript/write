@@ -128,7 +128,7 @@ const recordedStates = (page: Page) =>
   page.evaluate(() => (window as unknown as { recordedStates: string[][] }).recordedStates);
 
 test.describe("notes across paragraph joins", () => {
-  test.fixme("Delete-join keeps the second paragraph's notes (#403)", async ({ page }) => {
+  test("Delete-join keeps the second paragraph's notes (#403)", async ({ page }) => {
     await openNotedScene(page);
 
     await deleteJoin(page);
@@ -149,7 +149,7 @@ test.describe("notes across paragraph joins", () => {
     ]);
   });
 
-  test.fixme("replacing a selection across paragraphs shrinks the end paragraph's note (#403)", async ({
+  test("replacing a selection across paragraphs shrinks the end paragraph's note (#403)", async ({
     page,
   }) => {
     await openNotedScene(page);
@@ -165,7 +165,7 @@ test.describe("notes across paragraph joins", () => {
     expect(await marks(page, 0)).toContainEqual({ className: "annotation-comment", text: "in" });
   });
 
-  test.fixme("a Delete-join is one undo step and one redo step (#404)", async ({ page }) => {
+  test("a Delete-join is one undo step and one redo step (#404)", async ({ page }) => {
     await openNotedScene(page);
     await deleteJoin(page);
     await settle(page);

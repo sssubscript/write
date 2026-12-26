@@ -16,6 +16,7 @@ export type WritingProject = Pick<
   LocalProject,
   | "updateParagraph"
   | "deleteParagraph"
+  | "joinParagraph"
   | "commitParagraph"
   | "changeParagraphType"
   | "insertParagraphBefore"
@@ -70,11 +71,16 @@ const mergeFollowingParagraph = async (context: WritingKeyContext) => {
   if (!nextParagraph) return;
   const merged = mergeWithNextElement(context.text, nextParagraph.text);
   const { project } = context;
+  // One undo step and one update, and the following paragraph's notes move with its text
+  // rather than going with it (#403, #404).
   await project.asOneUndoStep(() =>
     project.asOneUpdate(() => {
-      const deleting = project.deleteParagraph(nextParagraph.id);
-      replaceText(context, merged);
-      return deleting;
+      context.setCaret(merged.caret);
+      return project.joinParagraph(context.paragraph.id, merged.text, {
+        paragraphId: nextParagraph.id,
+        keptFrom: 0,
+        offset: context.text.length,
+      });
     }),
   );
 };
