@@ -127,7 +127,7 @@ Notes stay attached to their text as the script is edited: they move when text i
 
 How splitting and joining paragraphs affects notes:
 
-- **Enter in the middle of a noted phrase** inserts a line break inside the same element (see [Writing](#writing)), so the note stays on the phrase and its quote now includes the line break: the card shows the quote across two lines.
+- **Enter in the middle of a noted phrase** inserts a line break inside the same element (see [Writing](#writing)), so the note stays on the phrase and its quote now includes the line break. The card shows that line break as a space, as it does for any note that spans a line break.
 - **Joining paragraphs** with **Delete** at the end of a paragraph, or **Backspace** at the start of the next one, keeps the notes on both paragraphs. Notes on the second paragraph move with its text into the joined paragraph.
 - **Typing over, cutting, or pasting over a selection that spans paragraphs** keeps the notes on the text that survives. A note on the last paragraph of the selection moves with its remaining text into the joined paragraph, shrinking to the part that wasn't replaced, as a delete inside one paragraph does. A note whose text is all inside the selection is dropped.
 - **Undo** of a join is one step: it restores both paragraphs and puts the second paragraph's notes back on it.
