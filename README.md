@@ -97,7 +97,7 @@ To add a note:
 
 1. Switch from **Write** to **Annotate** in the toolbar.
 2. Choose a tool: **Highlight**, **Strike**, **Replace** (suggests replacement text), or **Comment**. Comment is selected by default.
-3. Select the text you want to mark with the mouse, by dragging across it or double-clicking a word. The dialog opens with the quoted text when the mouse selection ends. Touch and keyboard selections don't open it yet, so you can't add a note on a phone or tablet or from the keyboard ([#393](https://github.com/sssubscript/write/issues/393)).
+3. Select the text you want to mark. With the mouse, drag across it or double-click a word; the dialog opens with the quoted text when the mouse button is released. On a phone or tablet, long-press a word and drag the selection handles; from the keyboard, extend a selection with Shift and the arrow keys (or Shift+Home/End). For touch and keyboard selections the dialog opens once the selection stops changing for a moment with nothing pressed, so release Shift or lift your finger when the selection is right. Closing the dialog without saving doesn't reopen it for the same selection; select different text to start another note.
 4. Type your note, and for **Replace** the replacement text, then choose **Sign and add**. Press Enter to save or Escape to cancel. Shift+Enter adds a line break in the note.
 
 A selection that spans several paragraphs becomes one note per paragraph.
@@ -434,7 +434,6 @@ These phone-width problems are open:
 
 - [#246](https://github.com/sssubscript/write/issues/246): on phones the element-type select covers the paragraph's text and can't be tapped, so you can't change an element's type by touch.
 - [#247](https://github.com/sssubscript/write/issues/247): the scenes drawer stays open over the script after you pick a scene, tap outside it, or press Escape, and reopens after a reload.
-- [#393](https://github.com/sssubscript/write/issues/393): in Annotate mode a touch selection doesn't open the note dialog, so you can't add notes on a phone or tablet.
 - [#394](https://github.com/sssubscript/write/issues/394): in Annotate mode the disabled element-type select can cover the text of the paragraph you last edited.
 - [#248](https://github.com/sssubscript/write/issues/248): narrowing a desktop window to phone width collapses the left panel, and it stays collapsed after you widen the window and reload.
 
