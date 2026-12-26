@@ -21,6 +21,8 @@ export type Annotation = {
  */
 export type AnnotationAnchor = {
   annotationId: string;
+  /** The paragraph the note moved to when joining paragraphs moved its text there (#403). */
+  paragraphId?: string;
   start: number;
   end: number;
   quote: string;

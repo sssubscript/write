@@ -16,6 +16,7 @@ export type WritingProject = Pick<
   LocalProject,
   | "updateParagraph"
   | "deleteParagraph"
+  | "joinParagraph"
   | "commitParagraph"
   | "changeParagraphType"
   | "insertParagraphBefore"
@@ -65,8 +66,13 @@ const mergeFollowingParagraph = async (context: WritingKeyContext) => {
   const nextParagraph = followingParagraph(context);
   if (!nextParagraph) return;
   const merged = mergeWithNextElement(context.text, nextParagraph.text);
-  await context.project.deleteParagraph(nextParagraph.id);
-  replaceText(context, merged);
+  context.setCaret(merged.caret);
+  // The following paragraph's notes move with its text rather than going with it (#403).
+  await context.project.joinParagraph(context.paragraph.id, merged.text, {
+    paragraphId: nextParagraph.id,
+    keptFrom: 0,
+    offset: context.text.length,
+  });
 };
 
 const deleteForward = async (context: WritingKeyContext) => {

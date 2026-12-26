@@ -8,6 +8,7 @@ import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
 import { AnnotationRepair } from "./project_annotation_repair";
 import {
+  annotationParagraphId,
   annotationsAfterEdit,
   deletableAnnotation,
   removeParagraphAnnotations,
@@ -48,7 +49,7 @@ import {
   setParagraphType,
   withOrderKeys,
 } from "./project_paragraph_order";
-import { PendingEdits } from "./project_pending_edits";
+import { type ParagraphJoin, PendingEdits } from "./project_pending_edits";
 import { collaboratorRestoredVersion } from "./project_remote_restore";
 import type {
   Annotation,
@@ -422,6 +423,21 @@ export class LocalProject {
   }
 
   /**
+   * Sets paragraph `id` to `text`, which now holds the text of paragraph `join.paragraphId` from
+   * `join.keptFrom` on at `join.offset`, and deletes that paragraph. Its notes on the kept text
+   * move with it when the edit commits, rather than going with the paragraph (#403). Every
+   * document change is made before this returns; the returned promise resolves like
+   * `deleteParagraph`.
+   */
+  joinParagraph(id: string, text: string, join: ParagraphJoin) {
+    const before = this.paragraphById(id);
+    const changed = before !== undefined && paragraphText(before) !== text;
+    this.updateParagraph(id, text);
+    if (changed) this.pendingEdits.join(id, join);
+    return this.deleteParagraph(join.paragraphId, { keepAnnotations: changed });
+  }
+
+  /**
    * Lets undo and redo put the editor's caret back where the change happened: `current` reads
    * the caret before each change, and `restore` moves it after an undo or redo.
    */
@@ -495,9 +511,43 @@ export class LocalProject {
 
   private async commitParagraphNow(id: string) {
     const paragraph = this.paragraphById(id);
-    const edit = this.pendingEdits.take(id);
-    if (!paragraph || !edit) return;
-    const operation = await this.sign({
+    const { edit, joins } = this.pendingEdits.take(id);
+    if (!paragraph || (!edit && !joins.length)) return;
+    const operation = edit && (await this.signEdit(id, edit));
+    const annotations = uniqueAnnotations(this.annotationStore.toArray());
+    const inParagraph = (paragraphId: string) =>
+      annotations.filter((annotation) => annotationParagraphId(annotation) === paragraphId);
+    const paragraphAnnotations = inParagraph(id);
+    const joined = joins.map((join) => ({
+      ...join,
+      into: id,
+      entries: inParagraph(join.paragraphId),
+    }));
+    const text = paragraphText(paragraph);
+    const resignedAnnotations = await annotationsAfterEdit(
+      paragraphAnnotations,
+      edit ?? { after: text, changes: [] },
+      this.sign,
+      this.identity.id,
+      joined,
+    );
+    if (operation) this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
+    if (!resignedAnnotations) return;
+    this.doc.transact(
+      () =>
+        replaceParagraphAnnotations(
+          this.annotationStore,
+          [...paragraphAnnotations, ...joined.flatMap((join) => join.entries)],
+          resignedAnnotations,
+        ),
+      localOrigin,
+    );
+    this.undoSteps.end();
+    this.markActivity();
+  }
+
+  private async signEdit(id: string, edit: { before: string; after: string; changes: TextDelta[] }) {
+    return this.sign({
       id: crypto.randomUUID(),
       kind: "edit",
       paragraphId: id,
@@ -506,28 +556,6 @@ export class LocalProject {
       changes: edit.changes,
       createdAt: new Date().toISOString(),
     } satisfies EditOperation);
-    const paragraphAnnotations = uniqueAnnotations(this.annotationStore.toArray()).filter(
-      (annotation) => annotation.payload.paragraphId === id,
-    );
-    const resignedAnnotations = await annotationsAfterEdit(
-      paragraphAnnotations,
-      edit,
-      this.sign,
-      this.identity.id,
-    );
-    this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
-    if (!resignedAnnotations) return;
-    this.doc.transact(
-      () =>
-        replaceParagraphAnnotations(
-          this.annotationStore,
-          paragraphAnnotations,
-          resignedAnnotations,
-        ),
-      localOrigin,
-    );
-    this.undoSteps.end();
-    this.markActivity();
   }
 
   async insertParagraph(afterId: string, type: ScreenplayParagraph["type"]) {
@@ -611,7 +639,11 @@ export class LocalProject {
     return true;
   }
 
-  async deleteParagraph(id: string) {
+  /**
+   * Deletes paragraph `id`, with the notes in it unless `keepAnnotations`, which a join uses to
+   * move them to the paragraph its text went to. Returns the paragraph before it.
+   */
+  async deleteParagraph(id: string, { keepAnnotations = false } = {}) {
     const deletion = paragraphDeletion(this.orderedParagraphs(), id);
     if (!deletion) return null;
     const { target, previous, deleted } = deletion;
@@ -632,7 +664,7 @@ export class LocalProject {
       removeParagraph(this.paragraphStore, target);
       // Notes anchored to the deleted paragraph have nothing left to point at,
       // matching how deleting annotated text inside a paragraph drops its notes.
-      removeParagraphAnnotations(this.annotationStore, id);
+      if (!keepAnnotations) removeParagraphAnnotations(this.annotationStore, id);
     }, localOrigin);
     this.undoSteps.end();
     this.markActivity();
@@ -697,7 +729,7 @@ export class LocalProject {
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind: "resolve",
-      paragraphId: annotation.payload.paragraphId,
+      paragraphId: annotationParagraphId(annotation),
       before: await digest(annotation.payload),
       after: await digest(null),
       createdAt: new Date().toISOString(),
