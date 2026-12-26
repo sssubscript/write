@@ -41,6 +41,11 @@ function usePointerPublisher(project: LocalProject | null) {
   };
 }
 
+function useSharedPointerHandlers(project: LocalProject | null) {
+  const publishPointer = usePointerPublisher(project);
+  return { onPointerMove: publishPointer, onPointerLeave: () => project?.clearPointer() };
+}
+
 const paragraphAtPointer = (event: React.MouseEvent<HTMLElement>) =>
   [...event.currentTarget.querySelectorAll<HTMLElement>(".paragraph")].find((element) => {
     const bounds = element.getBoundingClientRect();
@@ -60,6 +65,43 @@ type EditingHandlers = {
   insertElement: (afterId: string, type: "action") => Promise<void>;
 };
 
+/** Shift+Arrow extends the read-only selection in Annotate mode; other modes edit the script. */
+const screenplayKeyHandler =
+  (annotating: boolean, editing: EditingHandlers) =>
+  (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (annotating) extendAnnotationSelection(event);
+    else editing.handleScreenplayKey(event);
+  };
+
+/** The end of the last page: the add-element button while writing, then the mode's hint. */
+function LastPageEnd({
+  mode,
+  addAfterId,
+  insertElement,
+}: {
+  mode: EditorMode;
+  addAfterId: string | undefined;
+  insertElement: EditingHandlers["insertElement"];
+}) {
+  return (
+    <>
+      {addAfterId !== undefined && (
+        <button
+          className="page-add-element"
+          contentEditable={false}
+          type="button"
+          onClick={() => void insertElement(addAfterId, "action")}
+        >
+          <span>＋</span> Add screenplay element
+        </button>
+      )}
+      <p className="writing-hint" contentEditable={false}>
+        {editorModes[mode].description}
+      </p>
+    </>
+  );
+}
+
 export function ScreenplayPages({
   pages,
   pageWrap,
@@ -76,13 +118,14 @@ export function ScreenplayPages({
   onMouseUp: () => void;
 }) {
   const [hoveredParagraphId, setHoveredParagraphId] = useState<string | null>(null);
-  const publishPointer = usePointerPublisher(context.project);
+  // Only the first page shares this writer's pointer with collaborators.
+  const sharedPointer = useSharedPointerHandlers(context.project);
   useNativeEditGuard(pageWrap, editing.guardNativeEdit);
-  const { mode, isHistoryPreview, project } = context;
+  const { mode, isHistoryPreview } = context;
   const editable = mode === "write" && !isHistoryPreview;
   const annotating = mode === "annotate" && !isHistoryPreview;
-  const lastParagraph = context.liveParagraphs.at(-1);
-  const showsAddElementButton = editable && lastParagraph !== undefined;
+  // Only writing adds elements, after the last live paragraph.
+  const addAfterId = editable ? context.liveParagraphs.at(-1)?.id : undefined;
   const paragraphContext = { ...context, hoveredParagraphId };
   const continuations = singlePageMode ? [] : dialogueContinuations(pages);
 
@@ -100,17 +143,13 @@ export function ScreenplayPages({
       suppressContentEditableWarning
       // Focusable in Annotate mode so Shift+Arrow can select the read-only text for a note.
       tabIndex={annotating ? 0 : undefined}
-      onKeyDown={(event) => {
-        if (annotating) extendAnnotationSelection(event);
-        else editing.handleScreenplayKey(event);
-      }}
+      onKeyDown={screenplayKeyHandler(annotating, editing)}
       onInput={editing.handleScreenplayInput}
       onCopy={editing.copyFormattedSelection}
       onPaste={editing.pastePlainOrScreenplayText}
       onCut={editing.cutFormattedSelection}
     >
       {pages.map((page, pageIndex) => {
-        const isFirstPage = pageIndex === 0;
         const isLastPage = pageIndex === pages.length - 1;
         const continuation = continuations[pageIndex];
         return (
@@ -119,8 +158,7 @@ export function ScreenplayPages({
             aria-label={`Editable screenplay page ${pageIndex + 1}`}
             data-page-number={pageIndex + 1}
             key={`page-${page.map((paragraph) => paragraph.id).join("-")}`}
-            onPointerMove={isFirstPage ? publishPointer : undefined}
-            onPointerLeave={isFirstPage ? () => project?.clearPointer() : undefined}
+            {...(pageIndex === 0 ? sharedPointer : {})}
             onMouseMove={editable ? updateHoveredParagraph : undefined}
             onMouseLeave={() => setHoveredParagraphId(null)}
             onMouseUp={onMouseUp}
@@ -148,20 +186,12 @@ export function ScreenplayPages({
                 (MORE)
               </p>
             )}
-            {isLastPage && showsAddElementButton && (
-              <button
-                className="page-add-element"
-                contentEditable={false}
-                type="button"
-                onClick={() => void editing.insertElement(lastParagraph.id, "action")}
-              >
-                <span>＋</span> Add screenplay element
-              </button>
-            )}
             {isLastPage && (
-              <p className="writing-hint" contentEditable={false}>
-                {editorModes[mode].description}
-              </p>
+              <LastPageEnd
+                mode={mode}
+                addAfterId={addAfterId}
+                insertElement={editing.insertElement}
+              />
             )}
           </section>
         );
