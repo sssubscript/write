@@ -34,12 +34,10 @@ export const anchoredAnnotation = (entry: AnnotationEntry): Annotation => {
 export const annotationParagraphId = (entry: AnnotationEntry) =>
   anchoredAnnotation(entry).paragraphId;
 
+const anchorKeys = ["paragraphId", "start", "end", "quote"] as const;
+
 const annotationMoved = (annotation: Annotation, next: Annotation | undefined) =>
-  !next ||
-  next.paragraphId !== annotation.paragraphId ||
-  next.start !== annotation.start ||
-  next.end !== annotation.end ||
-  next.quote !== annotation.quote;
+  !next || anchorKeys.some((key) => next[key] !== annotation[key]);
 
 /** Ids of the annotations an edit moved, re-quoted or removed, so they can be re-anchored. */
 export const annotationsChangedByEdit = (current: AnnotationEntry[], next: Annotation[]) =>

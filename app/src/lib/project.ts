@@ -9,7 +9,6 @@ import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
 import { AnnotationRepair } from "./project_annotation_repair";
 import {
   annotationParagraphId,
-  annotationsAfterEdit,
   deletableAnnotation,
   removeParagraphAnnotations,
   replaceParagraphAnnotations,
@@ -34,6 +33,11 @@ import {
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
 import { paragraphDeletion } from "./project_paragraph_deletion";
+import {
+  changesParagraphText,
+  notesAfterCommit,
+  textIfParagraph,
+} from "./project_paragraph_join";
 import { insertionIndex, insertOperations, withNewIds } from "./project_paragraph_insertion";
 import {
   moveSceneInStore,
@@ -132,10 +136,10 @@ export class LocalProject {
     captureTimeout: UNDO_CAPTURE_TIMEOUT,
   });
   private readonly undoSteps = new UndoSteps(this.undoManager, UNDO_CAPTURE_TIMEOUT);
-  private readonly historyCarets = new HistoryCarets(this.undoManager, (paragraphId) => {
-    const paragraph = this.paragraphById(paragraphId);
-    return paragraph ? paragraphText(paragraph).length : null;
-  });
+  private readonly historyCarets = new HistoryCarets(
+    this.undoManager,
+    (paragraphId) => textIfParagraph(this.paragraphById(paragraphId))?.length ?? null,
+  );
   private listeners = new Set<() => void>();
   private readonly collaboration: ProjectCollaboration;
   private readonly annotationRepair: AnnotationRepair;
@@ -209,10 +213,7 @@ export class LocalProject {
     this.annotationRepair = new AnnotationRepair(
       this.doc,
       this.annotationStore,
-      (paragraphId) => {
-        const paragraph = this.paragraphById(paragraphId);
-        return paragraph ? paragraphText(paragraph) : undefined;
-      },
+      (paragraphId) => textIfParagraph(this.paragraphById(paragraphId)),
       this.sign,
       () => this.identity.id,
     );
@@ -411,7 +412,7 @@ export class LocalProject {
 
   updateParagraph(id: string, text: string) {
     const paragraph = this.paragraphById(id);
-    if (!paragraph || paragraphText(paragraph) === text) return;
+    if (!changesParagraphText(paragraph, text)) return;
     this.pendingEdits.noteBefore(id, paragraphText(paragraph));
     let change: TextDelta | null = null;
     this.doc.transact(() => {
@@ -431,12 +432,14 @@ export class LocalProject {
    * once they have.
    */
   async joinParagraph(id: string, text: string, join: ParagraphJoin) {
-    const before = this.paragraphById(id);
-    const changed = before !== undefined && paragraphText(before) !== text;
+    if (!changesParagraphText(this.paragraphById(id), text))
+      return this.deleteParagraph(join.paragraphId);
     this.updateParagraph(id, text);
-    if (changed) this.pendingEdits.join(id, join);
-    const deleting = this.deleteParagraph(join.paragraphId, { keepAnnotations: changed });
-    const [previous] = await Promise.all([deleting, changed && this.commitParagraph(id)]);
+    this.pendingEdits.join(id, join);
+    const [previous] = await Promise.all([
+      this.deleteParagraph(join.paragraphId, { keepAnnotations: true }),
+      this.commitParagraph(id),
+    ]);
     return previous;
   }
 
@@ -514,35 +517,20 @@ export class LocalProject {
 
   private async commitParagraphNow(id: string) {
     const paragraph = this.paragraphById(id);
-    const { edit, joins } = this.pendingEdits.take(id);
-    if (!paragraph || (!edit && !joins.length)) return;
+    const pending = this.pendingEdits.take(id);
+    if (!paragraph || !pending) return;
+    const { edit, joins } = pending;
     const operation = edit && (await this.signEdit(id, edit));
-    const annotations = uniqueAnnotations(this.annotationStore.toArray());
-    const inParagraph = (paragraphId: string) =>
-      annotations.filter((annotation) => annotationParagraphId(annotation) === paragraphId);
-    const paragraphAnnotations = inParagraph(id);
-    const joined = joins.map((join) => ({
-      ...join,
-      into: id,
-      entries: inParagraph(join.paragraphId),
-    }));
-    const text = paragraphText(paragraph);
-    const resignedAnnotations = await annotationsAfterEdit(
-      paragraphAnnotations,
-      edit ?? { after: text, changes: [] },
-      this.sign,
-      this.identity.id,
-      joined,
+    const notes = await notesAfterCommit(
+      this.annotationStore.toArray(),
+      id,
+      { edit, joins, text: paragraphText(paragraph) },
+      { sign: this.sign, identityId: this.identity.id },
     );
     if (operation) this.doc.transact(() => this.operationStore.push([operation]), localOrigin);
-    if (!resignedAnnotations) return;
+    if (!notes) return;
     this.doc.transact(
-      () =>
-        replaceParagraphAnnotations(
-          this.annotationStore,
-          [...paragraphAnnotations, ...joined.flatMap((join) => join.entries)],
-          resignedAnnotations,
-        ),
+      () => replaceParagraphAnnotations(this.annotationStore, notes.entries, notes.replacements),
       localOrigin,
     );
     this.undoSteps.end();
