@@ -50,7 +50,7 @@ export class PendingEdits {
 
   /**
    * Removes the paragraph's pending edit, returning it when there is anything to sign, and the
-   * joins it made with the changes that followed each.
+   * joins it made with the changes that followed each, or null when there is neither.
    */
   take(id: string) {
     const timer = this.timers.get(id);
@@ -66,7 +66,7 @@ export class PendingEdits {
     this.after.delete(id);
     this.changes.delete(id);
     this.joins.delete(id);
-    return { edit, joins };
+    return edit || joins.length ? { edit, joins } : null;
   }
 
   clear() {
