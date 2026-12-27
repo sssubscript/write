@@ -41,7 +41,10 @@ export const transformAnnotation = (
   if (change.index >= annotation.end) return annotation;
   const start =
     change.index <= annotation.start ? change.index + change.insert.length : annotation.start;
-  const end = annotation.end + shift;
+  // A change that runs past the note's end removes the note's tail, so the note ends where the
+  // change starts and takes none of the inserted text. A change ending inside the note (or at its
+  // end) keeps the rest of the note after it, so the end moves by the net length change.
+  const end = changeEnd > annotation.end ? change.index : annotation.end + shift;
   return end > start ? { ...annotation, start, end } : null;
 };
 
