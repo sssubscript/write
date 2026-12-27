@@ -8,6 +8,7 @@ import {
   renderedParagraphs,
   selectAcrossParagraphs,
   selectAnnotatable,
+  writeClipboard,
 } from "./helpers";
 
 const FIRST = "Mara opens the door.";
@@ -218,4 +219,94 @@ test("Enter inside a highlight splits its quote, Undo restores it, and the split
 
   await reload(page, 3);
   await expectSplit();
+});
+
+test.describe("edits that run past a note's end (#418)", () => {
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  /** Checks the Highlight and Comment quotes and marks now and after a reload. */
+  async function expectNotes(
+    page: Page,
+    expected: string[],
+    highlight: string,
+    comment?: { paragraph: number; text: string },
+  ) {
+    for (const reloaded of [false, true]) {
+      if (reloaded) await reload(page, expected.length);
+      await expect.poll(() => texts(page)).toEqual(expected);
+      await expectNotesCount(page, comment ? 2 : 1);
+      await expect.poll(() => quotes(page).allTextContents()).toContain(highlight);
+      // Marks follow the stored notes once the edit commits, after a short pause.
+      await expect
+        .poll(() => marks(page, 0))
+        .toContainEqual({ className: "annotation-highlight", text: highlight });
+      if (comment) {
+        await expect
+          .poll(() => marks(page, comment.paragraph))
+          .toContainEqual({
+            className: "annotation-comment",
+            text: comment.text,
+          });
+      }
+    }
+  }
+
+  test("pasting longer text over a note's end does not stretch the note", async ({ page }) => {
+    await openNotedScene(page);
+    await writeClipboard(page, { "text/plain": "window, slowly." });
+    // `door.`
+    await selectAcrossParagraphs(page, [0, 15], [0, FIRST.length]);
+    await page.keyboard.press("ControlOrMeta+v");
+
+    await expectNotes(page, ["Mara opens the window, slowly.", SECOND, THIRD], "opens the ", {
+      paragraph: 1,
+      text: "Rain",
+    });
+  });
+
+  test("typing shorter text over a note's end keeps the note's surviving text", async ({
+    page,
+  }) => {
+    await openNotedScene(page);
+    // From after `Ra` to the end of the second paragraph.
+    await selectAcrossParagraphs(page, [1, 2], [1, SECOND.length]);
+    await page.keyboard.type("Z");
+
+    await expectNotes(page, [FIRST, "RaZ", THIRD], "opens the door", {
+      paragraph: 1,
+      text: "Ra",
+    });
+  });
+
+  test("Cut across paragraphs from inside a note keeps only the note's own text", async ({
+    page,
+  }) => {
+    await openNotedScene(page);
+    // From after `Mara opens ` to after `Rain hamme`.
+    await selectAcrossParagraphs(page, [0, 11], [1, 10]);
+    await page.keyboard.press("ControlOrMeta+x");
+
+    await expectNotes(page, ["Mara opens rs the window.", THIRD], "opens ");
+  });
+
+  test("pasting several elements inside a note does not mark the pasted text", async ({ page }) => {
+    await openNotedScene(page);
+    const pasted = [SECOND, THIRD];
+    await writeClipboard(page, {
+      "text/html": pasted
+        .map((text) => `<div data-screenplay-type="action">${text}</div>`)
+        .join(""),
+      "text/plain": pasted.join("\n\n"),
+    });
+    // `Mara opens |the door.`
+    await selectAcrossParagraphs(page, [0, 11], [0, 11]);
+    await page.keyboard.press("ControlOrMeta+v");
+
+    await expectNotes(
+      page,
+      [`Mara opens ${SECOND}`, `${THIRD}the door.`, SECOND, THIRD],
+      "opens ",
+      { paragraph: 2, text: "Rain" },
+    );
+  });
 });

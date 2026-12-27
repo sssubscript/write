@@ -55,8 +55,9 @@ describe("annotation ranges", () => {
 
     it("ends the note at the change start when the new text is longer", () => {
       // `door.` -> `window, slowly.`
-      expect(transformAnnotation(note, { index: 15, deleteCount: 5, insert: "window, slowly." }))
-        .toEqual({ ...note, start: 5, end: 15 });
+      expect(
+        transformAnnotation(note, { index: 15, deleteCount: 5, insert: "window, slowly." }),
+      ).toEqual({ ...note, start: 5, end: 15 });
     });
 
     it("keeps the note's surviving text when the new text is shorter", () => {
@@ -69,8 +70,9 @@ describe("annotation ranges", () => {
     });
 
     it("drops the note when the change covers all of it", () => {
-      expect(transformAnnotation(note, { index: 4, deleteCount: 16, insert: "longer text here!" }))
-        .toBeNull();
+      expect(
+        transformAnnotation(note, { index: 4, deleteCount: 16, insert: "longer text here!" }),
+      ).toBeNull();
     });
 
     it("still extends the note over text inserted inside it or replacing its own tail", () => {

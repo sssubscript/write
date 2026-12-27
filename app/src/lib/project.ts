@@ -27,6 +27,7 @@ import {
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
+  type ReplacedRange,
   readParagraph,
   updateParagraphText,
 } from "./project_document";
@@ -406,13 +407,17 @@ export class LocalProject {
     this.logForDocument(documentId, [operation]);
   }
 
-  updateParagraph(id: string, text: string) {
+  /**
+   * Sets paragraph `id` to `text`. Pass `replaced`, the range of the current text the edit
+   * replaced, when it is known, so notes the edit runs past end where it starts (#418).
+   */
+  updateParagraph(id: string, text: string, replaced?: ReplacedRange) {
     const paragraph = this.paragraphById(id);
     if (!changesParagraphText(paragraph, text)) return;
     this.pendingEdits.noteBefore(id, paragraphText(paragraph));
     let change: TextDelta | null = null;
     this.doc.transact(() => {
-      change = updateParagraphText(paragraph, text);
+      change = updateParagraphText(paragraph, text, replaced);
     }, localOrigin);
     if (!change) return;
     this.pendingEdits.record(id, text, change, () => void this.commitParagraph(id));
@@ -427,10 +432,10 @@ export class LocalProject {
    * the same `asOneUndoStep` as the join; the returned promise resolves like `deleteParagraph`
    * once they have.
    */
-  async joinParagraph(id: string, text: string, join: ParagraphJoin) {
+  async joinParagraph(id: string, text: string, join: ParagraphJoin, replaced?: ReplacedRange) {
     if (!changesParagraphText(this.paragraphById(id), text))
       return this.deleteParagraph(join.paragraphId);
-    this.updateParagraph(id, text);
+    this.updateParagraph(id, text, replaced);
     this.pendingEdits.join(id, join);
     const [previous] = await Promise.all([
       this.deleteParagraph(join.paragraphId, { keepAnnotations: true }),

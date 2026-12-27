@@ -103,11 +103,16 @@ describe("guardNativeEdit", () => {
     const event = beforeInput("deleteContentBackward", [rangeOver([heading, 4], [action, 4])]);
     guardNativeEdit(event, target);
     expect(event.preventDefault).toHaveBeenCalled();
-    expect(project.joinParagraph).toHaveBeenCalledWith("p1", "INT. walks in.", {
-      paragraphId: "p2",
-      keptFrom: 4,
-      offset: 4,
-    });
+    expect(project.joinParagraph).toHaveBeenCalledWith(
+      "p1",
+      "INT. walks in.",
+      {
+        paragraphId: "p2",
+        keptFrom: 4,
+        offset: 4,
+      },
+      { start: 4, end: 16 },
+    );
   });
 
   it("joins paragraphs when Backspace at a paragraph's start targets the break before it", () => {
@@ -118,11 +123,16 @@ describe("guardNativeEdit", () => {
       rangeOver([heading, heading.length], [action, 0]),
     ]);
     guardNativeEdit(event, target);
-    expect(project.joinParagraph).toHaveBeenCalledWith("p1", "INT. HOUSE - DAYMara walks in.", {
-      paragraphId: "p2",
-      keptFrom: 0,
-      offset: 16,
-    });
+    expect(project.joinParagraph).toHaveBeenCalledWith(
+      "p1",
+      "INT. HOUSE - DAYMara walks in.",
+      {
+        paragraphId: "p2",
+        keptFrom: 0,
+        offset: 16,
+      },
+      { start: 16, end: 16 },
+    );
   });
 
   it("types replacement text over paragraphs through the document", () => {
@@ -130,11 +140,16 @@ describe("guardNativeEdit", () => {
     const { target, project } = editing();
     const event = beforeInput("insertText", [rangeOver([heading, 4], [action, 4])], "X");
     guardNativeEdit(event, target);
-    expect(project.joinParagraph).toHaveBeenCalledWith("p1", "INT.X walks in.", {
-      paragraphId: "p2",
-      keptFrom: 4,
-      offset: 5,
-    });
+    expect(project.joinParagraph).toHaveBeenCalledWith(
+      "p1",
+      "INT.X walks in.",
+      {
+        paragraphId: "p2",
+        keptFrom: 4,
+        offset: 5,
+      },
+      { start: 4, end: 16 },
+    );
   });
 
   it("cancels any other edit across paragraphs without changing the document", () => {
@@ -151,11 +166,16 @@ describe("guardNativeEdit", () => {
     const { target, project } = editing();
     window.getSelection()?.addRange(rangeOver([heading, 4], [action, 4]));
     guardNativeEdit(beforeInput("deleteContent", []), target);
-    expect(project.joinParagraph).toHaveBeenCalledWith("p1", "INT. walks in.", {
-      paragraphId: "p2",
-      keptFrom: 4,
-      offset: 4,
-    });
+    expect(project.joinParagraph).toHaveBeenCalledWith(
+      "p1",
+      "INT. walks in.",
+      {
+        paragraphId: "p2",
+        keptFrom: 4,
+        offset: 4,
+      },
+      { start: 4, end: 16 },
+    );
   });
 
   it.each([
