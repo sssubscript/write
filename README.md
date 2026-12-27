@@ -62,6 +62,8 @@ Character, Scene heading, and Transition text is *displayed* in upper case, but 
 
 Copy, cut, and paste all work across page breaks and on a whole script selected with **Select All** (Cmd/Ctrl+A).
 
+**Notes** are not copied with text. The clipboard holds only the text and its element types, so pasting noted text, even text you just cut, brings back the text without its notes. To get back notes removed by a Cut or a paste, use **Undo**: it restores the removed text with its notes. For what a paste does to notes on the text around it, see [When the text under a note is edited](#when-the-text-under-a-note-is-edited).
+
 Known limitations: undoing one paste of several Write elements takes one undo step per pasted element ([#327](https://github.com/sssubscript/write/issues/327)); and pasting many Write elements at once freezes the page for a time that grows quickly with the number of elements ([#326](https://github.com/sssubscript/write/issues/326)).
 
 ### Undo and redo
@@ -131,6 +133,13 @@ How splitting and joining paragraphs affects notes:
 - **Joining paragraphs** with **Delete** at the end of a paragraph, or **Backspace** at the start of the next one, keeps the notes on both paragraphs. Notes on the second paragraph move with its text into the joined paragraph.
 - **Typing over, cutting, or pasting over a selection that spans paragraphs** keeps the notes on the text that survives. A note on the last paragraph of the selection moves with its remaining text into the joined paragraph, shrinking to the part that wasn't replaced, as a delete inside one paragraph does. A note whose text is all inside the selection is dropped.
 - **Undo** of a join is one step: it restores both paragraphs and puts the second paragraph's notes back on it.
+
+How cutting and pasting affect notes (see [Copy, cut, and paste](#copy-cut-and-paste)):
+
+- **Pasting inside a note**, anywhere between its first and last characters, makes the pasted text part of the note, as typing does, and the card's quote includes it.
+- **Pasting over the start of a note** shrinks the note to its text after the paste. **Pasting over a whole note**, or cutting it, removes the note.
+- **Pasting several Write elements inside a note** keeps only the first pasted element in the note's paragraph. The rest of the note's text moves with the text after the caret into the last pasted element's paragraph. The note ends at the caret, so that moved text is no longer noted. Until [#418](https://github.com/sssubscript/write/issues/418) is fixed, the note instead stretches over the pasted text.
+- **Undo** of a Cut or a paste also restores the notes it changed or removed, on their original text.
 
 Moving a note doesn't change who wrote it: when you edit text around a collaborator's note, the note keeps its author and signature, and its new position is signed separately by you. The card still shows the collaborator's name, and only they see **Remove** on it. Your own notes are signed again with your key when your edit moves them.
 
