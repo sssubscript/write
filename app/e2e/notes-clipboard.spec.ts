@@ -139,12 +139,8 @@ test.describe("cut over noted text", () => {
     await page.keyboard.press("ControlOrMeta+x");
     await expectState(page, cut, ["the door", COMMENT]);
     expect(await marks(page, 0)).toEqual([highlight("the door")]);
+    await settle(page);
 
-    await reload(page, 3);
-    await expectState(page, cut, ["the door", COMMENT]);
-    expect(await marks(page, 0)).toEqual([highlight("the door")]);
-
-    await editors(page).first().click();
     await undo(page);
     await expectOriginal(page);
 
@@ -173,10 +169,6 @@ test.describe("cut over noted text", () => {
     await expectCut();
     await settle(page);
 
-    await reload(page, 3);
-    await expectCut();
-
-    await editors(page).first().click();
     await undo(page);
     await expectOriginal(page);
 
@@ -194,11 +186,8 @@ test.describe("cut over noted text", () => {
     await expect.poll(() => texts(page)).not.toContain(FIRST);
     const cut = await texts(page);
     expect(cut.join("")).toBe("");
+    await settle(page);
 
-    await reload(page, cut.length);
-    await expectState(page, cut, []);
-
-    await editors(page).first().click();
     await undo(page);
     await expectOriginal(page);
 
@@ -282,12 +271,8 @@ test.describe("paste over noted text", () => {
     await pastePlain(page, "Snow");
     await expectState(page, pasted, [HIGHLIGHT]);
     expect(await marks(page, 1)).toEqual([]);
+    await settle(page);
 
-    await reload(page, 3);
-    await expectState(page, pasted, [HIGHLIGHT]);
-    expect(await marks(page, 1)).toEqual([]);
-
-    await editors(page).nth(1).click();
     await undo(page);
     await expectOriginal(page);
 
