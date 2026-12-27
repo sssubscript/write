@@ -69,12 +69,18 @@ function applyPasteAround(
   if (pasted.length > 1 && pasted[0].type && before !== "" && after === "")
     return appendParagraphs(project, paragraph, pasted);
   const [first, ...rest] = pasted;
+  // The selection the paste replaces, and with later elements the text after it, which moves to
+  // the last of them; passed on so notes the paste runs past end where it starts (#418).
+  const replaced = {
+    start: before.length,
+    end: paragraph.text.length - (rest.length ? 0 : after.length),
+  };
   if (!first) {
-    project.updateParagraph(paragraph.id, `${before}${after}`);
+    project.updateParagraph(paragraph.id, `${before}${after}`, replaced);
     return { paragraphId: paragraph.id, offset: before.length };
   }
   const firstText = `${before}${first.text}`;
-  project.updateParagraph(paragraph.id, rest.length ? firstText : `${firstText}${after}`);
+  project.updateParagraph(paragraph.id, rest.length ? firstText : `${firstText}${after}`, replaced);
   signing.push(project.commitParagraph(paragraph.id));
   // A paste at the start of an element that ends up holding only pasted text takes its type.
   if (first.type && before === "" && (rest.length || after === ""))

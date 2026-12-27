@@ -45,6 +45,29 @@ describe("live screenplay text", () => {
     expect(delta).toEqual({ index: 4, deleteCount: 0, insert: "BACK " });
   });
 
+  it("covers the replaced range rather than the shortest diff when it is given (#418)", () => {
+    const doc = new Y.Doc();
+    const text = doc.getText("paragraph");
+    text.insert(0, "Mara opens the door.");
+
+    // Pasting `window, slowly.` over `door.` shares the trailing `.` with the text it replaced.
+    const delta = updateYText(text, "Mara opens the window, slowly.", { start: 15, end: 20 });
+
+    expect(text.toString()).toBe("Mara opens the window, slowly.");
+    expect(delta).toEqual({ index: 15, deleteCount: 5, insert: "window, slowly." });
+  });
+
+  it("still diffs to the shortest change outside a replaced range that does not match", () => {
+    const doc = new Y.Doc();
+    const text = doc.getText("paragraph");
+    text.insert(0, "CUT TO:");
+
+    const delta = updateYText(text, "CUT BACK TO:", { start: 6, end: 2 });
+
+    expect(text.toString()).toBe("CUT BACK TO:");
+    expect(delta).toEqual({ index: 4, deleteCount: 0, insert: "BACK " });
+  });
+
   it("does not emit a Yjs update when the value is unchanged", () => {
     const doc = new Y.Doc();
     const text = doc.getText("paragraph");

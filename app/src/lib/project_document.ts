@@ -49,14 +49,36 @@ export const paragraphText = (paragraph: Y.Map<unknown>) => {
   return value instanceof Y.Text ? value.toString() : typeof value === "string" ? value : "";
 };
 
-export const updateYText = (text: Y.Text, next: string): TextDelta | null => {
+/**
+ * The part of a paragraph's text an edit replaced, when the editor knows it: `start`..`end` of
+ * the text before the edit. Diffing the texts alone can place a replacement elsewhere when the new
+ * text repeats what surrounds it, such as pasting `window.` over `door.`, which diffs as a change
+ * ending before the shared `.`; that misplaces the end of a note the replacement runs past (#418).
+ */
+export type ReplacedRange = { start: number; end: number };
+
+/**
+ * Changes `text` to `next` with one delta. The delta covers at least `replaced`, so it matches
+ * the edit the user made rather than the shortest one; without `replaced` it is the shortest.
+ */
+export const updateYText = (
+  text: Y.Text,
+  next: string,
+  replaced?: ReplacedRange,
+): TextDelta | null => {
   const current = text.toString();
   if (current === next) return null;
+  const prefixLimit = Math.min(current.length, replaced?.start ?? current.length);
   let start = 0;
-  while (start < current.length && start < next.length && current[start] === next[start]) start++;
+  while (start < prefixLimit && start < next.length && current[start] === next[start]) start++;
+  const suffixLimit = Math.max(start, replaced?.end ?? start);
   let currentEnd = current.length;
   let nextEnd = next.length;
-  while (currentEnd > start && nextEnd > start && current[currentEnd - 1] === next[nextEnd - 1]) {
+  while (
+    currentEnd > suffixLimit &&
+    nextEnd > start &&
+    current[currentEnd - 1] === next[nextEnd - 1]
+  ) {
     currentEnd--;
     nextEnd--;
   }
@@ -84,9 +106,13 @@ export const migrateAllParagraphTextToYText = (paragraphs: Iterable<Y.Map<unknow
 };
 
 /** Changes a paragraph's shared text to `next`; null when it has none or nothing changed. */
-export const updateParagraphText = (paragraph: Y.Map<unknown>, next: string) => {
+export const updateParagraphText = (
+  paragraph: Y.Map<unknown>,
+  next: string,
+  replaced?: ReplacedRange,
+) => {
   const sharedText = paragraph.get("text");
-  return sharedText instanceof Y.Text ? updateYText(sharedText, next) : null;
+  return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
