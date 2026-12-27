@@ -33,12 +33,8 @@ import {
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
 import { paragraphDeletion } from "./project_paragraph_deletion";
-import {
-  changesParagraphText,
-  notesAfterCommit,
-  textIfParagraph,
-} from "./project_paragraph_join";
 import { insertionIndex, insertOperations, withNewIds } from "./project_paragraph_insertion";
+import { changesParagraphText, notesAfterCommit, textIfParagraph } from "./project_paragraph_join";
 import {
   moveSceneInStore,
   removeDuplicateParagraphs,

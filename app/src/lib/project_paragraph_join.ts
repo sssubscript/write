@@ -32,7 +32,11 @@ export const joinedParagraphNotes = (
   const inParagraph = (paragraphId: string) =>
     unique.filter((annotation) => annotationParagraphId(annotation) === paragraphId);
   const own = inParagraph(id);
-  const joined = joins.map((join) => ({ ...join, into: id, entries: inParagraph(join.paragraphId) }));
+  const joined = joins.map((join) => ({
+    ...join,
+    into: id,
+    entries: inParagraph(join.paragraphId),
+  }));
   return { own, joined, entries: [...own, ...joined.flatMap((join) => join.entries)] };
 };
 
@@ -44,7 +48,11 @@ export const joinedParagraphNotes = (
 export const notesAfterCommit = async (
   annotations: AnnotationEntry[],
   id: string,
-  commit: { edit: { after: string; changes: TextDelta[] } | null; joins: CommittedJoin[]; text: string },
+  commit: {
+    edit: { after: string; changes: TextDelta[] } | null;
+    joins: CommittedJoin[];
+    text: string;
+  },
   signer: { sign: Signer; identityId?: string },
 ) => {
   const notes = joinedParagraphNotes(annotations, id, commit.joins);
