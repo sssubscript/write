@@ -6,6 +6,7 @@ import {
   openFreshDraft,
   paragraphs,
   renderedParagraphs,
+  saveWithMessage,
   typeParagraphs,
 } from "./helpers";
 
@@ -324,4 +325,158 @@ test("two tabs typing into one script both keep their edits after a reload", asy
       .poll(async () => (await texts(tab)).slice(1).sort())
       .toEqual(["Typed in the first tab.", "Typed in the second tab."]);
   }
+});
+
+/** The Scripts list entry whose title is exactly `name`, ignoring its badge. */
+const listEntry = (page: Page, name: string) =>
+  scriptList(page)
+    .locator("button:not(.script-list__new)")
+    .filter({ hasText: new RegExp(`${name}$`) });
+
+/** Each script's own paragraphs, after switching to it. */
+async function expectTexts(page: Page, name: string, expected: readonly string[]) {
+  await switchTo(page, name);
+  await expect.poll(() => texts(page)).toEqual(expected);
+}
+
+test.describe("switching scripts before edits commit", () => {
+  test("typing and clicking another script right away keeps the typing in the first script", async ({
+    page,
+  }) => {
+    await threeScripts(page);
+    await switchTo(page, "Alpha");
+    await page.locator(".paragraph-editor").last().click();
+    await moveCaretInParagraph(page, "end");
+    await page.keyboard.type(" Fast");
+    // No wait for the commit debounce before switching.
+    await listEntry(page, "Beta").click();
+    await expectScript(page, "Beta");
+
+    const typed = [SCRIPTS.Alpha[0], `${SCRIPTS.Alpha[1]} Fast`];
+    await expectTexts(page, "Alpha", typed);
+    await expectTexts(page, "Beta", SCRIPTS.Beta);
+
+    await settle(page);
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await expectTexts(page, "Alpha", typed);
+    await expectTexts(page, "Beta", SCRIPTS.Beta);
+    await expectTexts(page, "Gamma", SCRIPTS.Gamma);
+  });
+
+  test("an uncommitted title is kept when switching to another script", async ({ page }) => {
+    await threeScripts(page);
+    await switchTo(page, "Alpha");
+    // No Enter or blur before switching.
+    await title(page).fill("Omega");
+    await listEntry(page, "Beta").click();
+    await expectScript(page, "Beta");
+    await expect.poll(() => listedTitles(page)).toEqual(["Beta", "Omega", "Gamma"]);
+
+    await settle(page);
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await expectScript(page, "Beta");
+    await scriptsTab(page).click();
+    await expect.poll(() => listedTitles(page)).toEqual(["Beta", "Omega", "Gamma"]);
+    await expectTexts(page, "Omega", SCRIPTS.Alpha);
+  });
+
+  test("two list clicks in the same task open the second script with its own text", async ({
+    page,
+  }) => {
+    await threeScripts(page);
+    await scriptsTab(page).click();
+    await scriptList(page).evaluate((list) => {
+      const entry = (name: string) =>
+        Array.from(list.querySelectorAll("button")).find((button) =>
+          button.textContent?.endsWith(name),
+        );
+      entry("Alpha")?.click();
+      entry("Beta")?.click();
+    });
+    await expectScript(page, "Beta");
+
+    await page.locator(".paragraph-editor").last().click();
+    await moveCaretInParagraph(page, "end");
+    await page.keyboard.type(" Again.");
+    const typed = [...SCRIPTS.Beta.slice(0, -1), `${SCRIPTS.Beta.at(-1)} Again.`];
+    await expect.poll(() => texts(page)).toEqual(typed);
+    await settle(page);
+
+    await page.reload();
+    await expect(paragraphs(page).first()).toBeVisible();
+    await expect(title(page)).toHaveValue("Beta");
+    await expectTexts(page, "Beta", typed);
+    await expectTexts(page, "Alpha", SCRIPTS.Alpha);
+    await expectTexts(page, "Gamma", SCRIPTS.Gamma);
+  });
+});
+
+test("saving a signed version keeps the script first after a reload and in a new tab", async ({
+  page,
+  context,
+}) => {
+  await threeScripts(page);
+  await switchTo(page, "Beta");
+  await switchTo(page, "Alpha");
+  await expect.poll(() => listedTitles(page)).toEqual(["Alpha", "Beta", "Gamma"]);
+  await switchTo(page, "Gamma");
+  await expect.poll(() => listedTitles(page)).toEqual(["Gamma", "Alpha", "Beta"]);
+
+  await page.locator(".paragraph-editor").first().focus();
+  await saveWithMessage(page, "First pass");
+  await scriptsTab(page).click();
+  await expect(listEntry(page, "Gamma").locator("span")).toHaveText("v0");
+  await expect.poll(() => listedTitles(page)).toEqual(["Gamma", "Alpha", "Beta"]);
+
+  await page.reload();
+  await expect(paragraphs(page).first()).toBeVisible();
+  await expectScript(page, "Gamma");
+  await scriptsTab(page).click();
+  await expect.poll(() => listedTitles(page)).toEqual(["Gamma", "Alpha", "Beta"]);
+
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(paragraphs(second).first()).toBeVisible();
+  await expectScript(second, "Gamma");
+});
+
+// #424: the badge overlaps the title and a long title widens the list.
+test.fixme("each Scripts list badge ends before its title and long titles do not widen the list", async ({
+  page,
+}) => {
+  const long = "Supercalifragilisticexpialidocious".repeat(3);
+  await setTitle(page, "one");
+  await createScript(page, "two");
+  await createScript(page, long);
+  await scriptsTab(page).click();
+  await expect(scriptList(page).locator("button:not(.script-list__new)")).toHaveCount(3);
+
+  const layouts = await scriptList(page)
+    .locator("button:not(.script-list__new)")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const badge = button.querySelector("span") as HTMLElement;
+        const text = Array.from(button.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent,
+        ) as Text;
+        const range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 1);
+        return {
+          badge: badge.textContent,
+          badgeRight: badge.getBoundingClientRect().right,
+          titleLeft: range.getBoundingClientRect().left,
+        };
+      }),
+    );
+  for (const { badge, badgeRight, titleLeft } of layouts) {
+    expect(badgeRight, `${badge} badge`).toBeLessThanOrEqual(titleLeft);
+  }
+  const widths = await scriptList(page).evaluate((list) => ({
+    scroll: list.scrollWidth,
+    client: list.clientWidth,
+  }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
 });
