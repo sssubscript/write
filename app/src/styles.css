@@ -144,8 +144,9 @@
 .scene-list button.is-dragging { opacity: .3; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scene-drop-indicator { display: block; height: 3px; margin: 2px 8px; border-radius: 999px; background: #80d5c4; box-shadow: 0 0 0 1px #b8f0e566; }
+.script-list button { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; overflow-wrap: anywhere; }
 .script-list button.is-active { background: #263b3a; color: #d9f2ec; }
-.script-list .script-list__new { display: flex; align-items: center; gap: 7px; margin: 10px 4px; padding: 9px; border: 1px dashed #46615f; color: #87cfc1; }
+.script-list .script-list__new { display: flex; align-items: center; gap: 7px; width: calc(100% - 8px); margin: 10px 4px; padding: 9px; border: 1px dashed #46615f; color: #87cfc1; }
 .script-list .script-list__new span { color: #87cfc1; font-size: 13px; }
 .local-card { position: relative; display: flex; align-items: center; gap: 10px; margin: 12px; padding: 12px; border: 1px solid #304050; border-radius: 8px; background: #1c2531; }
 .key-glyph { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #263b3a; color: #8edacb; font-size: 20px; }

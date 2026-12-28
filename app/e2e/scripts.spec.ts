@@ -129,6 +129,49 @@ test("the Scripts list shows the most recently opened script first", async ({ pa
   await expect.poll(() => listedTitles(page)).toEqual(["Beta", "Alpha", "Gamma"]);
 });
 
+/** Each listed script's badge and title text boxes, measured from their text rather than their grid cells. */
+const listedScriptBoxes = (page: Page) =>
+  scriptList(page)
+    .locator("button:not(.script-list__new)")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector("span") as HTMLElement);
+        const badge = range.getBoundingClientRect();
+        const textNodes = [...button.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+        range.setStartBefore(textNodes[0]);
+        range.setEndAfter(textNodes[textNodes.length - 1]);
+        const text = range.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        const padding = Number.parseFloat(getComputedStyle(button).paddingRight);
+        return {
+          badgeRight: badge.right,
+          titleLeft: text.left,
+          titleRight: text.right,
+          contentRight: box.right - padding,
+        };
+      }),
+    );
+
+test("the Scripts list keeps each badge beside its title and long titles inside the panel", async ({
+  page,
+}) => {
+  const longTitle = `${"W".repeat(40)}Supercalifragilisticexpialidocious`;
+  await setTitle(page, "Alpha");
+  await createScript(page, longTitle);
+  await createScript(page, "Beta");
+  await scriptsTab(page).click();
+  await expect.poll(() => listedTitles(page)).toEqual(["Beta", longTitle, "Alpha"]);
+
+  const boxes = await listedScriptBoxes(page);
+  for (const { badgeRight, titleLeft, titleRight, contentRight } of boxes) {
+    expect(badgeRight).toBeLessThan(titleLeft);
+    expect(titleRight).toBeLessThanOrEqual(contentRight + 0.5);
+  }
+  const overflow = await scriptList(page).evaluate((nav) => nav.scrollWidth - nav.clientWidth);
+  expect(overflow).toBe(0);
+});
+
 test.describe("New script dialog", () => {
   test("Enter in the title field creates the script", async ({ page }) => {
     await openNewScriptDialog(page, "From Enter");
