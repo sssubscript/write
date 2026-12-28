@@ -275,7 +275,8 @@ test("an Annotate selection across an empty paragraph and a line break notes onl
   await expect(dialog).toBeHidden();
 
   await expectNotesCount(page, 2);
-  expect((await quotes(page).allTextContents()).sort()).toEqual([
+  // The stored quote keeps the line break; the note card renders it as a space.
+  expect((await quotes(page).allInnerTexts()).sort()).toEqual([
     "We need to go.",
     "opens the door.",
   ]);
