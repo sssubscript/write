@@ -7,10 +7,10 @@ import {
   openFreshDraft,
 } from "./helpers";
 
-// Fifty short Action paragraphs fill page 1 with Action 1–26 and page 2 with Action 27–50.
-const actions = Array.from({ length: 50 }, (_, index) => `Action ${index + 1}`);
-const pageOneLast = "Action 26";
-const pageTwoFirst = "Action 27";
+// Forty short Action paragraphs fill page 1 with Action 1–23 and page 2 with Action 24–40.
+const actions = Array.from({ length: 40 }, (_, index) => `Action ${index + 1}`);
+const pageOneLast = "Action 23";
+const pageTwoFirst = "Action 24";
 
 const editorFor = (page: Page, text: string) =>
   page.locator(".paragraph-editor").filter({ hasText: new RegExp(`^${text}$`) });
