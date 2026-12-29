@@ -1031,10 +1031,10 @@ describe("LocalProject collaboration", () => {
     await project.connect("room");
     const { awareness } = providers[0];
     project.setCursor("action-1", 2, 5);
-    project.setPointer(10, 20);
+    project.setPointer(10, 20, 2);
     expect(awareness.localState()).toMatchObject({
       cursor: { paragraphId: "action-1", anchor: 2, head: 5 },
-      pointer: { x: 10, y: 20 },
+      pointer: { x: 10, y: 20, page: 2 },
     });
     project.clearCursor();
     project.clearPointer();

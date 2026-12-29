@@ -128,8 +128,8 @@ export class ProjectCollaboration {
     this.provider?.awareness.setLocalStateField("cursor", null);
   }
 
-  setPointer(x: number, y: number) {
-    this.provider?.awareness.setLocalStateField("pointer", { x, y });
+  setPointer(x: number, y: number, page: number) {
+    this.provider?.awareness.setLocalStateField("pointer", { x, y, page });
   }
 
   clearPointer() {

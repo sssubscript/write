@@ -26,24 +26,35 @@ function useNativeEditGuard(
 
 const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
 
-/** Shares this writer's pointer with collaborators at most once per animation frame. */
-function usePointerPublisher(project: LocalProject | null) {
+/**
+ * Shares this writer's pointer with collaborators, relative to the page it is over, at most once
+ * per animation frame. Leaving the pages clears it, and drops a publish still waiting on a frame.
+ */
+function useSharedPointerHandlers(project: LocalProject | null) {
   const pointerFrame = useRef<number | null>(null);
-  return (event: React.PointerEvent<HTMLElement>) => {
-    if (!project || event.pointerType === "touch" || pointerFrame.current !== null) return;
+  const latest = useRef<{ x: number; y: number; page: number } | null>(null);
+  const publishPointer = (page: number) => (event: React.PointerEvent<HTMLElement>) => {
+    if (!project || event.pointerType === "touch") return;
     const bounds = event.currentTarget.getBoundingClientRect();
-    const x = clampUnit((event.clientX - bounds.left) / bounds.width);
-    const y = clampUnit((event.clientY - bounds.top) / bounds.height);
+    latest.current = {
+      x: clampUnit((event.clientX - bounds.left) / bounds.width),
+      y: clampUnit((event.clientY - bounds.top) / bounds.height),
+      page,
+    };
+    if (pointerFrame.current !== null) return;
     pointerFrame.current = requestAnimationFrame(() => {
-      project.setPointer(x, y);
       pointerFrame.current = null;
+      const pointer = latest.current;
+      if (pointer) project.setPointer(pointer.x, pointer.y, pointer.page);
     });
   };
-}
-
-function useSharedPointerHandlers(project: LocalProject | null) {
-  const publishPointer = usePointerPublisher(project);
-  return { onPointerMove: publishPointer, onPointerLeave: () => project?.clearPointer() };
+  const clearPointer = () => {
+    latest.current = null;
+    if (pointerFrame.current !== null) cancelAnimationFrame(pointerFrame.current);
+    pointerFrame.current = null;
+    project?.clearPointer();
+  };
+  return { publishPointer, clearPointer };
 }
 
 const paragraphAtPointer = (event: React.MouseEvent<HTMLElement>) =>
@@ -118,7 +129,6 @@ export function ScreenplayPages({
   onMouseUp: () => void;
 }) {
   const [hoveredParagraphId, setHoveredParagraphId] = useState<string | null>(null);
-  // Only the first page shares this writer's pointer with collaborators.
   const sharedPointer = useSharedPointerHandlers(context.project);
   useNativeEditGuard(pageWrap, editing.guardNativeEdit);
   const { mode, isHistoryPreview } = context;
@@ -148,6 +158,7 @@ export function ScreenplayPages({
       onCopy={editing.copyFormattedSelection}
       onPaste={editing.pastePlainOrScreenplayText}
       onCut={editing.cutFormattedSelection}
+      onPointerLeave={sharedPointer.clearPointer}
     >
       {pages.map((page, pageIndex) => {
         const isLastPage = pageIndex === pages.length - 1;
@@ -158,13 +169,13 @@ export function ScreenplayPages({
             aria-label={`Editable screenplay page ${pageIndex + 1}`}
             data-page-number={pageIndex + 1}
             key={`page-${page.map((paragraph) => paragraph.id).join("-")}`}
-            {...(pageIndex === 0 ? sharedPointer : {})}
+            onPointerMove={sharedPointer.publishPointer(pageIndex)}
             onMouseMove={editable ? updateHoveredParagraph : undefined}
             onMouseLeave={() => setHoveredParagraphId(null)}
             onMouseUp={onMouseUp}
           >
             <span className="page-chrome" contentEditable={false}>
-              <RemotePointers presences={context.presences} />
+              <RemotePointers presences={context.presences} pageIndex={pageIndex} />
               <span className="page-number">{pageIndex + 1}.</span>
             </span>
             {continuation?.continuedCharacter && (

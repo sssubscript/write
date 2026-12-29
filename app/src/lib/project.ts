@@ -880,8 +880,8 @@ export class LocalProject {
     this.collaboration.clearCursor();
   }
 
-  setPointer(x: number, y: number) {
-    this.collaboration.setPointer(x, y);
+  setPointer(x: number, y: number, page: number) {
+    this.collaboration.setPointer(x, y, page);
   }
 
   clearPointer() {

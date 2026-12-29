@@ -1,5 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { openFreshDraft, paragraphs, renderedParagraphs, typeParagraphs } from "./helpers";
+import {
+  fdxDocument,
+  importFdx,
+  openFreshDraft,
+  paragraphs,
+  renderedParagraphs,
+  typeParagraphs,
+} from "./helpers";
 import { closeShareDialog, connection, join, share, test, type Writer } from "./writers";
 
 const title = (page: Page) => page.getByLabel("Screenplay title");
@@ -341,6 +348,45 @@ test.describe("presence", () => {
     await bobPage.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.6);
     await expect.poll(async () => (await pointer.boundingBox())?.x).toBeGreaterThan(first?.x ?? 0);
     await expect.poll(async () => (await pointer.boundingBox())?.y).toBeGreaterThan(first?.y ?? 0);
+  });
+
+  test("a collaborator's pointer shows only on the page they point at (#428)", async ({
+    alice,
+    bob,
+  }) => {
+    await openFreshDraft(bob.page);
+    await rename(bob.page, "Bea Writer");
+    await openFreshDraft(alice.page);
+    const actions = Array.from({ length: 50 }, (_, index) => ({
+      type: "Action",
+      text: `Action ${index + 1}`,
+    }));
+    await importFdx(alice.page, "Pages.fdx", fdxDocument(actions));
+    const pagesOf = (page: Page) => page.locator("section.screenplay-page[data-page-number]");
+    await expect(pagesOf(alice.page)).toHaveCount(2);
+    const link = await share(alice.page);
+    await closeShareDialog(alice.page);
+    const bobPage = await join(bob, link);
+    await expect(pagesOf(bobPage)).toHaveCount(2);
+    await expect(connection(alice.page)).toHaveText("2 in room");
+
+    const pointerOn = (pageNumber: number) =>
+      pagesOf(alice.page)
+        .nth(pageNumber - 1)
+        .getByLabel("Bea Writer's pointer");
+    // Hovering scrolls the page into view clear of the top bar first.
+    const pointAt = (pageNumber: number) =>
+      pagesOf(bobPage)
+        .nth(pageNumber - 1)
+        .hover({ position: { x: 300, y: 300 } });
+
+    await pointAt(1);
+    await expect(pointerOn(1)).toHaveCount(1);
+    await expect(alice.page.locator(".remote-pointer")).toHaveCount(1);
+
+    await pointAt(2);
+    await expect(pointerOn(2)).toHaveCount(1);
+    await expect(alice.page.locator(".remote-pointer")).toHaveCount(1);
   });
 });
 

@@ -1554,10 +1554,48 @@ describe("collaboration", () => {
     move("touch", 50, 50);
     expect(local().pointer).toBeUndefined();
     move("mouse", 50, 150);
-    expect(local().pointer).toEqual({ x: 0.25, y: 1 });
+    expect(local().pointer).toEqual({ x: 0.25, y: 1, page: 0 });
     page.dispatchEvent(
       new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
     );
+    expect(local().pointer).toBeNull();
+  });
+
+  it("publishes the latest pointer once per frame, with its page, and drops it on leave (#428)", async () => {
+    history.replaceState(null, "", "/#room=writers-room");
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    await setup(undefined, { joining: true });
+    await waitFor(() => providers.length > 0);
+    const local = () => providers.at(-1)!.awareness.getLocalState()!;
+    const runFrames = () => frames.splice(0).forEach((callback) => callback(0));
+
+    const page = host.querySelector<HTMLElement>(".screenplay-page")!;
+    vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
+    const move = (clientX: number, clientY: number) => {
+      const event = new MouseEvent("pointermove", { bubbles: true, clientX, clientY });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      page.dispatchEvent(event);
+    };
+    move(20, 10);
+    move(100, 50);
+    expect(frames).toHaveLength(1);
+    runFrames();
+    expect(local().pointer).toEqual({ x: 0.5, y: 0.5, page: 0 });
+
+    // Leaving before the next frame clears the pointer, and the pending publish never lands.
+    move(150, 50);
+    const pending = frames.length;
+    page.dispatchEvent(
+      new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
+    );
+    expect(cancelled).toHaveBeenCalledWith(pending);
+    expect(local().pointer).toBeNull();
+    runFrames();
     expect(local().pointer).toBeNull();
   });
 

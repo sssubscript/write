@@ -383,9 +383,9 @@ Next to it, up to three collaborators appear as avatars: their initial on their 
 
 At window widths of 1400px and below, the count, the connection status (including **Can't reach relay**), and the avatars are hidden from the top bar; see [Phones and narrow windows](#phones-and-narrow-windows).
 
-On the page, each collaborator's mouse pointer and text caret appear in their color, labelled with their name. Pointers have some limits:
+On the page, each collaborator's mouse pointer and text caret appear in their color, labelled with their name. Pointers follow these rules:
 
-- Only a pointer over page 1 is shared, and it is drawn at the same spot on every page of the script, not only page 1 ([#428](https://github.com/sssubscript/write/issues/428)). Moving the pointer off page 1 hides it from everyone.
+- A pointer is shared from every page and drawn only on the page the collaborator is pointing at, at the same spot on that page. It disappears when their mouse leaves the pages.
 - Touch input never shares a pointer; only a mouse, trackpad, or pen does. Carets are shared either way.
 
 How quickly someone drops out of the room depends on how they leave:
