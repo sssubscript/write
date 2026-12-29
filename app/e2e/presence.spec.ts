@@ -75,10 +75,7 @@ test.describe("several writers", () => {
     return roomPages;
   }
 
-  test("five writers each see five in the room and three avatars", async ({
-    alice,
-    newWriter,
-  }) => {
+  test("five writers each see five in the room and three avatars", async ({ alice, newWriter }) => {
     const roomPages = await fiveWriters(alice, newWriter);
     for (const [index, page] of roomPages.entries()) {
       await expectRoom(

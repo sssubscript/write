@@ -441,7 +441,10 @@ test.describe("window width", () => {
   /** 160 paragraphs cycling through scene headings, action, and dialogue. */
   const script = Array.from({ length: 40 }, (_, index) => [
     { type: "Scene Heading", text: `INT. ROOM ${index + 1} - DAY` },
-    { type: "Action", text: `Scene ${index + 1} begins with a long enough line of action to wrap.` },
+    {
+      type: "Action",
+      text: `Scene ${index + 1} begins with a long enough line of action to wrap.`,
+    },
     { type: "Character", text: index % 2 ? "MARA" : "OSKAR" },
     { type: "Dialogue", text: `Line ${index + 1}, said plainly and at some length.` },
   ]).flat();
