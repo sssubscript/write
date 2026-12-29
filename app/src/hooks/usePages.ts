@@ -4,14 +4,29 @@ import { editorCursor } from "../lib/caret_geometry";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { paginateScreenplay } from "../lib/pagination";
 
-const measureParagraphHeights = (pageWrap: HTMLElement | null) => {
+/**
+ * Returns the CSS zoom applied to `element`, so its rendered size can be turned back into layout
+ * pixels. Narrow windows draw pages with `zoom` (#429).
+ */
+const effectiveZoom = (element: HTMLElement) => {
+  const zoom = (element as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom;
+  if (zoom) return zoom;
+  const width = element.offsetWidth;
+  return (width && element.getBoundingClientRect().width / width) || 1;
+};
+
+/**
+ * Measures each rendered paragraph's printed height in unzoomed layout pixels, the units of the
+ * page height and of computed margins, so page breaks do not depend on window width.
+ */
+export const measureParagraphHeights = (pageWrap: HTMLElement | null) => {
   const heights: Record<string, number> = {};
   pageWrap?.querySelectorAll<HTMLElement>(".paragraph[data-paragraph-id]").forEach((element) => {
     const style = getComputedStyle(element);
     // Phones make room above the caret paragraph for its element-type select; that room is not
     // printed, so leave it out of the paragraph's height.
     heights[element.dataset.paragraphId || ""] =
-      element.getBoundingClientRect().height -
+      element.getBoundingClientRect().height / effectiveZoom(element) -
       Number.parseFloat(style.paddingTop) +
       Number.parseFloat(style.marginTop) +
       Number.parseFloat(style.marginBottom);

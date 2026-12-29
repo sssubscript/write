@@ -24,9 +24,9 @@ async function importScript(page: Page, content: Parameters<typeof fdxDocument>[
   await expect.poll(async () => (await renderedParagraphs(page))[0]?.text).toBe(first);
 }
 
-/** Imports 50 short Action paragraphs and waits until they are split across two pages. */
+/** Imports 40 short Action paragraphs and waits until they are split across two pages. */
 async function importTwoPages(page: Page) {
-  await importScript(page, actions(50), "Action 1");
+  await importScript(page, actions(40), "Action 1");
   await expect(pages(page)).toHaveCount(2);
 }
 
@@ -100,7 +100,7 @@ test.describe("page breaks", () => {
     await importTwoPages(page);
 
     const [first, second] = await pageTexts(page);
-    expect([...first, ...second]).toEqual(actions(50).map(({ text }) => text));
+    expect([...first, ...second]).toEqual(actions(40).map(({ text }) => text));
     expect(first.length).toBeGreaterThan(0);
     expect(second.length).toBeGreaterThan(0);
     await expect(pages(page).nth(0)).toHaveAttribute("data-page-number", "1");
@@ -120,7 +120,7 @@ test.describe("page breaks", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("Inserted two");
 
-    const expected = renderedActions(50);
+    const expected = renderedActions(40);
     expected.splice(
       first.length,
       0,
@@ -128,6 +128,38 @@ test.describe("page breaks", () => {
       { type: "action", text: "Inserted two" },
     );
     await expectParagraphsSaved(page, expected);
+  });
+  test("keep the same page breaks at any window width (#429)", async ({ page }) => {
+    const scene = (index: number) => [
+      { type: "Scene Heading", text: `INT. ROOM ${index + 1} - DAY` },
+      {
+        type: "Action",
+        text: "Mara crosses the room and stops at the window, looking out at the rain for a long time.",
+      },
+      { type: "Character", text: "MARA" },
+      { type: "Dialogue", text: "I told you this would happen. Nobody listens to me." },
+    ];
+    const script = Array.from({ length: 40 }, (_, index) => scene(index)).flat();
+    /** Lays the script out from scratch in a `width`-wide window and returns its pages. */
+    const layOut = async (width: number) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openFreshDraft(page);
+      await importScript(page, script, "INT. ROOM 1 - DAY");
+      await expect.poll(async () => (await pageTexts(page)).flat().length).toBe(script.length);
+      return pageTexts(page);
+    };
+
+    const wide = await layOut(1600);
+    expect(wide.length).toBeGreaterThan(5);
+    // At 1400px and below pages are drawn with CSS zoom; that must not move any page break.
+    await layOut(1280);
+    expect(
+      await pages(page)
+        .first()
+        .evaluate((section) => getComputedStyle(section).zoom),
+    ).not.toBe("1");
+    await expect.poll(() => pageTexts(page)).toEqual(wide);
+    expect(await clippedParagraphs(page)).toEqual([]);
   });
 });
 
@@ -235,7 +267,7 @@ test("Delete at the end of page 1 joins the first paragraph of page 2", async ({
   expect(await caretTextOffset(page)).toBe(last.length);
   await page.keyboard.type("|");
 
-  const expected = renderedActions(50);
+  const expected = renderedActions(40);
   expected.splice(first.length - 1, 2, { type: "action", text: `${last}|${second[0]}` });
   await expectParagraphsSaved(page, expected);
 });
@@ -295,7 +327,7 @@ test("typing over a selection that spans a page break is saved", async ({ page }
   await selectAcrossParagraphs(page, [first.length - 1, 3], [first.length, 3]);
   await page.keyboard.type("Z");
 
-  const expected = renderedActions(50);
+  const expected = renderedActions(40);
   expected.splice(first.length - 1, 2, {
     type: "action",
     text: `${last.slice(0, 3)}Z${second[0].slice(3)}`,
@@ -412,12 +444,12 @@ test.describe("Single page", () => {
       "aria-pressed",
       "true",
     );
-    expect((await pageTexts(page))[0]).toEqual(actions(50).map(({ text }) => text));
+    expect((await pageTexts(page))[0]).toEqual(actions(40).map(({ text }) => text));
     expect(await clippedParagraphs(page)).toEqual([]);
 
     await page.getByRole("button", { name: "Paged view" }).click();
     await expect(pages(page)).toHaveCount(2);
-    expect((await pageTexts(page)).flat()).toEqual(actions(50).map(({ text }) => text));
+    expect((await pageTexts(page)).flat()).toEqual(actions(40).map(({ text }) => text));
   });
 
   test("saves edits made in Single page", async ({ page }) => {
@@ -425,12 +457,12 @@ test.describe("Single page", () => {
     await page.getByRole("button", { name: "Single page" }).click();
     await expect(pages(page)).toHaveCount(1);
 
-    await placeCaret(page, "Action 40", "end");
+    await placeCaret(page, "Action 30", "end");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Added in single page");
 
-    const expected = renderedActions(50);
-    expected.splice(40, 0, { type: "action", text: "Added in single page" });
+    const expected = renderedActions(40);
+    expected.splice(30, 0, { type: "action", text: "Added in single page" });
     await page.getByRole("button", { name: "Paged view" }).click();
     await expect(pages(page)).toHaveCount(2);
     await expectParagraphsSaved(page, expected);
