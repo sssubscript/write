@@ -379,9 +379,21 @@ The right side of the top bar shows the connection state:
 - **Connecting…**: the script is in a room and is still trying to reach a signaling relay.
 - **Can't reach relay**: none of the configured signaling relays could be reached, for example because they are down, blocked by a firewall, or `VITE_SIGNALING_URL` is misconfigured. Nobody new can join until a relay is reachable; Write keeps retrying and switches to **N in room** once one answers. Collaborators already connected stay counted if the relay drops later.
 
-Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name.
+Next to it, up to three collaborators appear as avatars: their initial on their presence color. Hover an avatar to see the collaborator's name. With four or more collaborators, only three avatars are shown and there is no "+N" marker, so the others can't be seen or hovered in the top bar; the count still includes them. Which three appear depends on the order in which your browser saw collaborators join, so two writers in the same room can see different avatars.
 
-On the page, each collaborator's mouse pointer and text caret appear in their color, labelled with their name.
+At window widths of 1400px and below, the count, the connection status (including **Can't reach relay**), and the avatars are hidden from the top bar; see [Phones and narrow windows](#phones-and-narrow-windows).
+
+On the page, each collaborator's mouse pointer and text caret appear in their color, labelled with their name. Pointers have some limits:
+
+- Only a pointer over page 1 is shared, and it is drawn at the same spot on every page of the script, not only page 1 ([#428](https://github.com/sssubscript/write/issues/428)). Moving the pointer off page 1 hides it from everyone.
+- Touch input never shares a pointer; only a mouse, trackpad, or pen does. Carets are shared either way.
+
+How quickly someone drops out of the room depends on how they leave:
+
+- **Closing the tab, reloading, or switching to another script** removes them from everyone's count and avatars within about a second.
+- **A crashed browser or a lost network connection** leaves them counted, with their avatar and last pointer and caret still showing, for about 30 seconds before they drop off.
+
+Each tab is its own participant. Opening the same invite link in a second tab, even on the same device, raises the count by one, and your own initial and name appear as a collaborator avatar in your other tab.
 
 ### Stopping sharing
 
