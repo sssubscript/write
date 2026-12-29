@@ -468,3 +468,46 @@ test.describe("Single page", () => {
     await expectParagraphsSaved(page, expected);
   });
 });
+
+test.describe("window width", () => {
+  /** 160 paragraphs cycling through scene headings, action, and dialogue. */
+  const script = Array.from({ length: 40 }, (_, index) => [
+    { type: "Scene Heading", text: `INT. ROOM ${index + 1} - DAY` },
+    {
+      type: "Action",
+      text: `Scene ${index + 1} begins with a long enough line of action to wrap.`,
+    },
+    { type: "Character", text: index % 2 ? "MARA" : "OSKAR" },
+    { type: "Dialogue", text: `Line ${index + 1}, said plainly and at some length.` },
+  ]).flat();
+
+  /** The first paragraph of each page. */
+  const pageStarts = async (page: Page) => (await pageTexts(page)).map((texts) => texts[0]);
+
+  async function importAt(page: Page, width: number) {
+    await page.setViewportSize({ width, height: 900 });
+    await openFreshDraft(page);
+    await importScript(page, script, script[0].text);
+    await expect.poll(async () => (await renderedParagraphs(page)).length).toBe(script.length);
+    return pageStarts(page);
+  }
+
+  test.fixme("page breaks are the same at 1600px and 1280px (#429)", async ({ page, browser }) => {
+    const wide = await importAt(page, 1600);
+    expect(wide.length).toBeGreaterThan(1);
+
+    const context = await browser.newContext();
+    const narrowPage = await context.newPage();
+    const narrow = await importAt(narrowPage, 1280);
+    await context.close();
+    expect(narrow).toEqual(wide);
+
+    // Resizing the window does not move any page break.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(500);
+    expect(await pageStarts(page)).toEqual(wide);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.waitForTimeout(500);
+    expect(await pageStarts(page)).toEqual(wide);
+  });
+});
