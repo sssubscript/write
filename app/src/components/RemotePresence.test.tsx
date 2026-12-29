@@ -217,6 +217,7 @@ describe("RemotePointers", () => {
           presence({ pointer: { x: 0.25, y: 0.5 } }),
           presence({ clientId: 8, author: { id: "author-2", name: "Bo", color: "blue" } }),
         ]}
+        pageIndex={0}
       />,
     );
 
@@ -231,8 +232,32 @@ describe("RemotePointers", () => {
   });
 
   it("renders nothing when no presence has a pointer", () => {
-    render(<RemotePointers presences={[presence()]} />);
+    render(<RemotePointers presences={[presence()]} pageIndex={0} />);
 
+    expect(container.querySelector(".remote-pointer")).toBeNull();
+  });
+
+  it("renders only the pointers over its own page (#428)", () => {
+    const presences = [
+      presence({ pointer: { x: 0.1, y: 0.2, page: 1 } }),
+      presence({
+        clientId: 8,
+        author: { id: "author-2", name: "Bo", color: "blue" },
+        pointer: { x: 0.3, y: 0.4 },
+      }),
+    ];
+    render(<RemotePointers presences={presences} pageIndex={1} />);
+    expect(
+      [...container.querySelectorAll(".remote-pointer")].map((p) => p.getAttribute("aria-label")),
+    ).toEqual(["Ada's pointer"]);
+
+    // A pointer without a page, from an older copy of Write, stays on the first page.
+    render(<RemotePointers presences={presences} pageIndex={0} />);
+    expect(
+      [...container.querySelectorAll(".remote-pointer")].map((p) => p.getAttribute("aria-label")),
+    ).toEqual(["Bo's pointer"]);
+
+    render(<RemotePointers presences={presences} pageIndex={2} />);
     expect(container.querySelector(".remote-pointer")).toBeNull();
   });
 });
