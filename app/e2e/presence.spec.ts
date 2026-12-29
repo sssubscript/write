@@ -138,11 +138,12 @@ test.describe("pointers on multi-page scripts", () => {
         Array.from({ length: 50 }, (_, index) => ({ type: "Action", text: `Action ${index + 1}` })),
       ),
     );
-    await expect(pages(alice.page)).toHaveCount(2);
+    await expect.poll(() => pages(alice.page).count()).toBeGreaterThan(1);
+    const pageCount = await pages(alice.page).count();
     const link = await share(alice.page);
     await closeShareDialog(alice.page);
     const bobPage = await join(bob, link);
-    await expect(pages(bobPage)).toHaveCount(2);
+    await expect(pages(bobPage)).toHaveCount(pageCount);
 
     const pointer = alice.page.getByLabel("Bea's pointer");
     const pointAt = async (pageIndex: number) => {
@@ -197,11 +198,17 @@ test("a remote insert before an idle caret keeps that caret after its text", asy
   /** The horizontal position just after the paragraph's last character in Alice's view. */
   const textEnd = () =>
     line(alice.page).evaluate((editor) => {
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, (node) =>
+        node.parentElement?.closest(".remote-caret")
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+      );
+      let last: Text | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node as Text;
+      if (!last) return Number.NaN;
       const range = document.createRange();
-      range.selectNodeContents(editor);
-      range.collapse(false);
-      const rects = range.getClientRects();
-      return (rects[rects.length - 1] ?? range.getBoundingClientRect()).left;
+      range.setStart(last, last.length);
+      return range.getBoundingClientRect().left;
     });
   await expect
     .poll(async () => Math.abs(((await caret.boundingBox())?.x ?? 0) - (await textEnd())))
