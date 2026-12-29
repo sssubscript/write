@@ -97,5 +97,6 @@ export type CollaboratorPresence = {
   clientId: number;
   author: { id: string; name: string; color: string };
   cursor?: { paragraphId: string; anchor: number; head: number };
-  pointer?: { x: number; y: number };
+  /** Where the pointer is, as fractions of the page it is over; `page` is that page's index. */
+  pointer?: { x: number; y: number; page?: number };
 };

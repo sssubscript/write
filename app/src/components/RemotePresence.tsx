@@ -69,10 +69,18 @@ export function RemoteCaret({ presence, text }: { presence: CollaboratorPresence
   );
 }
 
-export function RemotePointers({ presences }: { presences: CollaboratorPresence[] }) {
+/** Draws the pointers of collaborators who are over this page. Pointers without a page are on the first. */
+export function RemotePointers({
+  presences,
+  pageIndex,
+}: {
+  presences: CollaboratorPresence[];
+  pageIndex: number;
+}) {
   return presences.map(
     (presence) =>
-      presence.pointer && (
+      presence.pointer &&
+      (presence.pointer.page ?? 0) === pageIndex && (
         <span
           className="remote-pointer"
           key={`pointer-${presence.clientId}`}
