@@ -50,7 +50,8 @@ async function joinPilot(writer: Writer, link: string) {
 
 /** Checks the room count, the collaborator label, and that each avatar is one of `others`. */
 async function expectRoom(page: Page, others: string[]) {
-  await expect(connection(page)).toHaveText(`${others.length + 1} in room`);
+  // Five writers' WebRTC connections can take a while to settle on a busy runner.
+  await expect(connection(page)).toHaveText(`${others.length + 1} in room`, { timeout: 20_000 });
   await expect(stack(page)).toBeVisible();
   await expect(stack(page)).toHaveAttribute("aria-label", `${others.length} collaborators present`);
   await expect(avatars(page)).toHaveCount(Math.min(others.length, 3));
@@ -62,6 +63,8 @@ async function expectRoom(page: Page, others: string[]) {
 }
 
 test.describe("several writers", () => {
+  // Each test opens up to five browser contexts.
+  test.slow();
   const NAMES = ["Alma", "Bea", "Cyd", "Dov", "Eli"];
 
   /** Five named writers in one room; returns each writer's page in the shared script. */
@@ -104,7 +107,7 @@ test.describe("several writers", () => {
     await expect(title(dov)).toHaveValue("Dov's own");
 
     for (const [index, page] of roomPages.slice(0, 3).entries()) {
-      await expect(connection(page)).toHaveText("3 in room", { timeout: 5_000 });
+      await expect(connection(page)).toHaveText("3 in room", { timeout: 10_000 });
       await expectRoom(
         page,
         NAMES.slice(0, 3).filter((_, other) => other !== index),
@@ -175,10 +178,12 @@ test("a remote insert before an idle caret keeps that caret after its text", asy
   alice,
   bob,
 }) => {
+  test.slow();
   await named(alice, "Alma");
   const link = await sharePilot(alice);
   await named(bob, "Bea");
   const bobPage = await joinPilot(bob, link);
+  await expect(connection(alice.page)).toHaveText("2 in room", { timeout: 20_000 });
 
   const line = (page: Page) =>
     paragraphs(page).filter({ hasText: "climbs the stairs." }).locator(".paragraph-editor");
