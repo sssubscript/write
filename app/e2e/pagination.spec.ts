@@ -129,6 +129,38 @@ test.describe("page breaks", () => {
     );
     await expectParagraphsSaved(page, expected);
   });
+  test("keep the same page breaks at any window width (#429)", async ({ page }) => {
+    const scene = (index: number) => [
+      { type: "Scene Heading", text: `INT. ROOM ${index + 1} - DAY` },
+      {
+        type: "Action",
+        text: "Mara crosses the room and stops at the window, looking out at the rain for a long time.",
+      },
+      { type: "Character", text: "MARA" },
+      { type: "Dialogue", text: "I told you this would happen. Nobody listens to me." },
+    ];
+    const script = Array.from({ length: 40 }, (_, index) => scene(index)).flat();
+    /** Lays the script out from scratch in a `width`-wide window and returns its pages. */
+    const layOut = async (width: number) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openFreshDraft(page);
+      await importScript(page, script, "INT. ROOM 1 - DAY");
+      await expect.poll(async () => (await pageTexts(page)).flat().length).toBe(script.length);
+      return pageTexts(page);
+    };
+
+    const wide = await layOut(1600);
+    expect(wide.length).toBeGreaterThan(5);
+    // At 1400px and below pages are drawn with CSS zoom; that must not move any page break.
+    await layOut(1280);
+    expect(
+      await pages(page)
+        .first()
+        .evaluate((section) => getComputedStyle(section).zoom),
+    ).not.toBe("1");
+    await expect.poll(() => pageTexts(page)).toEqual(wide);
+    expect(await clippedParagraphs(page)).toEqual([]);
+  });
 });
 
 test.describe("no clipping", () => {
