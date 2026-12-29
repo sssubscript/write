@@ -8,7 +8,12 @@ export type Writer = { context: BrowserContext; page: Page };
  * Two writers in separate browser contexts (separate storage, like two devices), with their
  * signaling routed to one in-process broker so peers find each other without public relays.
  */
-export const test = base.extend<{ broker: SignalingBroker; alice: Writer; bob: Writer }>({
+export const test = base.extend<{
+  broker: SignalingBroker;
+  alice: Writer;
+  bob: Writer;
+  newWriter: () => Promise<Writer>;
+}>({
   // Without this, Chromium hides host candidates behind mDNS names that two contexts on one
   // machine can't resolve: signaling succeeds ("2 in room") but no WebRTC data ever arrives.
   // It overrides the fixture rather than calling `test.use()` here: a module-level `test.use()`
@@ -24,17 +29,28 @@ export const test = base.extend<{ broker: SignalingBroker; alice: Writer; bob: W
   broker: async ({}, use) => {
     await use(new SignalingBroker());
   },
-  alice: async ({ browser, baseURL, broker }, use) => {
-    const context = await browser.newContext({ baseURL });
+  alice: async ({ browser, baseURL, viewport, broker }, use) => {
+    const context = await browser.newContext({ baseURL, viewport });
     await broker.attach(context);
     await use({ context, page: await context.newPage() });
     await context.close();
   },
-  bob: async ({ browser, baseURL, broker }, use) => {
-    const context = await browser.newContext({ baseURL });
+  bob: async ({ browser, baseURL, viewport, broker }, use) => {
+    const context = await browser.newContext({ baseURL, viewport });
     await broker.attach(context);
     await use({ context, page: await context.newPage() });
     await context.close();
+  },
+  /** Creates more writers on the same broker, for rooms with more than two people. */
+  newWriter: async ({ browser, baseURL, viewport, broker }, use) => {
+    const contexts: BrowserContext[] = [];
+    await use(async () => {
+      const context = await browser.newContext({ baseURL, viewport });
+      contexts.push(context);
+      await broker.attach(context);
+      return { context, page: await context.newPage() };
+    });
+    for (const context of contexts) await context.close();
   },
 });
 
