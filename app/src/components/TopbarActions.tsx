@@ -1,5 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useRef } from "react";
+import { avatarInitial } from "../lib/avatar_initial";
 import type { ProjectSnapshot } from "../lib/project";
 import { startSignIn } from "../lib/sign_in_return";
 
@@ -94,7 +95,7 @@ export function PresenceSummary({
             style={{ background: presence.author.color }}
             title={presence.author.name}
           >
-            {presence.author.name.slice(0, 1).toUpperCase()}
+            {avatarInitial(presence.author.name)}
           </i>
         ))}
       </span>

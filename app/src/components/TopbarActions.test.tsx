@@ -2,7 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startSignIn } from "../lib/sign_in_return";
-import { DocumentMenu, ImportButton, TransferStatus, useFdxPicker } from "./TopbarActions";
+import {
+  DocumentMenu,
+  ImportButton,
+  PresenceSummary,
+  TransferStatus,
+  useFdxPicker,
+} from "./TopbarActions";
 
 vi.mock("../lib/sign_in_return", () => ({ startSignIn: vi.fn() }));
 
@@ -88,6 +94,30 @@ describe("ImportButton", () => {
 
     expect(onImport).not.toHaveBeenCalled();
     expect(input.value).toBe("");
+  });
+});
+
+describe("PresenceSummary avatars", () => {
+  it("shows the first whole character of each collaborator's name", () => {
+    const names = ["😀 Zed", "e\u0301lise", "ada"];
+    act(() =>
+      root.render(
+        <PresenceSummary
+          snapshot={{
+            peers: names.length,
+            connected: true,
+            relay: "connected",
+            presences: names.map((name, index) => ({
+              clientId: index + 1,
+              author: { id: `writer-${index}`, name, color: "red" },
+            })),
+          }}
+        />,
+      ),
+    );
+    const avatars = [...container.querySelectorAll(".presence-stack i")];
+    expect(avatars.map((avatar) => avatar.textContent)).toEqual(["😀", "E\u0301", "A"]);
+    expect(avatars.map((avatar) => avatar.getAttribute("title"))).toEqual(names);
   });
 });
 
