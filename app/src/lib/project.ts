@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
-import type { ScreenplayParagraph } from "./fdx";
+import type { FdxNote as ImportedNote, ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
@@ -106,6 +106,8 @@ export interface OpenOptions {
   initialTitle?: string;
   /** Paragraphs an empty project starts with, recorded as an import. */
   initialParagraphs?: ScreenplayParagraph[];
+  /** Notes on `initialParagraphs`, such as an imported file's script notes (#457). */
+  initialNotes?: ImportedNote[];
   /**
    * Whether an empty project gets a document of its own (default true). A script joining a share
    * room starts empty and takes the room's document, instead of a blank document of its own that
@@ -226,6 +228,7 @@ export class LocalProject {
       projectId = "local-draft",
       initialTitle = "Untitled screenplay",
       initialParagraphs,
+      initialNotes,
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
@@ -236,15 +239,19 @@ export class LocalProject {
       project.migrateParagraphText();
       project.migrateParagraphOrder();
       await project.annotationRepair.run();
-      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs);
+      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs, initialNotes);
       return project;
     });
   }
 
   /** Starts a new script in a project that has none, from `paragraphs` when there are any. */
-  private async seedIfEmpty(title: string, paragraphs: ScreenplayParagraph[] | undefined) {
+  private async seedIfEmpty(
+    title: string,
+    paragraphs: ScreenplayParagraph[] | undefined,
+    notes: ImportedNote[] = [],
+  ) {
     if (this.paragraphStore.length > 0) return;
-    if (paragraphs?.length) await this.replaceDocument(title, paragraphs);
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", notes);
     else this.createDocument(title);
   }
 
@@ -329,14 +336,19 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
+    notes: ImportedNote[] = [],
   ) {
     const documentId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind,
       after: await digest(paragraphs),
-      createdAt: new Date().toISOString(),
+      createdAt,
     } satisfies EditOperation);
+    const annotations = await Promise.all(
+      notes.map((note) => this.signedNote({ ...note, kind: "comment" }, createdAt)),
+    );
     this.doc.transact(() => {
       this.meta.set("title", title);
       this.meta.delete("logline");
@@ -351,6 +363,10 @@ export class LocalProject {
       this.meta.delete("headCommitId");
       this.paragraphStore.push(withOrderKeys(paragraphs));
       this.operationStore.push([operation]);
+      if (annotations.length) {
+        this.annotationStore.push(annotations.map((note) => note.annotation));
+        this.operationStore.push(annotations.map((note) => note.operation));
+      }
     }, localOrigin);
     this.undoManager.clear();
     this.markActivity();
@@ -693,24 +709,28 @@ export class LocalProject {
     // The range is measured against the text on screen, so commit any pending
     // edit first; otherwise that edit would later shift the new note.
     await this.flushPendingEdits();
-    const complete: Annotation = {
-      ...annotation,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-    };
-    const signedAnnotation = await this.sign(complete);
-    const operation = await this.sign({
-      id: crypto.randomUUID(),
-      kind: "annotate",
-      paragraphId: annotation.paragraphId,
-      after: await digest(complete),
-      createdAt: complete.createdAt,
-    } satisfies EditOperation);
+    const { annotation: signedAnnotation, operation } = await this.signedNote(annotation);
     this.doc.transact(() => {
       this.annotationStore.push([signedAnnotation]);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.markActivity();
+  }
+
+  /** A new note signed by this writer, with the signed operation that records adding it. */
+  private async signedNote(
+    annotation: Omit<Annotation, "id" | "createdAt">,
+    createdAt = new Date().toISOString(),
+  ) {
+    const complete: Annotation = { ...annotation, id: crypto.randomUUID(), createdAt };
+    const operation = await this.sign({
+      id: crypto.randomUUID(),
+      kind: "annotate",
+      paragraphId: annotation.paragraphId,
+      after: await digest(complete),
+      createdAt,
+    } satisfies EditOperation);
+    return { annotation: await this.sign(complete), operation };
   }
 
   async deleteAnnotation(id: string) {
