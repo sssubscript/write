@@ -211,3 +211,26 @@ describe("SceneList keyboard reordering", () => {
     expect(announcement()).toBe("");
   });
 });
+
+describe("SceneList scene numbers", () => {
+  const numbers = (scenes: ScreenplayParagraph[]) => {
+    act(() => root.render(<SceneList project={null} scenes={scenes} isHistoryPreview={false} />));
+    return [...container.querySelectorAll("button[data-scene-id] > span")].map(
+      (span) => span.textContent,
+    );
+  };
+
+  it("numbers scenes by position in a script without imported numbers", () => {
+    expect(numbers(initialScenes)).toEqual(["01", "02", "03"]);
+  });
+
+  it("shows imported numbers and leaves scenes added in Write unnumbered", () => {
+    expect(
+      numbers([
+        { id: "a", type: "scene-heading", text: "INT. DEPOT", sceneNumber: "12" },
+        { id: "new", type: "scene-heading", text: "INT. NEW" },
+        { id: "b", type: "scene-heading", text: "INT. STATION", sceneNumber: "12A" },
+      ]),
+    ).toEqual(["12", "", "12A"]);
+  });
+});

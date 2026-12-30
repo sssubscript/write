@@ -93,3 +93,46 @@ describe("ParagraphView editor focus", () => {
     expect(wrapper.classList.contains("is-active")).toBe(false);
   });
 });
+
+describe("ParagraphView scene numbers", () => {
+  const context = (): ParagraphViewContext => ({
+    project: null,
+    mode: "write",
+    isHistoryPreview: false,
+    showAnnotations: false,
+    annotations: [],
+    liveParagraphs: [],
+    presences: [],
+    activeParagraphId: null,
+    hoveredParagraphId: null,
+    setActiveParagraphId: () => {},
+    selectText: () => {},
+  });
+  const numbers = (shown: ScreenplayParagraph) => {
+    act(() => root.render(<ParagraphView paragraph={shown} context={context()} />));
+    return Array.from(container.querySelectorAll(".scene-number")).map((node) => ({
+      side: node.classList.contains("scene-number--left") ? "left" : "right",
+      text: node.textContent,
+      editable: node.getAttribute("contenteditable"),
+    }));
+  };
+
+  it("prints a numbered scene heading's number in both margins, outside the editable text", () => {
+    const heading: ScreenplayParagraph = {
+      id: "s1",
+      type: "scene-heading",
+      text: "INT. STATION - NIGHT",
+      sceneNumber: "12A",
+    };
+    expect(numbers(heading)).toEqual([
+      { side: "left", text: "12A", editable: "false" },
+      { side: "right", text: "12A", editable: "false" },
+    ]);
+    expect(container.querySelector(".paragraph-editor")?.textContent).toBe("INT. STATION - NIGHT");
+  });
+
+  it("prints no number for unnumbered headings or other elements", () => {
+    expect(numbers({ id: "s2", type: "scene-heading", text: "INT. NEW - DAY" })).toEqual([]);
+    expect(numbers({ id: "a1", type: "action", text: "Moves.", sceneNumber: "3" })).toEqual([]);
+  });
+});

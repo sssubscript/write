@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "./config";
+import { parseFdx, serializeFdx } from "./fdx";
 import { loadIdentity } from "./identity";
 import { LocalProject } from "./project";
 
@@ -130,6 +131,47 @@ describe("LocalProject.deleteParagraph", () => {
       expect(snapshot.annotations.map(({ payload }) => payload.quote)).toEqual(["We need"]);
     } finally {
       project.destroy();
+    }
+  });
+});
+
+describe("LocalProject scene numbers", () => {
+  it("keeps imported scene numbers across a reopen, new scenes, and export", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `scene-numbers-${crypto.randomUUID()}`;
+    const imported = parseFdx(`<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Number="12" Type="Scene Heading"><Text>INT. DEPOT - DAY</Text></Paragraph>
+<Paragraph Type="Action"><Text>Trains idle.</Text></Paragraph>
+<Paragraph Number="12A" Type="Scene Heading"><Text>INT. STATION - NIGHT</Text></Paragraph>
+</Content></FinalDraft>`);
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId,
+      initialParagraphs: imported,
+    });
+    try {
+      await project.insertParagraph(imported[1].id, "scene-heading");
+    } finally {
+      project.destroy();
+    }
+
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
+    try {
+      const paragraphs = reopened.snapshot().paragraphs;
+      expect(paragraphs.map(({ type, sceneNumber }) => ({ type, sceneNumber }))).toEqual([
+        { type: "scene-heading", sceneNumber: "12" },
+        { type: "action", sceneNumber: undefined },
+        { type: "scene-heading", sceneNumber: undefined },
+        { type: "scene-heading", sceneNumber: "12A" },
+      ]);
+      const exported = parseFdx(serializeFdx(paragraphs));
+      expect(exported.map(({ sceneNumber }) => sceneNumber)).toEqual([
+        "12",
+        undefined,
+        undefined,
+        "12A",
+      ]);
+    } finally {
+      reopened.destroy();
     }
   });
 });
