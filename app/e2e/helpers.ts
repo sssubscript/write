@@ -55,12 +55,14 @@ export function readFdxParagraphs(page: Page, xml: string) {
   return page.evaluate((source) => {
     const document = new DOMParser().parseFromString(source, "application/xml");
     if (document.querySelector("parsererror")) throw new Error("Exported FDX is not valid XML");
-    return Array.from(document.querySelectorAll("Content > Paragraph")).map((element) => ({
-      type: element.getAttribute("Type") || "",
-      text: Array.from(element.querySelectorAll(":scope > Text"))
-        .map((text) => text.textContent || "")
-        .join(""),
-    }));
+    return Array.from(document.querySelectorAll("FinalDraft > Content > Paragraph")).map(
+      (element) => ({
+        type: element.getAttribute("Type") || "",
+        text: Array.from(element.querySelectorAll(":scope > Text"))
+          .map((text) => text.textContent || "")
+          .join(""),
+      }),
+    );
   }, xml);
 }
 

@@ -5,6 +5,7 @@ export const emptySnapshot: ProjectSnapshot = {
   title: "Opening local draft…",
   logline: "",
   genres: [],
+  titlePage: [],
   paragraphs: [],
   annotations: [],
   operations: [],

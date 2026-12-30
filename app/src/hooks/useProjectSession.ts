@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import type { ScreenplayParagraph } from "../lib/fdx";
+import type { TitlePageLine } from "../lib/fdx_title_page";
 import { type DeviceIdentity, insecureContextMessage, openIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
@@ -18,7 +19,11 @@ import {
 import { restoreSignInFragment } from "../lib/sign_in_return";
 import type { FocusParagraph } from "./useEditorCaret";
 
-type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[] };
+type PendingImport = {
+  projectId: string;
+  paragraphs: ScreenplayParagraph[];
+  titlePage: TitlePageLine[];
+};
 
 type SessionGuard = { active: boolean; opened: LocalProject | null };
 
@@ -32,8 +37,10 @@ type SessionOptions = {
   pendingImport: MutableRefObject<PendingImport | null>;
 };
 
-const importedParagraphs = ({ pendingImport, projectId }: SessionOptions) =>
-  pendingImport.current?.projectId === projectId ? pendingImport.current.paragraphs : undefined;
+const pendingImportFor = ({ pendingImport, projectId }: SessionOptions) =>
+  pendingImport.current?.projectId === projectId ? pendingImport.current : undefined;
+
+const importedParagraphs = (options: SessionOptions) => pendingImportFor(options)?.paragraphs;
 
 // A script that belongs to a share room takes the room's document, however it is opened (a link,
 // the Scripts list or a reload). A blank document of its own would merge into the shared script.
@@ -57,6 +64,7 @@ async function openSession(
     projectId: options.projectId,
     initialTitle: options.title,
     initialParagraphs: importedParagraphs(options),
+    initialTitlePage: pendingImportFor(options)?.titlePage,
     seedEmpty: seedsEmptyScript(options),
   });
   guard.opened = project;
@@ -232,9 +240,13 @@ export function useProjectSession(
     analytics.track("document created");
   };
 
-  const openImportedScript = (title: string, paragraphs: ScreenplayParagraph[]) => {
+  const openImportedScript = (
+    title: string,
+    paragraphs: ScreenplayParagraph[],
+    titlePage: TitlePageLine[] = [],
+  ) => {
     const nextProjectId = crypto.randomUUID();
-    pendingImport.current = { projectId: nextProjectId, paragraphs };
+    pendingImport.current = { projectId: nextProjectId, paragraphs, titlePage };
     openNewScript(nextProjectId, title);
   };
 
