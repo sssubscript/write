@@ -78,10 +78,42 @@ describe("LocalProject.open", () => {
         "Third",
         [{ id: "a", type: "action", text: "Hail." }],
         "import",
-        titlePage,
+        { titlePage },
       );
       project.createDocument("Blank");
       expect(project.snapshot().titlePage).toEqual([]);
+    } finally {
+      project.destroy();
+    }
+  });
+
+  it("opens an imported script with its notes as signed comments (#457)", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId: `import-notes-${crypto.randomUUID()}`,
+      initialParagraphs: [{ id: "action-1", type: "action" as const, text: "She waits." }],
+      initialNotes: [
+        { paragraphId: "action-1", start: 4, end: 9, quote: "waits", body: "Cut this line?" },
+      ],
+    });
+    try {
+      const snapshot = project.snapshot();
+      expect(snapshot.annotations.map(({ payload, author }) => ({ ...payload, author }))).toEqual([
+        expect.objectContaining({
+          paragraphId: "action-1",
+          kind: "comment",
+          start: 4,
+          end: 9,
+          quote: "waits",
+          body: "Cut this line?",
+          author: expect.objectContaining({ id: identity.id }),
+        }),
+      ]);
+      expect(snapshot.operations.map(({ payload }) => payload.kind)).toEqual([
+        "import",
+        "annotate",
+      ]);
+      expect(await project.audit()).toEqual(expect.objectContaining({ failed: 0 }));
     } finally {
       project.destroy();
     }

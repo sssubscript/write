@@ -243,6 +243,114 @@ describe("FDX document model", () => {
   });
 });
 
+describe("FDX script notes (#457)", () => {
+  const notesOf = (xml: string) => {
+    const { paragraphs, notes } = parseFdxDocument(xml);
+    const index = new Map(paragraphs.map((paragraph, at) => [paragraph.id, at]));
+    return notes.map(({ paragraphId, ...note }) => ({
+      paragraph: index.get(paragraphId),
+      ...note,
+    }));
+  };
+  const wrap = (content: string) =>
+    `<FinalDraft DocumentType="Script" Version="5"><Content>${content}</Content></FinalDraft>`;
+
+  it("imports a script note as a note on the text it sits before", () => {
+    const xml = wrap(`<Paragraph Type="Action">
+  <ScriptNote><Paragraph><Text>Cut this line?</Text></Paragraph></ScriptNote>
+  <Text>She waits.</Text>
+</Paragraph>`);
+
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual(["She waits."]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 0, start: 0, end: 10, quote: "She waits.", body: "Cut this line?" },
+    ]);
+  });
+
+  it("marks the run after a note, or the run before one at the end of the paragraph", () => {
+    const xml =
+      wrap(`<Paragraph Type="Action"><Text>One </Text><ScriptNote><Paragraph><Text>Bolder?</Text></Paragraph><Paragraph><Text>Or cut.</Text></Paragraph></ScriptNote><Text Style="Bold">careful</Text><Text> cut.</Text><ScriptNote><Paragraph><Text>End note</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Action">Bare text<ScriptNote><Paragraph><Text>Bare note</Text></Paragraph></ScriptNote> continues.</Paragraph>`);
+
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 0, start: 4, end: 11, quote: "careful", body: "Bolder?\nOr cut." },
+      { paragraph: 0, start: 11, end: 16, quote: " cut.", body: "End note" },
+      { paragraph: 1, start: 9, end: 20, quote: " continues.", body: "Bare note" },
+    ]);
+  });
+
+  it("moves notes on paragraphs without text to the next paragraph with text", () => {
+    const xml = wrap(`<Paragraph Type="Scene Heading"><Text>INT. ROOM</Text></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Orphan</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Character"><ScriptNote><Paragraph><Text>Empty name</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Dialogue"><Text>Hi.</Text></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Trailing</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>   </Text></Paragraph></ScriptNote><Text>Late.</Text></Paragraph>`);
+
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual(["INT. ROOM", "", "Hi.", "Late."]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 2, start: 0, end: 3, quote: "Hi.", body: "Orphan" },
+      { paragraph: 2, start: 0, end: 3, quote: "Hi.", body: "Empty name" },
+      { paragraph: 3, start: 0, end: 5, quote: "Late.", body: "Trailing" },
+    ]);
+  });
+
+  it("keeps notes of a script without text paragraphs out of the result", () => {
+    const { paragraphs, notes } = parseFdxDocument(
+      wrap(
+        `<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Alone</Text></Paragraph></ScriptNote></Paragraph>`,
+      ),
+    );
+    expect({ paragraphs, notes }).toEqual({ paragraphs: [], notes: [] });
+  });
+
+  it("exports notes as script notes before the text they mark and imports them back", () => {
+    const paragraphs = [
+      { id: "scene", type: "scene-heading" as const, text: "INT. ROOM" },
+      { id: "action", type: "action" as const, text: "She waits by the door." },
+      { id: "empty", type: "character" as const, text: "" },
+    ];
+    const xml = serializeFdx(paragraphs, undefined, [
+      { paragraphId: "action", start: 4, end: 9, body: "Cut <this> & that?" },
+      { paragraphId: "action", start: 13, end: 22, body: "Two\nlines" },
+      { paragraphId: "scene", start: 0, end: 9, body: "   " },
+      { paragraphId: "empty", start: 0, end: 0, body: "No text" },
+      { paragraphId: "missing", start: 0, end: 1, body: "Gone" },
+    ]);
+
+    expect(xml).toContain(
+      "<Text>She </Text><ScriptNote><Paragraph><Text>Cut &lt;this&gt; &amp; that?</Text></Paragraph></ScriptNote><Text>waits</Text><Text> by </Text><ScriptNote><Paragraph><Text>Two</Text></Paragraph><Paragraph><Text>lines</Text></Paragraph></ScriptNote><Text>the door.</Text>",
+    );
+    expect(xml).toContain('<Paragraph Type="Scene Heading" UUID="scene"><Text>INT. ROOM</Text>');
+    expect(xml).toContain(
+      '<Paragraph Type="Character" UUID="empty"><ScriptNote><Paragraph><Text>No text</Text></Paragraph></ScriptNote></Paragraph>',
+    );
+    expect(xml).not.toContain("Gone");
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual([
+      "INT. ROOM",
+      "She waits by the door.",
+      "",
+    ]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 1, start: 4, end: 9, quote: "waits", body: "Cut <this> & that?" },
+      { paragraph: 1, start: 13, end: 22, quote: "the door.", body: "Two\nlines" },
+      // The note on the empty character name moves to the last paragraph with text.
+      { paragraph: 1, start: 0, end: 22, quote: "She waits by the door.", body: "No text" },
+    ]);
+  });
+
+  it("writes a note with an empty or out-of-range mark after the paragraph text", () => {
+    const xml = serializeFdx([{ id: "action", type: "action", text: "Short." }], undefined, [
+      { paragraphId: "action", start: 4, end: 40, body: "Clamped" },
+      { paragraphId: "action", start: 3, end: 3, body: "Point" },
+    ]);
+
+    expect(xml).toContain(
+      "<Text>Shor</Text><ScriptNote><Paragraph><Text>Clamped</Text></Paragraph></ScriptNote><Text>t.</Text><ScriptNote><Paragraph><Text>Point</Text></Paragraph></ScriptNote></Paragraph>",
+    );
+  });
+});
+
 describe("FDX byte decoding", () => {
   const script = (declaration: string) =>
     `${declaration}<FinalDraft DocumentType="Script" Version="1"><Content><Paragraph Type="Action"><Text>Café crème — “ok”</Text></Paragraph></Content></FinalDraft>`;
@@ -342,7 +450,7 @@ describe("FDX revision sets", () => {
 
   it("round-trips revision sets and per-run revision ids through export", () => {
     const imported = parseFdxDocument(revisedDocument);
-    const xml = serializeFdx(imported.paragraphs, undefined, imported.revisions);
+    const xml = serializeFdx(imported.paragraphs, undefined, [], imported.revisions);
 
     expect(xml).toContain(
       '<Text>I </Text><Text RevisionID="2">changed my</Text><Text> mind.</Text>',
@@ -353,6 +461,26 @@ describe("FDX revision sets", () => {
     expect(
       reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
     ).toEqual(imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })));
+  });
+
+  it("splits revised runs and script notes into runs of their own on export", () => {
+    const paragraph = {
+      id: "p",
+      type: "dialogue" as const,
+      text: "I changed my mind.",
+      revisions: [{ start: 2, end: 18, revision: "2" }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p", start: 10, end: 12, body: "Too blunt?" },
+    ]);
+    expect(xml).toContain(
+      '<Text>I </Text><Text RevisionID="2">changed </Text><ScriptNote><Paragraph><Text>Too blunt?</Text></Paragraph></ScriptNote><Text RevisionID="2">my</Text><Text RevisionID="2"> mind.</Text>',
+    );
+    const reimported = parseFdxDocument(xml);
+    expect(reimported.paragraphs[0].revisions).toEqual(paragraph.revisions);
+    expect(reimported.notes.map(({ start, end, body }) => ({ start, end, body }))).toEqual([
+      { start: 10, end: 12, body: "Too blunt?" },
+    ]);
   });
 
   it("exports only the part of a revised run that is still in the text", () => {

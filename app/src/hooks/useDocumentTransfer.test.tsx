@@ -17,6 +17,7 @@ const snapshot = {
   genres: [],
   titlePage: [],
   paragraphs: [{ id: "one", type: "action", text: "Ann cooks." }],
+  annotations: [],
 } as unknown as ProjectSnapshot;
 
 const config = { homepage: "https://subscript.to" } as WriteConfig;
@@ -329,5 +330,36 @@ describe("useDocumentTransfer Final Draft title page", () => {
       .parseFromString(xml, "application/xml")
       .querySelectorAll("TitlePage Paragraph");
     expect(Array.from(lines).map((line) => line.textContent)).toEqual(["First script", "by Ana"]);
+  });
+
+  it("imports script notes and exports notes as script notes (#457)", async () => {
+    openImportedScript.mockClear();
+    act(() => root.render(<Transfer draft={snapshot} />));
+    act(() =>
+      transfer?.startImport(
+        new File(
+          [
+            `<FinalDraft DocumentType="Script" Version="5"><Content><Paragraph Type="Action"><ScriptNote><Paragraph><Text>Cut?</Text></Paragraph></ScriptNote><Text>Rain.</Text></Paragraph></Content></FinalDraft>`,
+          ],
+          "noted.fdx",
+        ),
+      ),
+    );
+    await vi.waitFor(() => expect(openImportedScript).toHaveBeenCalled());
+    const [, paragraphs, , notes] = openImportedScript.mock.calls[0];
+    expect(notes).toEqual([
+      { paragraphId: paragraphs[0].id, start: 0, end: 5, quote: "Rain.", body: "Cut?" },
+    ]);
+
+    const save = vi.spyOn(download, "downloadBlob").mockImplementation(() => {});
+    save.mockClear();
+    const note = { id: "n", paragraphId: "one", kind: "comment", start: 4, end: 9, body: "Why?" };
+    const draft = { ...snapshot, annotations: [{ payload: note }] } as unknown as ProjectSnapshot;
+    act(() => root.render(<Transfer draft={draft} />));
+    act(() => transfer?.exportFile());
+    const xml = await (save.mock.calls[0][0] as Blob).text();
+    expect(xml).toContain(
+      "<Text>Ann </Text><ScriptNote><Paragraph><Text>Why?</Text></Paragraph></ScriptNote><Text>cooks</Text>",
+    );
   });
 });

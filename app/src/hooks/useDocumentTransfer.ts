@@ -5,11 +5,13 @@ import { downloadBlob } from "../lib/download";
 import { exportFilename } from "../lib/export_filename";
 import {
   decodeFdx,
+  type FdxNote,
   parseFdxDocument,
   type RevisionSets,
   type ScreenplayParagraph,
   serializeFdx,
 } from "../lib/fdx";
+import { scriptNotes } from "../lib/fdx_notes";
 import type { TitlePageLine } from "../lib/fdx_title_page";
 import type { DeviceIdentity } from "../lib/identity";
 import type { LocalProject, ProjectSnapshot } from "../lib/project";
@@ -33,6 +35,7 @@ export function useDocumentTransfer(options: {
     title: string,
     paragraphs: ScreenplayParagraph[],
     titlePage: TitlePageLine[],
+    notes: FdxNote[],
     revisions: RevisionSets | null,
   ) => void;
 }) {
@@ -43,12 +46,12 @@ export function useDocumentTransfer(options: {
   // Import into a new script so the open draft, its notes, and its saved versions are kept.
   const importFile = async (file: File) => {
     if (!project) return;
-    const { paragraphs, title, titlePage, revisions } = parseFdxDocument(
+    const { paragraphs, title, titlePage, notes, revisions } = parseFdxDocument(
       decodeFdx(await file.arrayBuffer()),
     );
     if (!paragraphs.length)
       throw new Error("The Final Draft file contains no screenplay paragraphs.");
-    options.openImportedScript(title || importTitle(file), paragraphs, titlePage, revisions);
+    options.openImportedScript(title || importTitle(file), paragraphs, titlePage, notes, revisions);
   };
 
   const startImport = (file: File) => {
@@ -62,6 +65,7 @@ export function useDocumentTransfer(options: {
         serializeFdx(
           snapshot.paragraphs,
           { title: snapshot.title, lines: snapshot.titlePage },
+          scriptNotes(snapshot.annotations),
           snapshot.revisions,
         ),
       ],

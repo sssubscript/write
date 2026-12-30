@@ -31,6 +31,7 @@ const feedbackForm = (document: FeedbackDocument) => {
         serializeFdx(
           document.paragraphs,
           { title: document.title, lines: document.titlePage },
+          [],
           document.revisions,
         ),
       ],
