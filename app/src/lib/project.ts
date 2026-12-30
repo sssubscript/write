@@ -27,6 +27,7 @@ import {
   writeRevisionSets,
 } from "./project_details";
 import {
+  anchorDeletedRuns,
   carryJoinedRevisions,
   carryJoinedStyles,
   mapParagraph,
@@ -389,7 +390,9 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(withOrderKeys(paragraphs));
+      const maps = withOrderKeys(paragraphs);
+      this.paragraphStore.push(maps);
+      anchorDeletedRuns(maps);
       this.operationStore.push([operation]);
       if (annotations.length) {
         this.annotationStore.push(annotations.map((note) => note.annotation));

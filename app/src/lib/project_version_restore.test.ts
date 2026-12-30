@@ -110,6 +110,50 @@ describe("restoreVersion", () => {
     );
   });
 
+  it("gives kept and restored paragraphs the version's deleted runs, anchored in their text", () => {
+    const doc = new Y.Doc();
+    storesOf(doc).paragraphStore.push(
+      withOrderKeys([
+        {
+          id: "a1",
+          type: "action",
+          text: "Ann waits.",
+          deletions: [{ at: 0, text: "So ", revision: "1" }],
+        },
+        {
+          id: "a3",
+          type: "action",
+          text: "Gone.",
+          deletions: [{ at: 0, text: "Old ", revision: "1" }],
+        },
+      ]),
+    );
+    const version: ScreenplayParagraph[] = [
+      {
+        id: "a1",
+        type: "action",
+        text: "Ann waits.",
+        deletions: [{ at: 4, text: "still ", revision: "2" }],
+      },
+      {
+        id: "a2",
+        type: "action",
+        text: "Rain.",
+        deletions: [{ at: 5, text: " Hail.", revision: "2" }],
+      },
+      { id: "a3", type: "action", text: "Gone." },
+    ];
+    saveVersion(doc, "revised", version);
+    restore(doc, "revised");
+    const read = () => orderedParagraphs(storesOf(doc).paragraphStore).map(readParagraph);
+    expect(read().map(({ id, deletions }) => ({ id, deletions }))).toEqual(
+      version.map(({ id, deletions }) => ({ id, deletions })),
+    );
+    const a2 = byId(doc, "a2").get("text") as Y.Text;
+    a2.insert(0, "Heavy ");
+    expect(read()[1].deletions).toEqual([{ at: 11, text: " Hail.", revision: "2" }]);
+  });
+
   it("keeps each kept paragraph's map and shared text", () => {
     const { alice } = peers();
     const heading = byId(alice, "h1");

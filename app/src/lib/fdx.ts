@@ -39,6 +39,12 @@ export type TextStyle = "bold" | "italic" | "underline" | "strikeout" | "allcaps
 /** A range of a paragraph's text, `start` to `end`, with the styles it is shown in. */
 export type StyledRun = { start: number; end: number; styles: TextStyle[] };
 
+/**
+ * Text Final Draft keeps as removed in revision set `revision` (`<DeletedText>`), shown struck
+ * through at character offset `at` of the paragraph's text. It is not part of the text itself.
+ */
+export type DeletedRun = { at: number; text: string; revision: string };
+
 export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
@@ -64,6 +70,8 @@ export type ScreenplayParagraph = {
   sceneNumber?: string;
   /** Revised runs, in order and not overlapping; absent when no text is revised. */
   revisions?: RevisionRun[];
+  /** Deleted revision text, in order of position; absent when there is none. */
+  deletions?: DeletedRun[];
   /** A scene heading's title, from Final Draft's Scene Properties (#461). */
   sceneTitle?: string;
   /** A scene heading's summary, one line per summary paragraph (#461). */
@@ -460,6 +468,7 @@ function styledParagraphText(element: Element) {
 function parseParagraph(element: Element): ParsedParagraph {
   const { text, styles } = styledParagraphText(element);
   const revisions = paragraphRevisions(element);
+  const deletions = paragraphDeletions(element);
   const paragraph: ScreenplayParagraph = {
     id: id(),
     ...importedType(element.getAttribute("Type")),
@@ -467,6 +476,7 @@ function parseParagraph(element: Element): ParsedParagraph {
     ...(styles && { styles }),
     ...paragraphLayout(element),
     ...(revisions.length ? { revisions } : {}),
+    ...(deletions.length ? { deletions } : {}),
   };
   const { runs, markers } = paragraphRuns(element);
   const notes = markers.map(({ body, run }) => {
@@ -589,6 +599,23 @@ function paragraphRevisions(element: Element): RevisionRun[] {
       revision: child.getAttribute("RevisionID")?.trim() || "",
     })),
   );
+}
+
+// A paragraph's <DeletedText> runs, each at the offset of the <Text> that follows it.
+function paragraphDeletions(element: Element): DeletedRun[] {
+  const deletions: DeletedRun[] = [];
+  let offset = 0;
+  for (const child of Array.from(element.children)) {
+    const text = child.textContent || "";
+    if (isNamed(child, "text")) offset += text.length;
+    else if (isNamed(child, "deletedtext") && text)
+      deletions.push({
+        at: offset,
+        text,
+        revision: child.getAttribute("RevisionID")?.trim() || "",
+      });
+  }
+  return deletions;
 }
 
 // Adjacent runs of the same revision set, such as a bold word inside revised text, merge into one.
@@ -724,6 +751,9 @@ export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
 /** A note to write back as a script note: its text and the range of its paragraph it marks. */
 export type FdxExportNote = Pick<FdxNote, "paragraphId" | "start" | "end" | "body">;
 
+const deletedText = ({ text, revision }: DeletedRun) =>
+  `<DeletedText${revision ? ` RevisionID="${escapeXml(revision)}"` : ""}>${escapeXml(text)}</DeletedText>`;
+
 const scriptNote = (body: string) =>
   `<ScriptNote>${body
     .split("\n")
@@ -748,12 +778,16 @@ const textRuns = (paragraph: ScreenplayParagraph) =>
  * A paragraph's <Text> runs with each note's <ScriptNote> just before the text it marks, split
  * so that text is a run of its own. A note that marks nothing comes after the paragraph's text.
  * Runs are also split where the text's styles or revision set change, each with its `Style` and
- * `RevisionID`.
+ * `RevisionID`, and where deleted revision text sits, which is written as <DeletedText> there.
  */
 function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
-  const { text, revisions = [] } = paragraph;
-  if (!notes.length && !revisions.length) return textRuns(paragraph);
+  const { text, revisions = [], deletions = [] } = paragraph;
+  if (!notes.length && !revisions.length && !deletions.length) return textRuns(paragraph);
   const clamp = (value: number) => Math.max(0, Math.min(text.length, value));
+  const deleted = deletions
+    .filter((run) => run.text)
+    .map((run) => ({ ...run, at: clamp(run.at) }))
+    .sort((left, right) => left.at - right.at);
   const placed = notes
     .map((note) => ({ ...note, start: clamp(note.start), end: clamp(note.end) }))
     .map((note) =>
@@ -774,18 +808,24 @@ function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
       ...placed.flatMap((note) => [note.start, note.end]),
       ...styled.flatMap((run) => [run.start, run.end]),
       ...revised.flatMap((run) => [run.start, run.end]),
+      ...deleted.map((run) => run.at),
     ]),
   ].sort((left, right) => left - right);
   let body = "";
+  let hasText = false;
   // Neighbouring pieces with the same styles and revision stay one run unless a note marks the
   // boundary between them, so overlapping revised ranges don't split a run in two.
   let run = { text: "", key: "", styles: [] as readonly TextStyle[], revision: "" };
   const flush = () => {
     if (run.text) body += textRun(run.text, run.styles, run.revision || undefined);
+    if (run.text) hasText = true;
     run = { text: "", key: "", styles: [], revision: "" };
   };
   for (const [index, start] of boundaries.entries()) {
-    if (placed.some((note) => note.start === start || note.end === start)) flush();
+    const deletedHere = deleted.filter((run) => run.at === start);
+    if (deletedHere.length || placed.some((note) => note.start === start || note.end === start))
+      flush();
+    for (const run of deletedHere) body += deletedText(run);
     for (const note of placed) if (note.start === start) body += scriptNote(note.body);
     const end = boundaries[index + 1];
     if (end === undefined || end <= start) continue;
@@ -796,6 +836,8 @@ function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
     run = { text: run.text + text.slice(start, end), key, styles, revision };
   }
   flush();
+  // A paragraph whose text is all deleted still gets its (empty) <Text>.
+  if (!hasText && deleted.length) return `<Text></Text>${body}`;
   return body || "<Text></Text>";
 }
 
