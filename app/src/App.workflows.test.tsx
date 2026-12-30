@@ -377,7 +377,7 @@ describe("writing with the keyboard", () => {
     const [first, second] = paragraphs();
     selectAcross(first, 4, second, 3);
     const event = new KeyboardEvent("keydown", {
-      key: "b",
+      key: "k",
       ctrlKey: true,
       bubbles: true,
       cancelable: true,
@@ -386,6 +386,25 @@ describe("writing with the keyboard", () => {
     await settle();
     expect(event.defaultPrevented).toBe(false);
     expect(paragraphs()).toHaveLength(3);
+  });
+
+  it("styles a selection that spans elements with Ctrl+B instead of the browser's bold", async () => {
+    await setup();
+    await writeTwoScenes();
+    const [first, second] = paragraphs();
+    selectAcross(first, 4, second, 3);
+    const event = new KeyboardEvent("keydown", {
+      key: "b",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    first.dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(paragraphs()).toHaveLength(3);
+    await waitFor(() => paragraphs()[1].querySelector("[data-text-style='bold']") !== null);
+    expect(paragraphs()[1].querySelector("[data-text-style='bold']")?.textContent).toBe("Ann");
   });
 
   it("selects every paragraph with Select All, so typing replaces the whole script", async () => {
@@ -462,15 +481,25 @@ describe("writing with the keyboard", () => {
     await waitFor(() => texts()[0] === "");
   });
 
-  it("leaves a cut within one element to the browser", async () => {
+  it("cuts within one element through the document, with Write's clipboard HTML", async () => {
     await setup();
     await writeTwoScenes();
     placeCaret(paragraphs()[0], 0, 4);
-    const event = new Event("cut", { bubbles: true, cancelable: true });
+    const clipboard: Record<string, string> = {};
+    const event = Object.assign(new Event("cut", { bubbles: true, cancelable: true }), {
+      clipboardData: {
+        getData: (type: string) => clipboard[type] ?? "",
+        setData: (type: string, value: string) => {
+          clipboard[type] = value;
+        },
+      },
+    });
     paragraphs()[0].dispatchEvent(event);
     await settle();
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(clipboard["text/html"]).toContain('data-screenplay-type="scene-heading"');
     expect(paragraphs()).toHaveLength(3);
+    await waitFor(() => !texts()[0].startsWith("INT."));
   });
 
   it("deletes a selection that spans elements before Enter breaks the line", async () => {
