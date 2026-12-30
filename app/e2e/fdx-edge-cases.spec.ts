@@ -120,10 +120,49 @@ test.describe("FDX import and export edge cases", () => {
       "Maya learns the truth",
       "Scene summary here",
       "Second summary",
-      "Private note",
     ]) {
       await expect(page.locator("body")).not.toContainText(metadata);
     }
+  });
+
+  // #457: script notes become Write notes on import and script notes again on export.
+  test("imports a script note as a Write note and exports it back", async ({ page }) => {
+    await importFdx(
+      page,
+      "Notes.fdx",
+      fdxDocument(`<Paragraph Type="Scene Heading"><Text>INT. HALL - NIGHT</Text></Paragraph>
+    <Paragraph Type="Action">
+      <ScriptNote><Paragraph><Text>Cut this line?</Text></Paragraph></ScriptNote>
+      <Text>She waits.</Text>
+    </Paragraph>`),
+    );
+
+    await expect(titleInput(page)).toHaveValue("Notes");
+    await expect
+      .poll(() => renderedParagraphs(page))
+      .toEqual([
+        { type: "scene-heading", text: "INT. HALL - NIGHT" },
+        { type: "action", text: "She waits." },
+      ]);
+    const card = page.locator(".note-card");
+    await expect(card).toHaveCount(1);
+    await expect(card.locator("blockquote")).toHaveText("She waits.");
+    await expect(card).toContainText("Cut this line?");
+    await expect(paragraphs(page).nth(1).locator(".annotation-comment")).toHaveText("She waits.");
+
+    const exported = await exportFdx(page);
+    expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+      { type: "Scene Heading", text: "INT. HALL - NIGHT" },
+      { type: "Action", text: "She waits." },
+    ]);
+    expect(exported.xml).toContain(
+      "<ScriptNote><Paragraph><Text>Cut this line?</Text></Paragraph></ScriptNote><Text>She waits.</Text>",
+    );
+
+    await importFdx(page, "Notes again.fdx", exported.xml);
+    await expect(titleInput(page)).toHaveValue("Notes again");
+    await expect(page.locator(".note-card")).toHaveCount(1);
+    await expect(page.locator(".note-card")).toContainText("Cut this line?");
   });
 
   test("Export Final Draft includes characters typed within the commit debounce", async ({
