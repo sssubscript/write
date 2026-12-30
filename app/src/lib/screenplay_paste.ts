@@ -86,8 +86,9 @@ function applyPasteAround(
   }
   const firstText = `${before}${first.text}`;
   project.updateParagraph(paragraph.id, rest.length ? firstText : `${firstText}${after}`, replaced);
-  // Text copied from Write keeps its own styles, rather than taking those of the text before it.
-  if (first.styles)
+  // Text copied from Write, which knows its type, keeps its own styles, plain text included,
+  // rather than taking those of the text before it.
+  if (first.type)
     project.restyleParagraphRange(paragraph.id, before.length, firstText.length, first.styles);
   signing.push(project.commitParagraph(paragraph.id));
   // A paste at the start of an element that ends up holding only pasted text takes its type.

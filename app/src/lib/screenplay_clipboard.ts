@@ -116,7 +116,7 @@ export const formatScreenplayClipboardHtml = (paragraphs: ClipboardParagraph[]) 
 
 /**
  * A pasted paragraph. `type` and `styles` are only known when the clipboard came from Write
- * itself; then `styles` is set, empty when the copied text was plain.
+ * itself; `styles` is then left out when the copied text was plain.
  */
 export type PastedParagraph = { type?: ParagraphType; text: string; styles?: StyledRun[] };
 
@@ -135,33 +135,32 @@ const isStyledRun = (value: unknown): value is StyledRun => {
 
 // The styled ranges in a `data-screenplay-styles` attribute; ones that are not well formed are
 // dropped, so a hand-made clipboard cannot style text it does not cover.
-const parseStyles = (value: string | null, text: string): StyledRun[] => {
-  if (!value) return [];
+const parseStyles = (value: string | null, text: string) => {
+  if (!value) return undefined;
   try {
     const parsed: unknown = JSON.parse(value);
-    return (
-      normalizeStyledRuns(Array.isArray(parsed) ? parsed.filter(isStyledRun) : [], text.length) ??
-      []
+    return normalizeStyledRuns(
+      Array.isArray(parsed) ? parsed.filter(isStyledRun) : [],
+      text.length,
     );
   } catch {
-    return [];
+    return undefined;
   }
 };
 
 /** The typed paragraphs in HTML copied from Write, or an empty list for any other HTML. */
-export const parseScreenplayClipboardHtml = (html: string): Required<ClipboardParagraph>[] =>
+export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[] =>
   [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("[data-screenplay-type]")]
     .map((element) => {
       const text = element.getAttribute("data-screenplay-text") ?? element.textContent ?? "";
+      const styles = parseStyles(element.getAttribute("data-screenplay-styles"), text);
       return {
         type: element.getAttribute("data-screenplay-type"),
         text,
-        styles: parseStyles(element.getAttribute("data-screenplay-styles"), text),
+        ...(styles && { styles }),
       };
     })
-    .filter((paragraph): paragraph is Required<ClipboardParagraph> =>
-      isParagraphType(paragraph.type),
-    );
+    .filter((paragraph): paragraph is ClipboardParagraph => isParagraphType(paragraph.type));
 
 /**
  * What a paste should insert: Write's own paragraphs with their types when the HTML carries

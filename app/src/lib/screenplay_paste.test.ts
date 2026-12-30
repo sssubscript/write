@@ -13,6 +13,7 @@ const fakeProject = (initial: ScreenplayParagraph[]) => {
     },
     commitParagraph: async () => undefined,
     asOneUpdate: (edit) => edit(),
+    restyleParagraphRange: () => undefined,
     changeParagraphType: async (id, type) => {
       find(id).type = type;
     },
