@@ -94,18 +94,46 @@ function HistoryPreviewBar({
   );
 }
 
+/** What the dual-dialogue button does for the speech holding the caret; null when it can't. */
+export type DualDialogueAction = { dual: boolean; toggle: () => void } | null;
+
+function DualDialogueButton({
+  action,
+  isHistoryPreview,
+}: {
+  action: DualDialogueAction;
+  isHistoryPreview: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={action?.dual ? "is-active" : ""}
+      aria-pressed={action?.dual ?? false}
+      disabled={!action || isHistoryPreview}
+      title="Put this speech beside the one before it, or back below it"
+      // Keep the caret in the script, so the button knows which speech it is in.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => action?.toggle()}
+    >
+      Dual dialogue
+    </button>
+  );
+}
+
 function WriteTools({
   portalRoot,
   onInsertElement,
   isHistoryPreview,
   showAnnotations,
   onToggleAnnotations,
+  dualDialogue,
 }: {
   portalRoot: HTMLElement | null;
   onInsertElement: (type: ParagraphType) => void;
   isHistoryPreview: boolean;
   showAnnotations: boolean;
   onToggleAnnotations: () => void;
+  dualDialogue: DualDialogueAction;
 }) {
   // Radix returns focus to the trigger when the menu closes; after choosing an element the
   // new paragraph has to keep focus so typing goes into it.
@@ -142,6 +170,7 @@ function WriteTools({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      <DualDialogueButton action={dualDialogue} isHistoryPreview={isHistoryPreview} />
       <button
         type="button"
         className={showAnnotations ? "is-active" : ""}
@@ -199,6 +228,7 @@ export function Toolstrip(props: {
   onInsertElement: (type: ParagraphType) => void;
   showAnnotations: boolean;
   onToggleAnnotations: () => void;
+  dualDialogue: DualDialogueAction;
   tool: AnnotationKind;
   setTool: (tool: AnnotationKind) => void;
 }) {
@@ -230,6 +260,7 @@ export function Toolstrip(props: {
           isHistoryPreview={props.isHistoryPreview}
           showAnnotations={props.showAnnotations}
           onToggleAnnotations={props.onToggleAnnotations}
+          dualDialogue={props.dualDialogue}
         />
       )}
       {mode === "annotate" && (

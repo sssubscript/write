@@ -307,6 +307,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   // A new map is not in a document yet, so it is only written to, never read.
   if (paragraph.startsNewPage) map.set("startsNewPage", true);
   if (paragraph.alignment) map.set("alignment", paragraph.alignment);
+  if (paragraph.dual) map.set("dual", true);
   if (paragraph.sceneNumber) map.set(SCENE_NUMBER_FIELD, paragraph.sceneNumber);
   if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
   if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
@@ -403,6 +404,7 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
     id: String(paragraph.get("id") || crypto.randomUUID()),
     type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
     text: paragraphText(paragraph),
+    ...(paragraph.get("dual") === true ? { dual: true } : {}),
     ...(fdxType && { fdxType }),
     ...readParagraphLayout(paragraph),
     ...sceneDetails(paragraph),
@@ -414,4 +416,10 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
     ...(styles ? { styles } : {}),
     ...(revisions.length ? { revisions } : {}),
   };
+};
+
+/** Marks a paragraph as the second speech of dual dialogue, or clears the mark. */
+export const setParagraphDual = (paragraph: Y.Map<unknown>, dual: boolean) => {
+  if (dual) paragraph.set("dual", true);
+  else if (paragraph.has("dual")) paragraph.delete("dual");
 };

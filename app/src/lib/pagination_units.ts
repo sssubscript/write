@@ -1,3 +1,4 @@
+import { dualDialogueLayout } from "./dual_dialogue";
 import type { ScreenplayParagraph } from "./fdx";
 
 /** Estimated layout of screenplay paragraphs, for pagination before they are measured. */
@@ -41,23 +42,30 @@ const lineCount = (text: string, width: number) =>
 export const estimatedHeight = (paragraph: ScreenplayParagraph) =>
   lineCount(paragraph.text, charactersPerLine[paragraph.type]) * 20 + verticalSpace[paragraph.type];
 
-/** Groups a character with its parentheticals and dialogue, so they paginate as one block. */
+/**
+ * Groups a character with its parentheticals and dialogue, so they paginate as one block. Dual
+ * dialogue is one block holding both speeches, the second starting at its character paragraph.
+ */
 export const unitsFor = (paragraphs: ScreenplayParagraph[]) => {
   const units: ScreenplayParagraph[][] = [];
-
-  for (let index = 0; index < paragraphs.length; index += 1) {
-    const paragraph = paragraphs[index];
-    if (paragraph.type === "character") {
-      const dialogue: ScreenplayParagraph[] = [paragraph];
-      while (["parenthetical", "dialogue"].includes(paragraphs[index + 1]?.type || "")) {
-        dialogue.push(paragraphs[index + 1]);
-        index += 1;
-      }
-      units.push(dialogue);
-    } else {
-      units.push([paragraph]);
+  let speech: ScreenplayParagraph[] | null = null;
+  for (const item of dualDialogueLayout(paragraphs)) {
+    if (item.kind === "dual") {
+      speech = null;
+      units.push([...item.left, ...item.right]);
+      continue;
     }
+    const { paragraph } = item;
+    if (speech && (paragraph.type === "parenthetical" || paragraph.type === "dialogue")) {
+      speech.push(paragraph);
+      continue;
+    }
+    speech = paragraph.type === "character" ? [paragraph] : null;
+    units.push(speech ?? [paragraph]);
   }
-
   return units;
 };
+
+/** Where a dual-dialogue unit's second speech starts, or -1 for any other unit. */
+export const dualSplitIndex = (unit: ScreenplayParagraph[]) =>
+  unit.findIndex((paragraph, index) => index > 0 && paragraph.type === "character");

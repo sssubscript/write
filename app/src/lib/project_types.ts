@@ -43,6 +43,7 @@ export type EditOperation = {
     | "delete"
     | "move"
     | "type"
+    | "dual"
     | "annotate"
     | "resolve";
   paragraphId?: string;

@@ -3,6 +3,7 @@ import type { ScreenplayParagraph } from "./fdx";
 import {
   mapParagraph,
   migrateParagraphTextToYText,
+  setParagraphDual,
   updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
@@ -22,9 +23,11 @@ const paragraphsById = (store: ParagraphStore) => {
   return byId;
 };
 
-/** Gives a kept paragraph map the type, locked page, text differences, layout, and scene details of `paragraph`. */
+/** Gives a kept paragraph map the type, dual mark, locked page, text differences, layout, and scene details of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
+  if ((kept.get("dual") === true) !== Boolean(paragraph.dual))
+    setParagraphDual(kept, Boolean(paragraph.dual));
   if (!paragraph.fdxType) {
     if (kept.has("fdxType")) kept.delete("fdxType");
   } else if (kept.get("fdxType") !== paragraph.fdxType) kept.set("fdxType", paragraph.fdxType);

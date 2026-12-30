@@ -1,5 +1,5 @@
 import type { ScreenplayParagraph } from "./fdx";
-import { estimatedHeight, unitsFor } from "./pagination_units";
+import { dualSplitIndex, estimatedHeight, unitsFor } from "./pagination_units";
 
 const PAGE_CONTENT_HEIGHT = 860;
 
@@ -62,18 +62,31 @@ const placeSplitDialogue = (layout: Layout, [character, ...lines]: ScreenplayPar
   }
 };
 
+// Dual dialogue prints its speeches side by side, so it is as tall as the taller one, and it
+// stays on one page.
+const unitHeight = (layout: Layout, unit: ScreenplayParagraph[]) => {
+  const split = dualSplitIndex(unit);
+  if (split < 0) return heightOfAll(layout, unit);
+  return Math.max(
+    heightOfAll(layout, unit.slice(0, split)),
+    heightOfAll(layout, unit.slice(split)),
+  );
+};
+
 const placeUnit = (layout: Layout, unit: ScreenplayParagraph[]) => {
   // A forced page break (Final Draft's StartsNewPage) begins a new page unless this one is empty.
   if (unit[0].startsNewPage && currentPage(layout).length > 0) startPage(layout);
-  const height = heightOfAll(layout, unit);
+  const height = unitHeight(layout, unit);
+  const isDual = dualSplitIndex(unit) > 0;
   const splitsAcrossPages =
-    unit[0].type === "character" && unit.length > 2 && height > PAGE_CONTENT_HEIGHT;
+    !isDual && unit[0].type === "character" && unit.length > 2 && height > PAGE_CONTENT_HEIGHT;
   if (splitsAcrossPages) {
     placeSplitDialogue(layout, unit);
     return;
   }
   makeRoomFor(layout, height);
-  for (const paragraph of unit) place(layout, paragraph);
+  for (const paragraph of unit) currentPage(layout).push(paragraph);
+  layout.occupied += height;
 };
 
 export const paginateScreenplay = (

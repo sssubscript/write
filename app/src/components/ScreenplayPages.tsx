@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { extendAnnotationSelection } from "../lib/annotation_keyboard";
+import { dualDialogueLayout } from "../lib/dual_dialogue";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import { dialogueContinuations, pageNumbers } from "../lib/pagination";
@@ -113,6 +114,31 @@ function LastPageEnd({
   );
 }
 
+/** A page's paragraphs, with each dual-dialogue pair in two side-by-side columns. */
+function PageParagraphs({
+  page,
+  context,
+}: {
+  page: ScreenplayParagraph[];
+  context: ParagraphViewContext;
+}) {
+  return dualDialogueLayout(page).map((item) =>
+    item.kind === "paragraph" ? (
+      <ParagraphView key={item.paragraph.id} paragraph={item.paragraph} context={context} />
+    ) : (
+      <div className="dual-dialogue" key={`dual-${item.left[0].id}`}>
+        {[item.left, item.right].map((speech) => (
+          <div className="dual-dialogue__speech" key={speech[0].id}>
+            {speech.map((paragraph) => (
+              <ParagraphView key={paragraph.id} paragraph={paragraph} context={context} />
+            ))}
+          </div>
+        ))}
+      </div>
+    ),
+  );
+}
+
 export function ScreenplayPages({
   pages,
   pageWrap,
@@ -185,13 +211,7 @@ export function ScreenplayPages({
               </p>
             )}
             <div className="screenplay-page-text">
-              {page.map((paragraph) => (
-                <ParagraphView
-                  key={paragraph.id}
-                  paragraph={paragraph}
-                  context={paragraphContext}
-                />
-              ))}
+              <PageParagraphs page={page} context={paragraphContext} />
             </div>
             {continuation?.more && (
               <p className="dialogue-more" contentEditable={false}>

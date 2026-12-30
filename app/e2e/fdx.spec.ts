@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   exportFdx,
   fdxDocument,
@@ -312,6 +312,99 @@ test("imports wrapped dual dialogue as separate paragraphs (#18)", async ({ page
       { type: "character", text: "BEN" },
       { type: "dialogue", text: "Right side." },
     ]);
+});
+
+const dualSpeeches = `<Paragraph Type="Character"><Text>ANNA</Text></Paragraph>
+        <Paragraph Type="Dialogue"><Text>Left side.</Text></Paragraph>
+        <Paragraph Type="Character"><Text>BEN</Text></Paragraph>
+        <Paragraph Type="Dialogue"><Text>Right side.</Text></Paragraph>`;
+
+const dualBlocks = (xml: string) => xml.match(/<Paragraph>\s*<DualDialogue>/g)?.length ?? 0;
+
+async function expectSideBySide(page: Page) {
+  const pair = page.locator(".dual-dialogue");
+  await expect(pair).toHaveCount(1);
+  const [left, right] = await Promise.all(
+    ["ANNA", "BEN"].map((name) =>
+      pair.locator(".paragraph-character", { hasText: name }).boundingBox(),
+    ),
+  );
+  expect(left && right).toBeTruthy();
+  if (!left || !right) return;
+  expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+  expect(right.x).toBeGreaterThan(left.x + left.width / 2);
+}
+
+for (const [form, content] of [
+  ["unwrapped", `<DualDialogue>${dualSpeeches}</DualDialogue>`],
+  ["wrapped", `<Paragraph><DualDialogue>${dualSpeeches}</DualDialogue></Paragraph>`],
+]) {
+  test(`keeps ${form} dual dialogue side by side through export and re-import (#453)`, async ({
+    page,
+  }) => {
+    await importFdx(
+      page,
+      "Dual.fdx",
+      fdxDocument(`<Paragraph Type="Action"><Text>They speak at once.</Text></Paragraph>
+      ${content}
+      <Paragraph Type="Action"><Text>Silence.</Text></Paragraph>`),
+    );
+    await expectSideBySide(page);
+
+    const exported = await exportFdx(page);
+    expect(dualBlocks(exported.xml)).toBe(1);
+    const block = /<DualDialogue>([\s\S]*)<\/DualDialogue>/.exec(exported.xml)?.[1] ?? "";
+    expect([...block.matchAll(/<Text>([^<]*)<\/Text>/g)].map((match) => match[1])).toEqual([
+      "ANNA",
+      "Left side.",
+      "BEN",
+      "Right side.",
+    ]);
+
+    await importFdx(page, "Dual again.fdx", exported.xml);
+    await expect
+      .poll(() => renderedParagraphs(page))
+      .toEqual([
+        { type: "action", text: "They speak at once." },
+        { type: "character", text: "ANNA" },
+        { type: "dialogue", text: "Left side." },
+        { type: "character", text: "BEN" },
+        { type: "dialogue", text: "Right side." },
+        { type: "action", text: "Silence." },
+      ]);
+    await expectSideBySide(page);
+  });
+}
+
+test("breaks and makes dual dialogue from the toolstrip (#453)", async ({ page }) => {
+  await importFdx(
+    page,
+    "Dual.fdx",
+    fdxDocument(`<Paragraph Type="Action"><Text>They speak at once.</Text></Paragraph>
+    <Paragraph><DualDialogue>${dualSpeeches}</DualDialogue></Paragraph>`),
+  );
+  await expectSideBySide(page);
+  const toggle = page.getByRole("button", { name: "Dual dialogue" });
+  await page.locator(".paragraph-editor", { hasText: "They speak at once." }).click();
+  await expect(toggle).toBeDisabled();
+
+  await page.locator(".paragraph-editor", { hasText: "Right side." }).click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(page.locator(".dual-dialogue")).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(dualBlocks((await exportFdx(page)).xml)).toBe(0);
+
+  await page.locator(".paragraph-editor", { hasText: "BEN" }).click();
+  await toggle.click();
+  await expectSideBySide(page);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(dualBlocks((await exportFdx(page)).xml)).toBe(1);
+
+  // The first speech has no speech before it to stand beside.
+  await toggle.click();
+  await page.locator(".paragraph-editor", { hasText: "ANNA" }).click();
+  await expect(toggle).toBeDisabled();
 });
 
 test("editing a paragraph with a duplicated UUID changes only that paragraph (#17)", async ({

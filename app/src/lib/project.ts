@@ -41,6 +41,7 @@ import {
   type ReplacedRange,
   readParagraph,
   restyleYTextRange,
+  setParagraphDual,
   setYTextStyle,
   updateParagraphText,
   yTextRangeHasStyle,
@@ -787,6 +788,33 @@ export class LocalProject {
     );
     this.doc.transact(() => {
       setParagraphType(this.paragraphStore, paragraph, type);
+    }, localOrigin);
+    this.undoSteps.end();
+    this.markActivity();
+  }
+
+  /**
+   * Makes the speech starting at character paragraph `id` stand beside the speech before it
+   * (dual dialogue), or puts it back below that speech.
+   */
+  async setDualDialogue(id: string, dual: boolean) {
+    const paragraph = this.paragraphById(id);
+    if (!paragraph || (paragraph.get("dual") === true) === dual) return;
+    const createdAt = new Date().toISOString();
+    this.logWhenSigned(
+      Promise.all([digest(!dual), digest(dual)]).then(
+        ([before, after]): EditOperation => ({
+          id: crypto.randomUUID(),
+          kind: "dual",
+          paragraphId: id,
+          before,
+          after,
+          createdAt,
+        }),
+      ),
+    );
+    this.doc.transact(() => {
+      setParagraphDual(paragraph, dual);
     }, localOrigin);
     this.undoSteps.end();
     this.markActivity();
