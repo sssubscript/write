@@ -122,6 +122,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.dual) map.set("dual", true);
   return map;
 };
 
@@ -135,8 +136,17 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
-  id: String(paragraph.get("id") || crypto.randomUUID()),
-  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-  text: paragraphText(paragraph),
-});
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const read: ScreenplayParagraph = {
+    id: String(paragraph.get("id") || crypto.randomUUID()),
+    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+  };
+  return paragraph.get("dual") === true ? { ...read, dual: true } : read;
+};
+
+/** Marks a paragraph as the second speech of dual dialogue, or clears the mark. */
+export const setParagraphDual = (paragraph: Y.Map<unknown>, dual: boolean) => {
+  if (dual) paragraph.set("dual", true);
+  else if (paragraph.has("dual")) paragraph.delete("dual");
+};

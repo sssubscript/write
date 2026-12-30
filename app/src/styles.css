@@ -258,6 +258,13 @@
 .paragraph-parenthetical { --element-gutter-offset: 150px; width: 270px; margin: 0 0 0 150px; }
 .paragraph-dialogue { --element-gutter-offset: 100px; width: 360px; margin: 0 0 16px 100px; }
 .paragraph-transition { width: 100%; margin: 24px 0; text-align: right; }
+/* Dual dialogue: two speeches side by side in 276px columns, each paragraph's type select in the gutter. */
+.dual-dialogue { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start; }
+.dual-dialogue__speech { min-width: 0; --dual-column-offset: 0px; }
+.dual-dialogue__speech + .dual-dialogue__speech { --dual-column-offset: 300px; }
+.dual-dialogue .paragraph-character { --element-gutter-offset: calc(83px + var(--dual-column-offset)); width: auto; margin-left: 30%; }
+.dual-dialogue .paragraph-parenthetical { --element-gutter-offset: calc(28px + var(--dual-column-offset)); width: auto; margin-left: 10%; }
+.dual-dialogue .paragraph-dialogue { --element-gutter-offset: var(--dual-column-offset); width: auto; margin-left: 0; }
 .paragraph-transition textarea { text-align: right; }
 .paragraph-transition .paragraph-editor { text-align: right; }
 .signed-mark { position: absolute; left: -28px; top: 1px; color: #dc866f; font: 12px ui-monospace, monospace; }
