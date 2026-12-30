@@ -253,9 +253,12 @@ test("breaks and makes dual dialogue from the toolstrip (#453)", async ({ page }
   await importFdx(
     page,
     "Dual.fdx",
-    fdxDocument(`<Paragraph><DualDialogue>${dualSpeeches}</DualDialogue></Paragraph>`),
+    fdxDocument(`<Paragraph Type="Action"><Text>They speak at once.</Text></Paragraph>
+    <Paragraph><DualDialogue>${dualSpeeches}</DualDialogue></Paragraph>`),
   );
+  await expectSideBySide(page);
   const toggle = page.getByRole("button", { name: "Dual dialogue" });
+  await page.locator(".paragraph-editor", { hasText: "They speak at once." }).click();
   await expect(toggle).toBeDisabled();
 
   await page.locator(".paragraph-editor", { hasText: "Right side." }).click();

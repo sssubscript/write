@@ -46,14 +46,6 @@ export const dualDialogueLayout = (paragraphs: ScreenplayParagraph[]): DialogueL
   return items;
 };
 
-/** The paragraphs of each dual-dialogue pair's right side, by id. */
-export const dualRightSideIds = (paragraphs: ScreenplayParagraph[]) =>
-  new Set(
-    dualDialogueLayout(paragraphs).flatMap((item) =>
-      item.kind === "dual" ? item.right.map(({ id }) => id) : [],
-    ),
-  );
-
 const speechStart = (paragraphs: ScreenplayParagraph[], index: number) => {
   let start = index;
   while (continuesSpeech(paragraphs[start])) start -= 1;
