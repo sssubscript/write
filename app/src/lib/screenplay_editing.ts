@@ -9,7 +9,7 @@ import {
   selectionEndOffsetWithin,
   selectionOffsetsWithin,
 } from "./dom_selection";
-import { type ScreenplayParagraph, sliceStyledRuns } from "./fdx";
+import { normalizeStyledRuns, type ScreenplayParagraph, sliceStyledRuns } from "./fdx";
 import type { LocalProject } from "./project";
 import {
   formatScreenplayClipboardHtml,
@@ -57,7 +57,18 @@ const joinAcrossParagraphs = (
   );
   for (let index = selection.endIndex - 1; index > selection.startIndex; index -= 1)
     signing.push(project.deleteParagraph(paragraphs[index].id));
-  return { paragraph: { ...startParagraph, text }, text, caret };
+  // The joined paragraph's styles, so a paste that moves the end paragraph's kept text on keeps
+  // them (#477).
+  const styles = normalizeStyledRuns(
+    [
+      ...(sliceStyledRuns(startParagraph.styles, 0, before.length) ?? []),
+      ...(
+        sliceStyledRuns(endParagraph.styles, selection.endOffset, endParagraph.text.length) ?? []
+      ).map((run) => ({ ...run, start: run.start + caret, end: run.end + caret })),
+    ],
+    text.length,
+  );
+  return { paragraph: { ...startParagraph, text, styles }, text, caret };
 };
 
 // Replacing a selection that spans paragraphs joins the first and last around `insert` and drops

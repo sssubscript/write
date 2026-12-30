@@ -1,4 +1,9 @@
-import type { ScreenplayParagraph } from "./fdx";
+import {
+  normalizeStyledRuns,
+  type ScreenplayParagraph,
+  type StyledRun,
+  sliceStyledRuns,
+} from "./fdx";
 import type { LocalProject } from "./project";
 import type { PastedParagraph } from "./screenplay_clipboard";
 
@@ -94,34 +99,61 @@ function applyPasteAround(
   // A paste at the start of an element that ends up holding only pasted text takes its type.
   if (first.type && before === "" && (rest.length || after === ""))
     signing.push(project.changeParagraphType(paragraph.id, first.type));
+  // The text after the selection keeps the styles it had here when it moves (#477).
+  const afterStyles = sliceStyledRuns(
+    paragraph.styles,
+    paragraph.text.length - after.length,
+    paragraph.text.length,
+  );
   return appendParagraphs(
     project,
     paragraph,
     rest,
     { paragraphId: paragraph.id, offset: firstText.length },
-    after,
+    { text: after, styles: afterStyles },
   );
 }
 
+// The styles of `item` followed by `after`, whose runs count from its own start.
+const stylesWithAfter = (item: PastedParagraph, after: Moved) =>
+  normalizeStyledRuns(
+    [
+      ...(item.styles ?? []),
+      ...(after.styles ?? []).map((run) => ({
+        ...run,
+        start: run.start + item.text.length,
+        end: run.end + item.text.length,
+      })),
+    ],
+    item.text.length + after.text.length,
+  );
+
+/** Text that moves to the end of the last pasted element, with its styled ranges. */
+type Moved = { text: string; styles?: StyledRun[] };
+
 // Inserts the pasted paragraphs as new elements after the caret's, with `after` appended to the
-// last one. They go in as one document change: one per element re-rendered the whole script
+// last one in its own styles. They go in as one document change: one per element re-rendered the whole script
 // each time, so a long paste took time growing with the square of its length (#326).
 function appendParagraphs(
   project: PasteProject,
   paragraph: ScreenplayParagraph,
   pasted: PastedParagraph[],
   caret: PasteCaret = { paragraphId: paragraph.id, offset: paragraph.text.length },
-  after = "",
+  after: Moved = { text: "" },
 ): PasteCaret {
   const last = pasted.at(-1);
   if (!last) return caret;
   const ids = project.insertParagraphs(
     caret.paragraphId,
-    pasted.map((item, index) => ({
-      type: item.type || paragraph.type,
-      text: index === pasted.length - 1 ? `${item.text}${after}` : item.text,
-      ...(item.styles?.length && { styles: item.styles }),
-    })),
+    pasted.map((item, index) => {
+      const isLast = index === pasted.length - 1;
+      const styles = isLast ? stylesWithAfter(item, after) : item.styles;
+      return {
+        type: item.type || paragraph.type,
+        text: isLast ? `${item.text}${after.text}` : item.text,
+        ...(styles?.length && { styles }),
+      };
+    }),
   );
   return { paragraphId: ids.at(-1) ?? caret.paragraphId, offset: last.text.length };
 }
