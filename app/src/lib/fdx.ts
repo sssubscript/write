@@ -17,6 +17,10 @@ export type ScreenplayParagraph = {
   text: string;
   /** Revised runs, in order and not overlapping; absent when no text is revised. */
   revisions?: RevisionRun[];
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
 };
 
 /** A Final Draft production revision set, such as "Blue Rev." marked `*`. */
@@ -168,7 +172,12 @@ export function parseFdxDocument(xml: string): FdxDocument {
   // duplicate ids make edits land in the wrong paragraph.
   const paragraphs = Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map(parseParagraph)
+    .map((element) => {
+      const paragraph = parseParagraph(element);
+      return paragraph.type === "scene-heading"
+        ? { ...paragraph, ...sceneProperties(element) }
+        : paragraph;
+    })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
   return { paragraphs, revisions };
 }
@@ -215,6 +224,26 @@ function parseRevisionSets(element: Element | undefined): RevisionSets | null {
   return sets.length || activeSet ? { activeSet, sets } : null;
 }
 
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return {};
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
+}
+
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
 // notes) in child elements, so a paragraph without <Text> falls back to its
 // own text nodes only. Whitespace between elements is formatting, not text.
@@ -248,6 +277,22 @@ const escapeXml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
+
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
 
 // The paragraph's text as <Text> runs, each revised run carrying its set's RevisionID.
 function textRuns({ text, revisions = [] }: ScreenplayParagraph) {
@@ -286,7 +331,7 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[], revisions?: Revi
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${textRuns(paragraph)}</Paragraph>`,
+        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${textRuns(paragraph)}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${serializeRevisionSets(revisions)}</FinalDraft>\n`;
