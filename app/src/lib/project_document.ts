@@ -1,5 +1,10 @@
 import * as Y from "yjs";
-import type { RevisionRun, ScreenplayParagraph } from "./fdx";
+import {
+  type ParagraphAlignment,
+  paragraphAlignments,
+  type RevisionRun,
+  type ScreenplayParagraph,
+} from "./fdx";
 import type { Signed } from "./identity";
 import type { Annotation, TextDelta } from "./project_types";
 
@@ -161,10 +166,35 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  // A new map is not in a document yet, so it is only written to, never read.
+  if (paragraph.startsNewPage) map.set("startsNewPage", true);
+  if (paragraph.alignment) map.set("alignment", paragraph.alignment);
   if (paragraph.sceneNumber) map.set(SCENE_NUMBER_FIELD, paragraph.sceneNumber);
   if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
   if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
   return map;
+};
+
+/** Gives a stored `map` `paragraph`'s forced page break and alignment, clearing what it lacks (#460). */
+export const writeParagraphLayout = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  const startsNewPage = paragraph.startsNewPage === true;
+  if (startsNewPage && map.get("startsNewPage") !== true) map.set("startsNewPage", true);
+  if (!startsNewPage && map.has("startsNewPage")) map.delete("startsNewPage");
+  if (paragraph.alignment && map.get("alignment") !== paragraph.alignment)
+    map.set("alignment", paragraph.alignment);
+  if (!paragraph.alignment && map.has("alignment")) map.delete("alignment");
+};
+
+const storedAlignment = (value: unknown) =>
+  paragraphAlignments.find((alignment): alignment is ParagraphAlignment => alignment === value);
+
+/** The forced page break and alignment stored on `map`, set only when present. */
+export const readParagraphLayout = (map: Y.Map<unknown>): Partial<ScreenplayParagraph> => {
+  const layout: Partial<ScreenplayParagraph> = {};
+  if (map.get("startsNewPage") === true) layout.startsNewPage = true;
+  const alignment = storedAlignment(map.get("alignment"));
+  if (alignment) layout.alignment = alignment;
+  return layout;
 };
 
 /** Gives a paragraph map `paragraph`'s scene number, title and summary, removing ones it lacks. */
@@ -211,6 +241,7 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
     id: String(paragraph.get("id") || crypto.randomUUID()),
     type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
     text: paragraphText(paragraph),
+    ...readParagraphLayout(paragraph),
     ...sceneDetails(paragraph),
   };
   const text = paragraph.get("text");

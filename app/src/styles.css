@@ -269,6 +269,11 @@
 .paragraph-transition { width: 100%; margin: 24px 0; text-align: right; }
 .paragraph-transition textarea { text-align: right; }
 .paragraph-transition .paragraph-editor { text-align: right; }
+/* Final Draft paragraph alignment overrides the element default (#460). */
+.paragraph--align-left textarea, .paragraph--align-left .paragraph-editor, .paragraph--align-left .annotation-backdrop, .paragraph--align-left .annotation-selectable { text-align: left; }
+.paragraph--align-center textarea, .paragraph--align-center .paragraph-editor, .paragraph--align-center .annotation-backdrop, .paragraph--align-center .annotation-selectable { text-align: center; }
+.paragraph--align-right textarea, .paragraph--align-right .paragraph-editor, .paragraph--align-right .annotation-backdrop, .paragraph--align-right .annotation-selectable { text-align: right; }
+.paragraph--align-full textarea, .paragraph--align-full .paragraph-editor, .paragraph--align-full .annotation-backdrop, .paragraph--align-full .annotation-selectable { text-align: justify; }
 .revision-mark { position: absolute; top: 0; left: calc(648px - var(--element-gutter-offset, 0px)); color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; user-select: none; -webkit-user-select: none; }
 .signed-mark { position: absolute; left: -28px; top: 1px; color: #dc866f; font: 12px ui-monospace, monospace; }
 .remote-caret { position: absolute; z-index: 5; width: 2px; height: 20px; pointer-events: none; animation: remote-caret-pulse 1.1s steps(2, jump-none) infinite; }
