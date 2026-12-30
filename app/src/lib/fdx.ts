@@ -29,6 +29,12 @@ export const paragraphAlignments: readonly ParagraphAlignment[] = [
   "full",
 ];
 
+/** Inline emphasis Final Draft stores in a `<Text>` run's `Style` attribute. */
+export type TextStyle = "bold" | "italic" | "underline" | "strikeout" | "allcaps";
+
+/** A range of a paragraph's text, `start` to `end`, with the styles it is shown in. */
+export type StyledRun = { start: number; end: number; styles: TextStyle[] };
+
 export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
@@ -54,6 +60,8 @@ export type ScreenplayParagraph = {
   sceneTitle?: string;
   /** A scene heading's summary, one line per summary paragraph (#461). */
   sceneSummary?: string;
+  /** Styled ranges of `text`, sorted and non-overlapping; absent when the text is all plain. */
+  styles?: StyledRun[];
 };
 
 const alignmentOf = (value: string | null): ParagraphAlignment | undefined => {
@@ -82,6 +90,71 @@ const layoutAttributes = (paragraph: ScreenplayParagraph) =>
   `${paragraph.alignment ? ` Alignment="${finalDraftAlignment[paragraph.alignment]}"` : ""}${
     paragraph.startsNewPage ? ' StartsNewPage="Yes"' : ""
   }`;
+
+/** Every inline style, in the order Final Draft writes them in a `Style` attribute. */
+export const textStyles: TextStyle[] = ["bold", "italic", "underline", "strikeout", "allcaps"];
+
+const finalDraftStyle: Record<TextStyle, string> = {
+  bold: "Bold",
+  italic: "Italic",
+  underline: "Underline",
+  strikeout: "Strikeout",
+  allcaps: "AllCaps",
+};
+
+/** The known styles in a `Style` attribute such as `Bold+Underline`, in `textStyles` order. */
+export const parseStyleAttribute = (value: string | null): TextStyle[] => {
+  const names = new Set(
+    (value || "")
+      .split("+")
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return textStyles.filter((style) => names.has(style));
+};
+
+/**
+ * `runs` cleaned up: clipped to `length`, empty runs and runs without styles dropped, sorted, and
+ * adjacent runs with the same styles merged. Overlapping runs keep the later run's styles where
+ * they overlap. Returns undefined when nothing styled is left.
+ */
+export const normalizeStyledRuns = (
+  runs: readonly StyledRun[] | undefined,
+  length: number,
+): StyledRun[] | undefined => {
+  if (!runs?.length) return undefined;
+  const perCharacter: (string | undefined)[] = new Array(length);
+  for (const run of runs) {
+    const styles = textStyles.filter((style) => run.styles.includes(style));
+    const key = styles.length ? styles.join("+") : undefined;
+    for (let index = Math.max(0, run.start); index < Math.min(length, run.end); index++)
+      perCharacter[index] = key;
+  }
+  const merged: StyledRun[] = [];
+  let index = 0;
+  while (index < length) {
+    const key = perCharacter[index];
+    let end = index + 1;
+    while (end < length && perCharacter[end] === key) end++;
+    if (key) merged.push({ start: index, end, styles: key.split("+") as TextStyle[] });
+    index = end;
+  }
+  return merged.length ? merged : undefined;
+};
+
+/** The text split at every style change, each part with its styles (empty when plain). */
+export const styledSegments = (text: string, runs: readonly StyledRun[] | undefined) => {
+  const segments: { text: string; styles: TextStyle[] }[] = [];
+  let index = 0;
+  for (const run of normalizeStyledRuns(runs, text.length) ?? []) {
+    if (run.start > index) segments.push({ text: text.slice(index, run.start), styles: [] });
+    segments.push({ text: text.slice(run.start, run.end), styles: run.styles });
+    index = run.end;
+  }
+  if (index < text.length || !segments.length)
+    segments.push({ text: text.slice(index), styles: [] });
+  return segments;
+};
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
   { value: "scene-heading", label: "Scene heading" },
@@ -337,11 +410,31 @@ function paragraphRuns(element: Element) {
   return { runs, markers };
 }
 
+// A paragraph's text joined from its <Text> runs, with the ranges whose run has a `Style`.
+function styledParagraphText(element: Element) {
+  const runs = Array.from(element.children).filter(
+    (child) => child.localName.toLowerCase() === "text",
+  );
+  let text = "";
+  const styled: StyledRun[] = [];
+  for (const run of runs) {
+    const runText = run.textContent || "";
+    const styles = parseStyleAttribute(run.getAttribute("Style"));
+    if (styles.length && runText)
+      styled.push({ start: text.length, end: text.length + runText.length, styles });
+    text += runText;
+  }
+  if (!text) return { text: directText(element), styles: undefined };
+  return { text, styles: normalizeStyledRuns(styled, text.length) };
+}
+
 function parseParagraph(element: Element): ParsedParagraph {
+  const { text, styles } = styledParagraphText(element);
   const paragraph: ScreenplayParagraph = {
     id: id(),
     ...importedType(element.getAttribute("Type")),
-    text: paragraphText(element),
+    text,
+    ...(styles && { styles }),
     ...paragraphLayout(element),
   };
   const { runs, markers } = paragraphRuns(element);
@@ -548,28 +641,47 @@ const scriptNote = (body: string) =>
     .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
     .join("")}</ScriptNote>`;
 
-const textRun = (text: string) => (text ? `<Text>${escapeXml(text)}</Text>` : "");
+const textRun = (text: string, styles: readonly TextStyle[] = []) =>
+  styles.length
+    ? `<Text Style="${styles.map((style) => finalDraftStyle[style]).join("+")}">${escapeXml(text)}</Text>`
+    : `<Text>${escapeXml(text)}</Text>`;
+
+// One <Text> run per styled range, with its `Style`; plain text between them gets plain runs.
+const textRuns = (paragraph: ScreenplayParagraph) =>
+  styledSegments(paragraph.text, paragraph.styles)
+    .map(({ text, styles }) => textRun(text, styles))
+    .join("");
 
 /**
  * A paragraph's <Text> runs with each note's <ScriptNote> just before the text it marks, split
  * so that text is a run of its own. A note that marks nothing comes after the paragraph's text.
+ * Runs are also split where the text's styles change, each with its `Style`.
  */
-function paragraphBody(text: string, notes: FdxExportNote[]) {
-  if (!notes.length) return `<Text>${escapeXml(text)}</Text>`;
+function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
+  const { text } = paragraph;
+  if (!notes.length) return textRuns(paragraph);
   const clamp = (value: number) => Math.max(0, Math.min(text.length, value));
   const placed = notes
     .map((note) => ({ ...note, start: clamp(note.start), end: clamp(note.end) }))
     .map((note) =>
       note.end > note.start ? note : { ...note, start: text.length, end: text.length },
     );
+  const styled = normalizeStyledRuns(paragraph.styles, text.length) ?? [];
+  const stylesAt = (offset: number) =>
+    styled.find((run) => run.start <= offset && offset < run.end)?.styles ?? [];
   const boundaries = [
-    ...new Set([0, text.length, ...placed.flatMap((note) => [note.start, note.end])]),
+    ...new Set([
+      0,
+      text.length,
+      ...placed.flatMap((note) => [note.start, note.end]),
+      ...styled.flatMap((run) => [run.start, run.end]),
+    ]),
   ].sort((left, right) => left - right);
   let body = "";
   for (const [index, start] of boundaries.entries()) {
     for (const note of placed) if (note.start === start) body += scriptNote(note.body);
     const end = boundaries[index + 1];
-    if (end !== undefined) body += textRun(text.slice(start, end));
+    if (end !== undefined && end > start) body += textRun(text.slice(start, end), stylesAt(start));
   }
   return body;
 }
@@ -590,7 +702,7 @@ export function serializeFdx(
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph.text, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
+        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}</FinalDraft>\n`;

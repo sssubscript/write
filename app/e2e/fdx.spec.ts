@@ -51,7 +51,10 @@ test("round-trips styled text runs, entities, and every paragraph type", async (
 
   const exported = await exportFdx(page);
   expect(await readFdxParagraphs(page, exported.xml)).toEqual(expected);
-  expect(exported.xml).toContain("Salt &amp; pepper shakers rattle.");
+  expect(exported.xml).toContain(
+    `<Text>Salt &amp; pepper </Text><Text Style="Italic">shakers</Text><Text> rattle.</Text>`,
+  );
+  expect(exported.xml).toContain(`<Text>INT. DINER - </Text><Text Style="Bold">NIGHT</Text>`);
 });
 
 test("round-trips act breaks, lyrics, and Final Draft types Write doesn't support", async ({

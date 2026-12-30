@@ -57,8 +57,8 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General, New Act, End of Act, Lyrics | Imported and exported under the same names. Names are matched case-insensitively, and `Slugline` is read as Scene Heading | Supported |
 | `Cast List`, `Outline 1`–`4`, `Outline Body`, other types | Edited as Action; the original type name is kept and exported again until the writer changes the type | Supported ([#456](https://github.com/sssubscript/write/issues/456)) |
 | Several `<Text>` runs in a paragraph | Joined in order | Supported |
-| Run `Style` (`Bold`, `Italic`, `Underline`, `AllCaps`, …) | Dropped | [#452](https://github.com/sssubscript/write/issues/452) |
-| Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Covered by #452 |
+| Run `Style` `Bold`, `Italic`, `Underline`, `Strikeout`, `AllCaps`, alone or combined with `+` | Imported as styled ranges, shown in the editor, and exported as one styled `<Text>` run per range; other `Style` names are dropped | Supported ([#452](https://github.com/sssubscript/write/issues/452)) |
+| Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Not supported; documented in the README by #452 |
 | `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
 | `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
 | Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
