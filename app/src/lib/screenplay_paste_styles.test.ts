@@ -165,4 +165,78 @@ describe("cutting and pasting styled text within Write", () => {
     expect(target.undo()).toBe(true);
     expect(paragraphs(target)).toEqual([{ type: "action", text: "End.", styles: undefined }]);
   });
+
+  // A Character and a Dialogue copied from Write, ready to paste.
+  const copiedElements = async () => {
+    const source: ScreenplayParagraph[] = [
+      { id: "who", type: "character", text: "MARA" },
+      { id: "says", type: "dialogue", text: "Wait." },
+    ];
+    const project = await openProject(source);
+    const who = renderParagraph(source[0]);
+    const says = renderParagraph(source[1]);
+    window.getSelection()!.setBaseAndExtent(who.firstChild!, 0, says.firstChild!, 5);
+    const clipboard: Record<string, string> = {};
+    copyScreenplaySelection(clipboardEvent(who, clipboard), project.snapshot().paragraphs);
+    document.body.replaceChildren();
+    return clipboard;
+  };
+
+  it("keeps the styles of the text a multi-element paste moves to its last element", async () => {
+    const clipboard = await copiedElements();
+    const project = await openProject([styledLine]);
+    const element = renderParagraph(styledLine);
+    select(element, 7);
+    await project.asOneUndoStep(() =>
+      pasteClipboard(clipboardEvent(element, clipboard), editingOf(project)),
+    );
+    await project.flushPendingEdits();
+    expect(paragraphs(project)).toEqual([
+      { type: "action", text: "She is MARA", styles: undefined },
+      {
+        type: "dialogue",
+        text: "Wait.not alone.",
+        styles: [{ start: 9, end: 14, styles: ["bold"] }],
+      },
+    ]);
+    expect(project.undo()).toBe(true);
+    expect(paragraphs(project)).toEqual([
+      { type: "action", text: "She is not alone.", styles: styledLine.styles },
+    ]);
+  });
+
+  it("keeps the styles of the end paragraph's text when a paste replaces a selection across paragraphs", async () => {
+    const clipboard = await copiedElements();
+    const opening: ScreenplayParagraph = {
+      id: "opening",
+      type: "action",
+      text: "Rain falls hard.",
+      styles: [{ start: 0, end: 4, styles: ["italic"] }],
+    };
+    const project = await openProject([opening, styledLine]);
+    const first = renderParagraph(opening);
+    const second = renderParagraph(styledLine);
+    window.getSelection()!.setBaseAndExtent(first.firstChild!, 5, second.firstChild!, 7);
+    await project.asOneUndoStep(() =>
+      pasteClipboard(clipboardEvent(first, clipboard), editingOf(project)),
+    );
+    await project.flushPendingEdits();
+    expect(paragraphs(project)).toEqual([
+      {
+        type: "action",
+        text: "Rain MARA",
+        styles: [{ start: 0, end: 4, styles: ["italic"] }],
+      },
+      {
+        type: "dialogue",
+        text: "Wait.not alone.",
+        styles: [{ start: 9, end: 14, styles: ["bold"] }],
+      },
+    ]);
+    expect(project.undo()).toBe(true);
+    expect(paragraphs(project)).toEqual([
+      { type: "action", text: opening.text, styles: opening.styles },
+      { type: "action", text: styledLine.text, styles: styledLine.styles },
+    ]);
+  });
 });
