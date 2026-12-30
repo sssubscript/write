@@ -61,7 +61,7 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Covered by #452 |
 | `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
 | `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
-| Scene `Number` | Dropped | [#455](https://github.com/sssubscript/write/issues/455) |
+| Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
 | `<ScriptNote>` | Kept out of the text, not imported as a note | [#457](https://github.com/sssubscript/write/issues/457) |
 | `<Revisions>`, run `RevisionID`, `<DeletedText>` | Dropped; only current text is imported | [#458](https://github.com/sssubscript/write/issues/458) |
 | `<LockedPages>` | Dropped | [#459](https://github.com/sssubscript/write/issues/459) |
