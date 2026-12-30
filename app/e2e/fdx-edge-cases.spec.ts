@@ -91,9 +91,7 @@ test.describe("FDX import and export edge cases", () => {
 
   // #440: nested Final Draft metadata must not fill an empty paragraph.
   // Scene summaries are imported as scene details since #461, so they show in the Scenes list.
-  test("ignores arc beats and script notes in empty paragraphs", async ({
-    page,
-  }) => {
+  test("ignores arc beats and script notes in empty paragraphs", async ({ page }) => {
     await importFdx(
       page,
       "Metadata.fdx",
