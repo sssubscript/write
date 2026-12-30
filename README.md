@@ -149,7 +149,7 @@ In a shared draft, notes follow the same rule as text in [Undo and redo](#undo-a
 
 ### Title
 
-Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. In a shared draft, a collaborator's rename doesn't replace a title you are in the middle of typing. A blank title becomes "Untitled screenplay". The title names exported files: **Export FDX** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
+Click the title in the top bar to rename the script. Press Enter or click away to save, or press Escape to cancel. A title you are still typing is also saved if you reload, close, or switch away from the tab. In a shared draft, a collaborator's rename doesn't replace a title you are in the middle of typing. A blank title becomes "Untitled screenplay". The title names exported files: **Export Final Draft** and **Export signed archive** use it as the file name, with spaces and punctuation turned into hyphens.
 
 Renaming is not a signed edit and does not count as an unsaved change, so it doesn't appear in a signed version's history.
 
@@ -287,6 +287,11 @@ Write reads and writes Final Draft `.fdx` files, but only the screenplay text an
 
 **Import FDX opens the file as a new script.** The new script takes its title from the file name. The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
 
+An import always opens the new script, even in the middle of something else:
+
+- **During a History preview** (see [Previewing and restoring a version](#previewing-and-restoring-a-version)), the preview closes and the imported script opens. It starts with an empty Undo history.
+- **In a shared draft**, importing takes you out of the room. The imported script opens on this device only, and the top bar shows "Local only". Your collaborators stay in the shared script, and nothing from the imported file reaches them. To work on the imported script together, share it (see [Sharing a script](#sharing-a-script)).
+
 What an import keeps and what it drops:
 
 | Final Draft feature | On import |
@@ -300,11 +305,23 @@ What an import keeps and what it drops:
 | Revisions (revision marks, colors, and sets) | Dropped. Only the current text is imported. |
 | Script notes, page layout, headers and footers, SmartType lists | Dropped. |
 
-**Export FDX writes a minimal file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+How the text itself is read:
+
+- **Encoding.** Write reads the file as UTF-8, or as UTF-16 when it starts with a byte-order mark. It ignores the `encoding` in the XML declaration, so a file saved as ISO-8859-1 or windows-1252 imports with accented letters replaced by `�`, and no warning is shown ([#439](https://github.com/sssubscript/write/issues/439)). Re-save such a file as UTF-8 before importing it.
+- **Whitespace.** Leading and trailing spaces inside a paragraph's `<Text>` are kept as they are in the file.
+- **Adornments.** Text that Final Draft keeps in a separate run next to a character name, such as ` (V.O.)`, is joined onto the Character paragraph's text.
+- **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
+- **Size.** There is no size limit. A 3,000-paragraph file imports in a little over a second.
+
+**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+
+**Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
+
+**Characters that can't be exported.** Text pasted from Word or a PDF can carry invisible control characters, such as Word's manual line break or a PDF page break. **Export Final Draft** writes them into the file as they are, which makes it invalid XML: Write's own **Import FDX** rejects it with "This file is not a valid Final Draft document.", and so do other apps ([#438](https://github.com/sssubscript/write/issues/438)). If an export won't open, retype the paragraphs you pasted.
 
 ### Signed archive
 
-**Export signed archive**, in the **•••** menu, saves the open script as a `<title>.subscript` file. It is a record of the script and its signed history for keeping or handing to someone else to check. It is export-only: Write has no way to import a `.subscript` file, so you can't use it to move a script to another device or browser. To move a script, share it (see [Sharing a script](#sharing-a-script)) or use **Export FDX**, which keeps only the text.
+**Export signed archive**, in the **•••** menu, saves the open script as a `<title>.subscript` file. It is a record of the script and its signed history for keeping or handing to someone else to check. It is export-only: Write has no way to import a `.subscript` file, so you can't use it to move a script to another device or browser. To move a script, share it (see [Sharing a script](#sharing-a-script)) or use **Export Final Draft**, which keeps only the text.
 
 The file is JSON with these fields:
 
@@ -341,7 +358,7 @@ Write doesn't provide a verifier for archives. The app checks the same signature
 | `title` | The script's title |
 | `logline` | The logline from Screenplay details |
 | `categories[]` | One entry per genre |
-| `file` | An FDX of the script's paragraphs, the same file and file name as **Export FDX** (see [Importing and exporting](#importing-and-exporting)) |
+| `file` | An FDX of the script's paragraphs, the same file and file name as **Export Final Draft** (see [Importing and exporting](#importing-and-exporting)) |
 
 Notes, the signed history, saved versions, and your identity or device key are **not** sent.
 
