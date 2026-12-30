@@ -57,6 +57,26 @@ describe("FDX document model", () => {
     ]);
   });
 
+  it("ignores scene properties and script notes in paragraphs without text", () => {
+    const metadata = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Scene Heading"><SceneProperties Length="1" Page="1" Title="Opening"><SceneArcBeats><CharacterArcBeat Name="MAYA"><Paragraph Alignment="Left"><Text>Maya learns the truth</Text></Paragraph></CharacterArcBeat></SceneArcBeats><Summary><Paragraph><Text>Scene summary here</Text></Paragraph></Summary></SceneProperties><Text></Text></Paragraph>
+<Paragraph Type="Scene Heading"><SceneProperties Length="1" Page="1" Title=""><Summary><Paragraph><Text>Second summary</Text></Paragraph></Summary></SceneProperties><Text>INT. KITCHEN - DAY</Text></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Private note</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Character">
+  <ScriptNote><Paragraph><Text>Another note</Text></Paragraph></ScriptNote>
+</Paragraph>
+<Paragraph Type="Action">Bare text<ScriptNote><Paragraph><Text>Hidden</Text></Paragraph></ScriptNote> continues.</Paragraph>
+</Content></FinalDraft>`;
+
+    expect(parseFdx(metadata).map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "scene-heading", text: "" },
+      { type: "scene-heading", text: "INT. KITCHEN - DAY" },
+      { type: "character", text: "" },
+      { type: "action", text: "Bare text continues." },
+    ]);
+  });
+
   it("exports a Final Draft document that round-trips text and element types", () => {
     const paragraphs = parseFdx(document);
     const withoutIds = (items: typeof paragraphs) =>

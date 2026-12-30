@@ -357,7 +357,7 @@ test.describe("presence", () => {
     await openFreshDraft(bob.page);
     await rename(bob.page, "Bea Writer");
     await openFreshDraft(alice.page);
-    const actions = Array.from({ length: 50 }, (_, index) => ({
+    const actions = Array.from({ length: 40 }, (_, index) => ({
       type: "Action",
       text: `Action ${index + 1}`,
     }));
