@@ -97,6 +97,6 @@ export const pastedParagraphs = (clipboard: { html: string; text: string }): Pas
   // Control characters show as nothing in the editor and would break the FDX export (#438).
   if (typed.length)
     return typed.map((paragraph) => ({ ...paragraph, text: xmlSafeText(paragraph.text) }));
-  const text = xmlSafeText(clipboard.text.replace(/\r\n?/g, "\n"));
+  const text = xmlSafeText(clipboard.text);
   return text ? [{ text }] : [];
 };
