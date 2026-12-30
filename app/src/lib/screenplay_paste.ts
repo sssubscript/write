@@ -4,7 +4,12 @@ import type { PastedParagraph } from "./screenplay_clipboard";
 
 export type PasteProject = Pick<
   LocalProject,
-  "updateParagraph" | "commitParagraph" | "insertParagraphs" | "changeParagraphType" | "asOneUpdate"
+  | "updateParagraph"
+  | "commitParagraph"
+  | "insertParagraphs"
+  | "changeParagraphType"
+  | "asOneUpdate"
+  | "restyleParagraphRange"
 >;
 
 /** Where the caret belongs once a paste has been applied. */
@@ -81,6 +86,9 @@ function applyPasteAround(
   }
   const firstText = `${before}${first.text}`;
   project.updateParagraph(paragraph.id, rest.length ? firstText : `${firstText}${after}`, replaced);
+  // Text copied from Write keeps its own styles, rather than taking those of the text before it.
+  if (first.styles)
+    project.restyleParagraphRange(paragraph.id, before.length, firstText.length, first.styles);
   signing.push(project.commitParagraph(paragraph.id));
   // A paste at the start of an element that ends up holding only pasted text takes its type.
   if (first.type && before === "" && (rest.length || after === ""))
@@ -111,6 +119,7 @@ function appendParagraphs(
     pasted.map((item, index) => ({
       type: item.type || paragraph.type,
       text: index === pasted.length - 1 ? `${item.text}${after}` : item.text,
+      ...(item.styles?.length && { styles: item.styles }),
     })),
   );
   return { paragraphId: ids.at(-1) ?? caret.paragraphId, offset: last.text.length };

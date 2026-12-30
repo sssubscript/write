@@ -3,6 +3,7 @@ import { editedParagraphElement, selectionOffsetsWithin } from "./dom_selection"
 import type { ParagraphType, ScreenplayParagraph } from "./fdx";
 import type { ScreenplayEditing } from "./screenplay_editing";
 import { replaceAcrossParagraphs } from "./screenplay_editing";
+import { styleShortcut, toggleSelectionStyle } from "./text_style_commands";
 import { type WritingKeyContext, writingKeyAction } from "./writing_keys";
 
 const isDeletionKey = (key: string) => key === "Backspace" || key === "Delete";
@@ -122,14 +123,28 @@ const selectAllAcrossPages = (event: React.KeyboardEvent<HTMLDivElement>) => {
   return true;
 };
 
+// Cmd/Ctrl+B, I and U toggle bold, italic and underline on the selection in the document. The
+// browser's own formatting would wrap the text in elements the document never sees.
+const toggleStyleShortcut = (
+  editing: ScreenplayEditing,
+  event: React.KeyboardEvent<HTMLDivElement>,
+) => {
+  const style = styleShortcut(event);
+  if (!style || event.nativeEvent.isComposing) return false;
+  event.preventDefault();
+  toggleSelectionStyle(editing.project, editing.paragraphs, style);
+  return true;
+};
+
 /**
- * Handles a key press in the screenplay: Select All, stepping the caret between paragraphs, a
+ * Handles a key press in the screenplay: a style shortcut, Select All, stepping the caret between paragraphs, a
  * cross-paragraph replacement, or a writing key.
  */
 export const handleScreenplayKey = (
   editing: ScreenplayEditing,
   event: React.KeyboardEvent<HTMLDivElement>,
 ) => {
+  if (toggleStyleShortcut(editing, event)) return;
   if (selectAllAcrossPages(event)) return;
   if (stepAcrossParagraphs(event)) return;
   if (replaceSelectionAcrossElements(editing, event)) return;

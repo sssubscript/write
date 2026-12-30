@@ -1,5 +1,6 @@
 import { closestFromNode, paragraphEditorSelector } from "./dom_selection";
 import { replaceAcrossParagraphs, type ScreenplayEditing } from "./screenplay_editing";
+import { formatInputStyle, toggleSelectionStyle } from "./text_style_commands";
 
 type EditRange = Pick<AbstractRange, "startContainer" | "endContainer">;
 
@@ -75,13 +76,22 @@ export const revertNativeHistoryInput = (
  * beyond one paragraph's text. React owns the paragraph elements, so a browser edit that
  * removes one leaves React to remove it again later, which throws `NotFoundError` from
  * `removeChild`. Such an edit is applied to the document instead when it deletes or types text,
- * and cancelled otherwise. The browser's Undo and Redo run the document's undo history instead.
+ * and cancelled otherwise. The browser's Undo and Redo run the document's undo history instead,
+ * and its bold, italic and underline commands style the document.
  */
 export const guardNativeEdit = (event: InputEvent, editing: ScreenplayEditing | null) => {
   const historyAction = historyActions[event.inputType];
   if (historyAction) {
     event.preventDefault();
     editing?.project[historyAction]();
+    return;
+  }
+  // The browser's formatting commands, as from a context menu, style the document instead; those
+  // Write has no style for are cancelled, as their markup would never reach the document.
+  const style = formatInputStyle(event.inputType);
+  if (style !== undefined) {
+    event.preventDefault();
+    if (style && editing) toggleSelectionStyle(editing.project, editing.paragraphs, style);
     return;
   }
   const ranges = editRanges(event);
