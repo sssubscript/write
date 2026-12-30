@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { ScreenplayParagraph } from "./fdx";
+import type { LockedPage, ScreenplayParagraph } from "./fdx";
 import type { Signed } from "./identity";
 import type { Annotation, TextDelta } from "./project_types";
 
@@ -122,7 +122,27 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.lockedPage) map.set("lockedPage", { ...paragraph.lockedPage });
   return map;
+};
+
+/** The locked page stored on a paragraph map, when it holds a well-formed one (#459). */
+export const storedLockedPage = (paragraph: Y.Map<unknown>): LockedPage | undefined => {
+  const value = paragraph.get("lockedPage") as Partial<LockedPage> | undefined;
+  if (!value || typeof value.page !== "string" || typeof value.offset !== "number") return;
+  return {
+    page: value.page,
+    offset: value.offset,
+    ...(typeof value.level === "number" ? { level: value.level } : {}),
+  };
+};
+
+/** Gives a paragraph map `paragraph`'s locked page, or removes the one it has. */
+export const updateLockedPage = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  const next = paragraph.lockedPage;
+  if (JSON.stringify(storedLockedPage(map)) === JSON.stringify(next)) return;
+  if (next) map.set("lockedPage", { ...next });
+  else map.delete("lockedPage");
 };
 
 /** The pending edit to sign, or null when nothing changed since the paragraph was last committed. */
@@ -135,8 +155,12 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
-  id: String(paragraph.get("id") || crypto.randomUUID()),
-  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-  text: paragraphText(paragraph),
-});
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const lockedPage = storedLockedPage(paragraph);
+  return {
+    id: String(paragraph.get("id") || crypto.randomUUID()),
+    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+    ...(lockedPage ? { lockedPage } : {}),
+  };
+};
