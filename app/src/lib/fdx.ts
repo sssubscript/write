@@ -173,8 +173,21 @@ function directText(element: Element) {
   return text.trim() ? text : "";
 }
 
+// Characters outside the XML 1.0 Char production: C0 controls other than tab, newline and
+// carriage return, U+FFFE, U+FFFF, and lone surrogates. No character reference can hold them.
+const xmlForbidden =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
+ * line break, and form feed, the page break of extracted PDF text, become line breaks; the
+ * rest are dropped, since they show as nothing in the editor.
+ */
+export const xmlSafeText = (text: string) =>
+  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+
 const escapeXml = (value: string) =>
-  value
+  xmlSafeText(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

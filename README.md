@@ -317,7 +317,7 @@ How the text itself is read:
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 
-**Characters that can't be exported.** Text pasted from Word or a PDF can carry invisible control characters, such as Word's manual line break or a PDF page break. **Export Final Draft** writes them into the file as they are, which makes it invalid XML: Write's own **Import FDX** rejects it with "This file is not a valid Final Draft document.", and so do other apps ([#438](https://github.com/sssubscript/write/issues/438)). If an export won't open, retype the paragraphs you pasted.
+**Invisible control characters.** Text pasted from Word or a PDF can carry invisible control characters that an FDX file can't hold. Write cleans them out when you paste, and **Export Final Draft** and **Get Feedback** drop any left in older drafts: Word's manual line break (vertical tab) and a PDF page break (form feed) become line breaks, and the others are removed. Exported files always open in Write's own **Import FDX**.
 
 ### Signed archive
 
