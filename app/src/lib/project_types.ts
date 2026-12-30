@@ -1,4 +1,5 @@
 import type { ScreenplayParagraph } from "./fdx";
+import type { TitlePageLine } from "./fdx_title_page";
 import type { Signed } from "./identity";
 
 export type AnnotationKind = "highlight" | "strikethrough" | "replace" | "comment";
@@ -72,6 +73,8 @@ export type ProjectSnapshot = {
   title: string;
   logline: string;
   genres: string[];
+  /** Title page text an FDX import kept after its title, written back on export. */
+  titlePage: TitlePageLine[];
   paragraphs: ScreenplayParagraph[];
   annotations: AnnotationEntry[];
   operations: Signed<EditOperation>[];

@@ -1,3 +1,5 @@
+import { readTitlePage, serializeTitlePage, type TitlePageLine } from "./fdx_title_page";
+
 export type ParagraphType =
   | "scene-heading"
   | "action"
@@ -132,7 +134,20 @@ export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
   }
 }
 
+/** A parsed Final Draft file: its paragraphs, plus the title and the rest of its title page. */
+export type FdxDocument = {
+  paragraphs: ScreenplayParagraph[];
+  /** The title the title page names, or null when it has none. */
+  title: string | null;
+  /** The title page text after the title. */
+  titlePage: TitlePageLine[];
+};
+
 export function parseFdx(xml: string): ScreenplayParagraph[] {
+  return parseFdxDocument(xml).paragraphs;
+}
+
+export function parseFdxDocument(xml: string): FdxDocument {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (
     document.querySelector("parsererror") ||
@@ -141,11 +156,14 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
     throw new Error("This file is not a valid Final Draft document.");
   }
 
+  const { title, lines } = readTitlePage(document.documentElement);
   const content = Array.from(document.documentElement.children).find(
     (child) => child.localName.toLowerCase() === "content",
   );
-  if (!content) return [];
+  return { paragraphs: content ? readParagraphs(content) : [], title, titlePage: lines };
+}
 
+function readParagraphs(content: Element): ScreenplayParagraph[] {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
   return Array.from(content.children)
@@ -194,14 +212,17 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
-export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
+/** The title page an export writes: the script's title, then the rest kept from an import. */
+export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
+
+export function serializeFdx(paragraphs: ScreenplayParagraph[], titlePage?: ExportTitlePage) {
   const body = paragraphs
     .map(
       (paragraph) =>
         `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}</FinalDraft>\n`;
 }
 
 export const blankParagraph = (): ScreenplayParagraph => ({

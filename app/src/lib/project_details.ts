@@ -1,4 +1,5 @@
 import type * as Y from "yjs";
+import { parseStoredTitlePage } from "./fdx_title_page";
 import { parseStoredGenres } from "./project_document";
 
 /** Changes to a script's details; a field left undefined keeps its stored value. */
@@ -12,11 +13,15 @@ const defaultTitle = "Untitled screenplay";
 /** The title a script saves: `title` trimmed, or the default when that leaves it blank. */
 export const savedTitle = (title: string) => title.trim() || defaultTitle;
 
-/** The title, logline and genres stored in a project's `meta` map, with defaults for missing ones. */
+/**
+ * The title, logline, genres and imported title page stored in a project's `meta` map, with
+ * defaults for missing ones.
+ */
 export const readDetails = (meta: Y.Map<string>) => ({
   title: meta.get("title") || defaultTitle,
   logline: meta.get("logline") || "",
   genres: parseStoredGenres(meta.get("genres")),
+  titlePage: parseStoredTitlePage(meta.get("titlePage")),
 });
 
 /** Whether `changes` names any field to save. */
