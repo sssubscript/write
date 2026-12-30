@@ -33,10 +33,11 @@ export function fdxDocument(content: FdxParagraph[] | string) {
 }
 
 /** Imports a file through the toolbar's hidden file input, as the Import FDX button does. */
-export async function importFdx(page: Page, name: string, contents: string) {
+export async function importFdx(page: Page, name: string, contents: string | Buffer) {
+  const buffer = typeof contents === "string" ? Buffer.from(contents) : contents;
   await page
     .locator('input[type="file"][accept*=".fdx"]')
-    .setInputFiles({ name, mimeType: "application/xml", buffer: Buffer.from(contents) });
+    .setInputFiles({ name, mimeType: "application/xml", buffer });
 }
 
 /** Exports through the document menu and returns the suggested filename and file contents. */

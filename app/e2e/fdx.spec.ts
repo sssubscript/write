@@ -89,6 +89,20 @@ for (const { title, filename } of [
   });
 }
 
+test("decodes the encoding named in the XML declaration (#439)", async ({ page }) => {
+  const xml = `<?xml version="1.0" encoding="windows-1252"?>
+<FinalDraft DocumentType="Script" Version="1"><Content><Paragraph Type="Action"><Text>Café crème — “ok”</Text></Paragraph></Content></FinalDraft>`;
+  const cp1252: Record<string, number> = { "—": 0x97, "“": 0x93, "”": 0x94 };
+  const bytes = Buffer.from(Array.from(xml, (char) => cp1252[char] ?? char.charCodeAt(0)));
+
+  await importFdx(page, "Latin.fdx", bytes);
+
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "action", text: "Café crème — “ok”" }]);
+  await expect(page.getByLabel("Screenplay title")).toHaveValue("Latin");
+});
+
 for (const { name, contents, message } of [
   {
     name: "broken.fdx",
@@ -99,6 +113,15 @@ for (const { name, contents, message } of [
     name: "empty.fdx",
     contents: '<?xml version="1.0"?><FinalDraft DocumentType="Script"><Content/></FinalDraft>',
     message: "The Final Draft file contains no screenplay paragraphs.",
+  },
+  {
+    name: "undeclared-latin1.fdx",
+    contents: Buffer.from(
+      '<FinalDraft DocumentType="Script"><Content><Paragraph Type="Action"><Text>Caf\xe9</Text></Paragraph></Content></FinalDraft>',
+      "latin1",
+    ),
+    message:
+      "This Final Draft file is not valid UTF-8 text. If it uses another encoding, declare it in the file's XML declaration.",
   },
 ]) {
   test(`shows an error and keeps the draft when importing ${name} (#19)`, async ({ page }) => {
