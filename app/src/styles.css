@@ -282,6 +282,7 @@
 .paragraph--align-center textarea, .paragraph--align-center .paragraph-editor, .paragraph--align-center .annotation-backdrop, .paragraph--align-center .annotation-selectable { text-align: center; }
 .paragraph--align-right textarea, .paragraph--align-right .paragraph-editor, .paragraph--align-right .annotation-backdrop, .paragraph--align-right .annotation-selectable { text-align: right; }
 .paragraph--align-full textarea, .paragraph--align-full .paragraph-editor, .paragraph--align-full .annotation-backdrop, .paragraph--align-full .annotation-selectable { text-align: justify; }
+.revision-mark { position: absolute; top: 0; left: calc(648px - var(--element-gutter-offset, 0px)); color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; user-select: none; -webkit-user-select: none; }
 .signed-mark { position: absolute; left: -28px; top: 1px; color: #dc866f; font: 12px ui-monospace, monospace; }
 .remote-caret { position: absolute; z-index: 5; width: 2px; height: 20px; pointer-events: none; animation: remote-caret-pulse 1.1s steps(2, jump-none) infinite; }
 .remote-caret > span { position: absolute; bottom: 100%; left: 0; max-width: 150px; padding: 2px 5px; border-radius: 3px 3px 3px 0; color: #101720; font: 8px/1.4 ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -457,7 +458,7 @@
   .paragraph-parenthetical { --element-gutter-offset: 26.388889%; width: 72%; margin-left: 19%; }
   .paragraph-dialogue { --element-gutter-offset: 10.97561%; width: 82%; margin-left: 9%; }
   .element-type-placeholder { display: none; }
-  .scene-number { display: none; }
+  .scene-number, .revision-mark { display: none; }
   /*
    * Phones have no gutter and touch has no hover (emulated mouse events leave .is-hovered on the
    * last tapped paragraph), so the select belongs to the paragraph with the caret. That

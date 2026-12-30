@@ -237,6 +237,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
               showAnnotations,
               annotations: history.viewedAnnotations,
               liveParagraphs: snapshot.paragraphs,
+              revisionSets: snapshot.revisions,
               presences: snapshot.presences,
               activeParagraphId: caret.activeParagraphId,
               setActiveParagraphId: caret.setActiveParagraphId,

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { hasDetailChanges, readDetails, savedTitle, writeDetails } from "./project_details";
+import {
+  hasDetailChanges,
+  readDetails,
+  readRevisionSets,
+  savedTitle,
+  writeDetails,
+  writeRevisionSets,
+} from "./project_details";
 
 const metaMap = () => new Y.Doc().getMap<string>("meta");
 
@@ -52,5 +59,29 @@ describe("writeDetails", () => {
     expect(hasDetailChanges({})).toBe(false);
     expect(hasDetailChanges({ logline: "" })).toBe(true);
     expect(hasDetailChanges({ genres: [] })).toBe(true);
+  });
+});
+
+describe("revision sets", () => {
+  const revisions = {
+    activeSet: "2",
+    sets: [{ id: "2", name: "Blue Rev.", mark: "*", color: "Blue", style: "" }],
+  };
+
+  it("stores, reads and clears a script's revision sets", () => {
+    const meta = metaMap();
+    expect(readRevisionSets(meta)).toBeNull();
+    writeRevisionSets(meta, revisions);
+    expect(readRevisionSets(meta)).toEqual(revisions);
+    writeRevisionSets(meta, null);
+    expect(readRevisionSets(meta)).toBeNull();
+  });
+
+  it("ignores stored values it cannot read", () => {
+    const meta = metaMap();
+    meta.set("revisions", "{not json");
+    expect(readRevisionSets(meta)).toBeNull();
+    meta.set("revisions", JSON.stringify({ activeSet: 2, sets: [{ id: "1" }, revisions.sets[0]] }));
+    expect(readRevisionSets(meta)).toEqual({ activeSet: null, sets: revisions.sets });
   });
 });

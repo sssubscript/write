@@ -5,6 +5,7 @@ import {
   type ParagraphType,
   paragraphTypeLabel,
   paragraphTypes,
+  type RevisionSets,
   type ScreenplayParagraph,
   type StyledRun,
   styledSegments,
@@ -26,6 +27,8 @@ export type ParagraphViewContext = {
   showAnnotations: boolean;
   annotations: SignedAnnotation[];
   liveParagraphs: ScreenplayParagraph[];
+  /** The script's Final Draft revision sets, for the marks beside revised paragraphs. */
+  revisionSets?: RevisionSets | null;
   presences: CollaboratorPresence[];
   activeParagraphId: string | null;
   hoveredParagraphId: string | null;
@@ -227,6 +230,37 @@ function SignedMark({ count }: { count: number }) {
   );
 }
 
+/**
+ * The revision set to mark a revised paragraph with: of the sets its text belongs to, the one
+ * listed last, as Final Draft lists sets oldest first. Null when no text is revised.
+ */
+export const paragraphRevisionSet = (
+  paragraph: ScreenplayParagraph,
+  revisionSets: RevisionSets | null | undefined,
+) => {
+  const ids = new Set(paragraph.revisions?.map((run) => run.revision));
+  if (!ids.size) return null;
+  const sets = revisionSets?.sets.filter((set) => ids.has(set.id)) ?? [];
+  const id = [...ids].at(-1) ?? "";
+  return sets.at(-1) ?? { id, name: `Revision ${id}`, mark: "*", color: "", style: "" };
+};
+
+function RevisionMark({
+  paragraph,
+  context,
+}: {
+  paragraph: ScreenplayParagraph;
+  context: ParagraphViewContext;
+}) {
+  const set = paragraphRevisionSet(paragraph, context.revisionSets);
+  if (!set) return null;
+  return (
+    <span className="revision-mark" contentEditable={false} title={set.name || "Revised"}>
+      {set.mark || "*"}
+    </span>
+  );
+}
+
 /** A numbered scene heading's number in both page margins, as Final Draft prints it. */
 function SceneNumbers({ number }: { number: string }) {
   return (
@@ -294,6 +328,7 @@ export function ParagraphView({
           ),
       )}
       {hasMarks && <SignedMark count={marks.length} />}
+      <RevisionMark paragraph={paragraph} context={context} />
     </div>
   );
 }
