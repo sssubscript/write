@@ -155,8 +155,11 @@ test.describe("FDX import and export edge cases", () => {
       "<ScriptNote><Paragraph><Text>Cut this line?</Text></Paragraph></ScriptNote><Text>She waits.</Text>",
     );
 
+    // The export's title page names the re-imported script "Notes" too, so wait for a second one.
     await importFdx(page, "Notes again.fdx", exported.xml);
-    await expect(titleInput(page)).toHaveValue("Notes again");
+    const scripts = page.getByRole("navigation", { name: "Scripts" });
+    await expect(scripts.getByRole("button", { name: "Notes" })).toHaveCount(2);
+    await expect(titleInput(page)).toHaveValue("Notes");
     await expect(page.locator(".note-card")).toHaveCount(1);
     await expect(page.locator(".note-card")).toContainText("Cut this line?");
   });
