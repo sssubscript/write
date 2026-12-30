@@ -170,4 +170,3 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
   text: paragraphText(paragraph),
   ...sceneDetails(paragraph),
 });
-

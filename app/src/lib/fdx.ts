@@ -169,7 +169,9 @@ const paragraphText = (element: Element) =>
     .join("") || directText(element);
 
 /** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
-function sceneProperties(heading: Element): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
   const [properties] = childrenNamed(heading, "sceneproperties");
   if (!properties) return {};
   const title = properties.getAttribute("Title")?.trim();
