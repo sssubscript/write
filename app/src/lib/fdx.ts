@@ -255,6 +255,8 @@ export type FdxDocument = {
   title: string | null;
   /** The title page text after the title. */
   titlePage: TitlePageLine[];
+  /** Script notes, as Write notes on `paragraphs` (#457). */
+  notes: FdxNote[];
 };
 
 export function parseFdx(xml: string): ScreenplayParagraph[] {
@@ -274,34 +276,136 @@ export function parseFdxDocument(xml: string): FdxDocument {
   const content = Array.from(document.documentElement.children).find(
     (child) => child.localName.toLowerCase() === "content",
   );
-  return { paragraphs: content ? readParagraphs(content) : [], title, titlePage: lines };
+  const { paragraphs, notes } = content ? readParagraphs(content) : { paragraphs: [], notes: [] };
+  return { paragraphs, title, titlePage: lines, notes };
 }
 
-function readParagraphs(content: Element): ScreenplayParagraph[] {
+/**
+ * A Final Draft script note as a Write note: its text, and the paragraph text range it marks.
+ * `quote` is the marked text.
+ */
+export type FdxNote = {
+  paragraphId: string;
+  start: number;
+  end: number;
+  quote: string;
+  body: string;
+};
+
+/** A note found in a paragraph: its text and where it sits among the paragraph's text runs. */
+type PlacedNote = { body: string; start: number; end: number };
+
+type ParsedParagraph = { paragraph: ScreenplayParagraph; notes: PlacedNote[] };
+
+const isTextNode = (node: Node) => node.nodeType === 3 || node.nodeType === 4;
+
+const isNamed = (node: Node, name: string) =>
+  node.nodeType === 1 && (node as Element).localName.toLowerCase() === name;
+
+// A script note holds its own paragraphs; each becomes a line of the Write note.
+const noteBody = (note: Element) => {
+  const lines = childrenNamed(note, "paragraph").map((paragraph) =>
+    childrenNamed(paragraph, "text")
+      .map((text) => text.textContent || "")
+      .join(""),
+  );
+  return (lines.length ? lines.join("\n") : note.textContent || "").trim();
+};
+
+/**
+ * The paragraph's text runs (its <Text> elements, or its own text nodes when it has none) and
+ * the script notes among them. A note marks the run after it, or the run before it when it
+ * comes last, which is how `serializeFdx` writes a note back out.
+ */
+function paragraphRuns(element: Element) {
+  const hasTextElements = childrenNamed(element, "text").length > 0;
+  const runs: { start: number; end: number }[] = [];
+  const markers: { body: string; run: number }[] = [];
+  let offset = 0;
+  for (const node of Array.from(element.childNodes)) {
+    if (isNamed(node, "scriptnote")) {
+      const body = noteBody(node as Element);
+      if (body) markers.push({ body, run: runs.length });
+      continue;
+    }
+    const isRun = hasTextElements ? isNamed(node, "text") : isTextNode(node);
+    const length = isRun ? (node.textContent || "").length : 0;
+    if (!length) continue;
+    runs.push({ start: offset, end: offset + length });
+    offset += length;
+  }
+  return { runs, markers };
+}
+
+function parseParagraph(element: Element): ParsedParagraph {
+  const paragraph: ScreenplayParagraph = {
+    id: id(),
+    ...importedType(element.getAttribute("Type")),
+    text: paragraphText(element),
+    ...paragraphLayout(element),
+  };
+  const { runs, markers } = paragraphRuns(element);
+  const notes = markers.map(({ body, run }) => {
+    const marked = runs[Math.min(run, runs.length - 1)];
+    // directText() drops whitespace-only text, so a note there has no text to mark yet.
+    return marked && paragraph.text ? { body, ...marked } : { body, start: 0, end: 0 };
+  });
+  return {
+    paragraph:
+      paragraph.type === "scene-heading"
+        ? { ...paragraph, ...sceneProperties(element) }
+        : paragraph,
+    notes,
+  };
+}
+
+/**
+ * Notes on a paragraph with no text (which an empty action paragraph's import drops) mark the
+ * next paragraph with text instead, or the last one when none follows, so no note is lost.
+ */
+function placeNotes(parsed: ParsedParagraph[], kept: ScreenplayParagraph[]): FdxNote[] {
+  const keptIds = new Set(kept.map((paragraph) => paragraph.id));
+  const hasText = (paragraph: ScreenplayParagraph) =>
+    keptIds.has(paragraph.id) && paragraph.text.length > 0;
+  const notes: FdxNote[] = [];
+  let orphans: string[] = [];
+  const mark = (paragraph: ScreenplayParagraph, body: string, start: number, end: number) =>
+    notes.push({
+      paragraphId: paragraph.id,
+      start,
+      end,
+      quote: paragraph.text.slice(start, end),
+      body,
+    });
+  for (const { paragraph, notes: placed } of parsed) {
+    if (!hasText(paragraph)) {
+      orphans.push(...placed.map((note) => note.body));
+      continue;
+    }
+    for (const body of orphans) mark(paragraph, body, 0, paragraph.text.length);
+    orphans = [];
+    for (const note of placed) mark(paragraph, note.body, note.start, note.end);
+  }
+  const last = kept.filter(hasText).at(-1);
+  if (last) for (const body of orphans) mark(last, body, 0, last.text.length);
+  return notes;
+}
+
+function readParagraphs(content: Element) {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  const paragraphs: ScreenplayParagraph[] = Array.from(content.children)
-    .flatMap(contentParagraphs)
-    .map((element) => {
-      const paragraph: ScreenplayParagraph = {
-        id: id(),
-        ...importedType(element.getAttribute("Type")),
-        text: paragraphText(element),
-        ...paragraphLayout(element),
-      };
-      return paragraph.type === "scene-heading"
-        ? { ...paragraph, ...sceneProperties(element) }
-        : paragraph;
-    });
-  attachLockedPages(paragraphs, lockedPageElements(content.ownerDocument.documentElement));
-  return paragraphs.filter((paragraph, index) => {
+  const parsed = Array.from(content.children).flatMap(contentParagraphs).map(parseParagraph);
+  const all = parsed.map(({ paragraph }) => paragraph);
+  attachLockedPages(all, lockedPageElements(content.ownerDocument.documentElement));
+  const paragraphs = all.filter((paragraph, index) => {
     if (paragraph.text.trim() || paragraph.type !== "action") return true;
     // A dropped blank paragraph hands its locked page to the next paragraph.
-    const next = paragraphs[index + 1];
+    const next = all[index + 1];
     if (paragraph.lockedPage && next && !next.lockedPage)
       next.lockedPage = { ...paragraph.lockedPage, offset: 0 };
     return false;
   });
+  return { paragraphs, notes: placeNotes(parsed, paragraphs) };
 }
 
 type LockedPagePosition = LockedPage & { position: number };
@@ -381,7 +485,7 @@ function sceneProperties(
 // own text nodes only. Whitespace between elements is formatting, not text.
 function directText(element: Element) {
   const text = Array.from(element.childNodes)
-    .filter((node) => node.nodeType === 3 || node.nodeType === 4)
+    .filter(isTextNode)
     .map((node) => node.nodeValue || "")
     .join("");
   return text.trim() ? text : "";
@@ -435,11 +539,58 @@ function serializeSceneProperties(paragraph: ScreenplayParagraph) {
 /** The title page an export writes: the script's title, then the rest kept from an import. */
 export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
 
-export function serializeFdx(paragraphs: ScreenplayParagraph[], titlePage?: ExportTitlePage) {
+/** A note to write back as a script note: its text and the range of its paragraph it marks. */
+export type FdxExportNote = Pick<FdxNote, "paragraphId" | "start" | "end" | "body">;
+
+const scriptNote = (body: string) =>
+  `<ScriptNote>${body
+    .split("\n")
+    .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+    .join("")}</ScriptNote>`;
+
+const textRun = (text: string) => (text ? `<Text>${escapeXml(text)}</Text>` : "");
+
+/**
+ * A paragraph's <Text> runs with each note's <ScriptNote> just before the text it marks, split
+ * so that text is a run of its own. A note that marks nothing comes after the paragraph's text.
+ */
+function paragraphBody(text: string, notes: FdxExportNote[]) {
+  if (!notes.length) return `<Text>${escapeXml(text)}</Text>`;
+  const clamp = (value: number) => Math.max(0, Math.min(text.length, value));
+  const placed = notes
+    .map((note) => ({ ...note, start: clamp(note.start), end: clamp(note.end) }))
+    .map((note) =>
+      note.end > note.start ? note : { ...note, start: text.length, end: text.length },
+    );
+  const boundaries = [
+    ...new Set([0, text.length, ...placed.flatMap((note) => [note.start, note.end])]),
+  ].sort((left, right) => left - right);
+  let body = "";
+  for (const [index, start] of boundaries.entries()) {
+    for (const note of placed) if (note.start === start) body += scriptNote(note.body);
+    const end = boundaries[index + 1];
+    if (end !== undefined) body += textRun(text.slice(start, end));
+  }
+  return body;
+}
+
+export function serializeFdx(
+  paragraphs: ScreenplayParagraph[],
+  titlePage?: ExportTitlePage,
+  notes: FdxExportNote[] = [],
+) {
+  const notesByParagraph = new Map<string, FdxExportNote[]>();
+  for (const note of notes) {
+    if (!note.body.trim()) continue;
+    notesByParagraph.set(note.paragraphId, [
+      ...(notesByParagraph.get(note.paragraphId) ?? []),
+      note,
+    ]);
+  }
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
+        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph.text, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}</FinalDraft>\n`;

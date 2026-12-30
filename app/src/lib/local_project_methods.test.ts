@@ -613,7 +613,14 @@ describe("LocalProject structure changes", () => {
     await project.changeParagraphType("teaser", "action");
     expect(project.snapshot().paragraphs[2]).not.toHaveProperty("fdxType");
     await project.flushPendingEdits();
-    expect(lastOperation(project).payload).toMatchObject({ kind: "type", paragraphId: "teaser" });
+    // Both type changes are signed concurrently, so either may be logged last.
+    const typeChanges = project
+      .snapshot()
+      .operations.map(({ payload }) => payload)
+      .filter((payload) => payload.kind === "type");
+    expect(
+      typeChanges.map((payload) => "paragraphId" in payload && payload.paragraphId).sort(),
+    ).toEqual(["cast", "teaser"]);
 
     expect(project.undo()).toBe(true);
     expect(project.snapshot().paragraphs[2]).toMatchObject({ fdxType: "Teaser" });
