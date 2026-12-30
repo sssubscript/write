@@ -6,6 +6,7 @@ import {
   nextParagraphType,
   paragraphTypes,
   parseFdx,
+  type ScreenplayParagraph,
   serializeFdx,
 } from "./fdx";
 
@@ -140,6 +141,42 @@ describe("FDX document model", () => {
     const withoutIds = (items: typeof paragraphs) =>
       items.map(({ type, text }) => ({ type, text }));
     expect(withoutIds(parseFdx(serializeFdx(paragraphs)))).toEqual(withoutIds(paragraphs));
+  });
+
+  it("imports forced page breaks and paragraph alignment (#460)", () => {
+    const paragraphs = parseFdx(`<FinalDraft DocumentType="Script" Version="3"><Content>
+      <Paragraph Type="Action"><Text>Segment 1 ends.</Text></Paragraph>
+      <Paragraph StartsNewPage="Yes" Type="General"><Text>Segment 2 - Beta Decay</Text></Paragraph>
+      <Paragraph Alignment="Center" Type="Action"><Text>THE END</Text></Paragraph>
+      <Paragraph Alignment=" right " StartsNewPage="No" Type="Action"><Text>Right.</Text></Paragraph>
+      <Paragraph Alignment="Diagonal" Type="Action"><Text>Unknown.</Text></Paragraph>
+    </Content></FinalDraft>`);
+
+    expect(paragraphs.map(({ id: _id, ...paragraph }) => paragraph)).toEqual([
+      { type: "action", text: "Segment 1 ends." },
+      { type: "general", text: "Segment 2 - Beta Decay", startsNewPage: true },
+      { type: "action", text: "THE END", alignment: "center" },
+      { type: "action", text: "Right.", alignment: "right" },
+      { type: "action", text: "Unknown." },
+    ]);
+  });
+
+  it("round-trips forced page breaks and paragraph alignment through export (#460)", () => {
+    const paragraphs: ScreenplayParagraph[] = [
+      { id: "a", type: "general", text: "Segment 2", startsNewPage: true },
+      { id: "b", type: "action", text: "THE END", alignment: "center" },
+      { id: "c", type: "transition", text: "CUT TO:", alignment: "left", startsNewPage: true },
+      { id: "d", type: "action", text: "Justified.", alignment: "full" },
+      { id: "e", type: "action", text: "Plain." },
+    ];
+    const xml = serializeFdx(paragraphs);
+
+    expect(xml).toContain('<Paragraph StartsNewPage="Yes" Type="General" UUID="a">');
+    expect(xml).toContain('<Paragraph Alignment="Center" Type="Action" UUID="b">');
+    expect(xml).toContain('<Paragraph Type="Action" UUID="e">');
+    expect(parseFdx(xml).map(({ id: _id, ...paragraph }) => paragraph)).toEqual(
+      paragraphs.map(({ id: _id, ...paragraph }) => paragraph),
+    );
   });
 
   it("exports text holding control characters as a file it can import again", () => {

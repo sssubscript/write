@@ -63,6 +63,8 @@ const placeSplitDialogue = (layout: Layout, [character, ...lines]: ScreenplayPar
 };
 
 const placeUnit = (layout: Layout, unit: ScreenplayParagraph[]) => {
+  // A forced page break (Final Draft's StartsNewPage) begins a new page unless this one is empty.
+  if (unit[0].startsNewPage && currentPage(layout).length > 0) startPage(layout);
   const height = heightOfAll(layout, unit);
   const splitsAcrossPages =
     unit[0].type === "character" && unit.length > 2 && height > PAGE_CONTENT_HEIGHT;
