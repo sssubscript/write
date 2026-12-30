@@ -296,28 +296,28 @@ What an import keeps and what it drops:
 
 | Final Draft feature | On import |
 | --- | --- |
-| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action. |
+| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action ([#456](https://github.com/sssubscript/write/issues/456)). |
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
-| Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped. |
-| Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side. |
-| Title page | Dropped. |
-| Scene numbers | Dropped. |
-| Revisions (revision marks, colors, and sets) | Dropped. Only the current text is imported. |
-| Script notes, page layout, headers and footers, SmartType lists | Dropped. |
+| Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped ([#452](https://github.com/sssubscript/write/issues/452)). |
+| Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side ([#453](https://github.com/sssubscript/write/issues/453)). |
+| Title page | Dropped ([#454](https://github.com/sssubscript/write/issues/454)). |
+| Scene numbers | Dropped ([#455](https://github.com/sssubscript/write/issues/455)). |
+| Revisions (revision marks, colors, and sets) | Kept. A revised paragraph shows its revision mark in the right margin, and export writes the revision sets and marks back. Deleted revision text is dropped ([#472](https://github.com/sssubscript/write/issues/472)). |
+| Script notes, scene titles and summaries, locked pages, page breaks and alignment, headers and footers, SmartType lists | Dropped ([#457](https://github.com/sssubscript/write/issues/457), [#461](https://github.com/sssubscript/write/issues/461), [#459](https://github.com/sssubscript/write/issues/459), [#460](https://github.com/sssubscript/write/issues/460)). |
 
 How the text itself is read:
 
-- **Encoding.** Write reads the file as UTF-8, or as UTF-16 when it starts with a byte-order mark. It ignores the `encoding` in the XML declaration, so a file saved as ISO-8859-1 or windows-1252 imports with accented letters replaced by `�`, and no warning is shown ([#439](https://github.com/sssubscript/write/issues/439)). Re-save such a file as UTF-8 before importing it.
+- **Encoding.** A byte-order mark decides the encoding first, then the `encoding` in the XML declaration (such as ISO-8859-1 or windows-1252), and otherwise the file is read as UTF-8. If the bytes don't match that encoding, or the encoding isn't one the browser supports, the import stops with an error and the open script is left unchanged, so no letters are silently replaced by `�`.
 - **Whitespace.** Leading and trailing spaces inside a paragraph's `<Text>` are kept as they are in the file.
 - **Adornments.** Text that Final Draft keeps in a separate run next to a character name, such as ` (V.O.)`, is joined onto the Character paragraph's text.
 - **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
-- **Size.** There is no size limit. A 3,000-paragraph file imports in a little over a second.
+- **Size.** There is no size limit. A full-length feature of about 2,800 paragraphs imports in under a second, and time grows in step with length. [docs/fdx-validation.md](./docs/fdx-validation.md) records the public scripts Write was tested with, how it compares with the Final Draft format, and the open issues for features it doesn't support yet.
 
 **Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 
-**Invisible control characters.** Text pasted from Word or a PDF can carry invisible control characters that an FDX file can't hold. Write cleans them out when you paste, and **Export Final Draft** and **Get Feedback** drop any left in older drafts: Word's manual line break (vertical tab) and a PDF page break (form feed) become line breaks, and the others are removed. Exported files always open in Write's own **Import FDX**.
+**Invisible control characters.** Text pasted from Word or a PDF can carry invisible control characters that an FDX file can't hold. Write cleans them out when you paste, and **Export Final Draft** and **Get Feedback** drop any left in older drafts: Word's manual line break (vertical tab), a PDF page break (form feed), and Windows-style carriage returns become line breaks, and the others are removed. Exported files always open in Write's own **Import FDX**.
 
 ### Signed archive
 
