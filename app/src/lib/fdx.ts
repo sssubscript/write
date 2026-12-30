@@ -21,6 +21,10 @@ export type ScreenplayParagraph = {
    * this name again; changing its type drops the name.
    */
   fdxType?: string;
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
 };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
@@ -206,16 +210,37 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
   // duplicate ids make edits land in the wrong paragraph.
   return Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map((element) => ({
-      id: id(),
-      ...importedType(element.getAttribute("Type")),
-      text:
-        Array.from(element.children)
-          .filter((child) => child.localName.toLowerCase() === "text")
-          .map((child) => child.textContent || "")
-          .join("") || directText(element),
-    }))
+    .map((element) => {
+      const paragraph: ScreenplayParagraph = {
+        id: id(),
+        ...importedType(element.getAttribute("Type")),
+        text: paragraphText(element),
+      };
+      return paragraph.type === "scene-heading"
+        ? { ...paragraph, ...sceneProperties(element) }
+        : paragraph;
+    })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+}
+
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return {};
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -237,10 +262,12 @@ const xmlForbidden =
 /**
  * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
  * line break, and form feed, the page break of extracted PDF text, become line breaks; the
- * rest are dropped, since they show as nothing in the editor.
+ * rest are dropped, since they show as nothing in the editor. Carriage returns become line
+ * breaks too: XML parsers read a raw `\r\n` or `\r` back as `\n` (#450), so keeping them would
+ * make an exported file import with different text.
  */
 export const xmlSafeText = (text: string) =>
-  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+  text.replace(/\r\n?|[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
 
 const escapeXml = (value: string) =>
   xmlSafeText(value)
@@ -250,11 +277,27 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
+
 export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
+        `    <Paragraph Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
