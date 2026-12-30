@@ -17,6 +17,11 @@ export type ScreenplayParagraph = {
   text: string;
   /** On a character paragraph: its speech stands beside the speech before it (dual dialogue). */
   dual?: boolean;
+  /**
+   * A scene heading's own number from an imported Final Draft file (`Number`, such as `12A`).
+   * Kept as written so locked and lettered numbers survive a round trip; absent when unnumbered.
+   */
+  sceneNumber?: string;
   /** A scene heading's title, from Final Draft's Scene Properties (#461). */
   sceneTitle?: string;
   /** A scene heading's summary, one line per summary paragraph (#461). */
@@ -202,19 +207,28 @@ const paragraphText = (element: Element) =>
     .map((child) => child.textContent || "")
     .join("") || directText(element);
 
-/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+/**
+ * A scene heading's `Number` and the title and summary in its <SceneProperties>, leaving out
+ * empty ones.
+ */
 function sceneProperties(
   heading: Element,
-): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+): Pick<ScreenplayParagraph, "sceneNumber" | "sceneTitle" | "sceneSummary"> {
+  const number = heading.getAttribute("Number")?.trim();
+  const numbered = number ? { sceneNumber: number } : {};
   const [properties] = childrenNamed(heading, "sceneproperties");
-  if (!properties) return {};
+  if (!properties) return numbered;
   const title = properties.getAttribute("Title")?.trim();
   const summary = childrenNamed(properties, "summary")
     .flatMap((block) => childrenNamed(block, "paragraph"))
     .map(paragraphText)
     .join("\n")
     .trim();
-  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
+  return {
+    ...numbered,
+    ...(title && { sceneTitle: title }),
+    ...(summary && { sceneSummary: summary }),
+  };
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -251,6 +265,12 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
+/** The `Number` attribute for a numbered scene heading, or nothing. */
+const numberAttribute = (paragraph: ScreenplayParagraph) =>
+  paragraph.type === "scene-heading" && paragraph.sceneNumber
+    ? ` Number="${escapeXml(paragraph.sceneNumber)}"`
+    : "";
+
 /** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
 function serializeSceneProperties(paragraph: ScreenplayParagraph) {
   if (paragraph.type !== "scene-heading") return "";
@@ -271,7 +291,7 @@ function serializeSceneProperties(paragraph: ScreenplayParagraph) {
 export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
 
 const serializeParagraph = (paragraph: ScreenplayParagraph, indent: string) =>
-  `${indent}<Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`;
+  `${indent}<Paragraph${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`;
 
 export function serializeFdx(paragraphs: ScreenplayParagraph[], titlePage?: ExportTitlePage) {
   const body = dualDialogueLayout(paragraphs)
