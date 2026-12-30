@@ -16,6 +16,7 @@ const indentation: Partial<Record<ParagraphType, string>> = {
   character: "                    ",
   dialogue: "          ",
   parenthetical: "               ",
+  lyrics: "          ",
 };
 
 /** Element types the page shows in upper case, whatever case the writer typed. */
@@ -23,6 +24,8 @@ const upperCaseTypes: ReadonlySet<ParagraphType> = new Set([
   "scene-heading",
   "character",
   "transition",
+  "new-act",
+  "end-of-act",
 ]);
 
 /** Columns on a typed screenplay page; Transitions end at its right edge. */
@@ -38,6 +41,12 @@ const rightAligned = (text: string) =>
     .map((line) => line.padStart(pageColumns))
     .join("\n");
 
+const centered = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.padStart(Math.floor((pageColumns + line.length) / 2)))
+    .join("\n");
+
 /** Every line of a paragraph starts at its element's indent, not only the first. */
 const indented = (text: string, indent: string) =>
   text
@@ -50,6 +59,7 @@ export const formatScreenplayClipboardText = (paragraphs: ClipboardParagraph[]) 
     .map((paragraph) => {
       const text = displayedText(paragraph);
       if (paragraph.type === "transition") return rightAligned(text);
+      if (paragraph.type === "new-act" || paragraph.type === "end-of-act") return centered(text);
       return indented(text, indentation[paragraph.type] || "");
     })
     .join("\n\n");
@@ -60,6 +70,9 @@ const htmlStyles: Partial<Record<ParagraphType, string>> = {
   parenthetical: "margin-left:150px",
   transition: "text-align:right;text-transform:uppercase",
   "scene-heading": "text-transform:uppercase;margin-top:28px",
+  "new-act": "text-align:center;text-transform:uppercase;text-decoration:underline",
+  "end-of-act": "text-align:center;text-transform:uppercase;text-decoration:underline",
+  lyrics: "margin-left:100px;font-style:italic",
 };
 
 const escapeHtml = (value: string) =>
