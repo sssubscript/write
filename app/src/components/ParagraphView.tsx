@@ -165,6 +165,20 @@ function SignedMark({ count }: { count: number }) {
   );
 }
 
+/** A numbered scene heading's number in both page margins, as Final Draft prints it. */
+function SceneNumbers({ number }: { number: string }) {
+  return (
+    <>
+      <span className="scene-number scene-number--left" contentEditable={false} aria-hidden="true">
+        {number}
+      </span>
+      <span className="scene-number scene-number--right" contentEditable={false} aria-hidden="true">
+        {number}
+      </span>
+    </>
+  );
+}
+
 export function ParagraphView({
   paragraph,
   context,
@@ -184,6 +198,9 @@ export function ParagraphView({
       <span className="element-type-placeholder" contentEditable={false} aria-hidden="true">
         {paragraphTypes.find((item) => item.value === paragraph.type)?.label}
       </span>
+      {paragraph.type === "scene-heading" && paragraph.sceneNumber && (
+        <SceneNumbers number={paragraph.sceneNumber} />
+      )}
       <ElementTypeSelect paragraph={paragraph} context={context} />
       {hasMarks && (
         <div className="annotation-backdrop" contentEditable={false} aria-hidden="true">
