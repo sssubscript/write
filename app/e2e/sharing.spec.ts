@@ -357,21 +357,17 @@ test.describe("presence", () => {
     await openFreshDraft(bob.page);
     await rename(bob.page, "Bea Writer");
     await openFreshDraft(alice.page);
-    const actions = Array.from({ length: 50 }, (_, index) => ({
+    const actions = Array.from({ length: 40 }, (_, index) => ({
       type: "Action",
       text: `Action ${index + 1}`,
     }));
     await importFdx(alice.page, "Pages.fdx", fdxDocument(actions));
     const pagesOf = (page: Page) => page.locator("section.screenplay-page[data-page-number]");
-    // Where 50 Actions break depends on the platform's font metrics: two pages on macOS,
-    // three on Linux CI. The test only needs more than one page, and Bob seeing the same ones.
-    await expect(pagesOf(alice.page).last()).toContainText("Action 50");
-    const pageCount = await pagesOf(alice.page).count();
-    expect(pageCount).toBeGreaterThanOrEqual(2);
+    await expect(pagesOf(alice.page)).toHaveCount(2);
     const link = await share(alice.page);
     await closeShareDialog(alice.page);
     const bobPage = await join(bob, link);
-    await expect(pagesOf(bobPage)).toHaveCount(pageCount);
+    await expect(pagesOf(bobPage)).toHaveCount(2);
     await expect(connection(alice.page)).toHaveText("2 in room");
 
     const pointerOn = (pageNumber: number) =>

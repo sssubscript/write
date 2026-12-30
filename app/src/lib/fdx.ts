@@ -113,11 +113,20 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
         Array.from(element.children)
           .filter((child) => child.localName.toLowerCase() === "text")
           .map((child) => child.textContent || "")
-          .join("") ||
-        element.textContent ||
-        "",
+          .join("") || directText(element),
     }))
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+}
+
+// Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
+// notes) in child elements, so a paragraph without <Text> falls back to its
+// own text nodes only. Whitespace between elements is formatting, not text.
+function directText(element: Element) {
+  const text = Array.from(element.childNodes)
+    .filter((node) => node.nodeType === 3 || node.nodeType === 4)
+    .map((node) => node.nodeValue || "")
+    .join("");
+  return text.trim() ? text : "";
 }
 
 // Characters outside the XML 1.0 Char production: C0 controls other than tab, newline and
