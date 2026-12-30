@@ -1,3 +1,4 @@
+import { dualDialogueLayout } from "./dual_dialogue";
 import { readTitlePage, serializeTitlePage, type TitlePageLine } from "./fdx_title_page";
 
 export type ParagraphType =
@@ -42,6 +43,8 @@ export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /** On a character paragraph: its speech stands beside the speech before it (dual dialogue). */
+  dual?: boolean;
   /** The locked page that starts in this paragraph, from an imported Final Draft file. */
   lockedPage?: LockedPage;
   /** Final Draft's `StartsNewPage`: the paragraph always begins a new page. */
@@ -277,15 +280,27 @@ const id = () => crypto.randomUUID();
 const childrenNamed = (element: Element, name: string) =>
   Array.from(element.children).filter((child) => child.localName.toLowerCase() === name);
 
+type ContentParagraph = { element: Element; dual: boolean };
+
 // Final Draft writes dual dialogue either directly under <Content> or wrapped in an
-// untyped <Paragraph>; in both cases the speeches are the inner paragraphs, in order.
-function contentParagraphs(element: Element): Element[] {
+// untyped <Paragraph>; in both cases the speeches are the inner paragraphs, in order,
+// and the second character starts the speech printed beside the first.
+const dualDialogueParagraphs = (block: Element): ContentParagraph[] => {
+  let characters = 0;
+  return childrenNamed(block, "paragraph").map((element) => {
+    const isCharacter = (element.getAttribute("Type") || "").trim().toLowerCase() === "character";
+    if (isCharacter) characters += 1;
+    return { element, dual: isCharacter && characters === 2 };
+  });
+};
+
+function contentParagraphs(element: Element): ContentParagraph[] {
   const name = element.localName.toLowerCase();
-  if (name === "dualdialogue") return childrenNamed(element, "paragraph");
+  if (name === "dualdialogue") return dualDialogueParagraphs(element);
   if (name !== "paragraph") return [];
   const dual = childrenNamed(element, "dualdialogue");
-  if (dual.length === 0) return [element];
-  return dual.flatMap((block) => childrenNamed(block, "paragraph"));
+  if (dual.length === 0) return [{ element, dual: false }];
+  return dual.flatMap(dualDialogueParagraphs);
 }
 
 const xmlEncoding = /^<\?xml\s[^>]*?\bencoding\s*=\s*["']([A-Za-z][\w.:-]*)["']/;
@@ -503,7 +518,13 @@ function placeNotes(parsed: ParsedParagraph[], kept: ScreenplayParagraph[]): Fdx
 function readParagraphs(content: Element) {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  const parsed = Array.from(content.children).flatMap(contentParagraphs).map(parseParagraph);
+  const parsed = Array.from(content.children)
+    .flatMap(contentParagraphs)
+    .map(({ element, dual }) => {
+      const result = parseParagraph(element);
+      if (dual) result.paragraph.dual = true;
+      return result;
+    });
   const all = parsed.map(({ paragraph }) => paragraph);
   attachLockedPages(all, lockedPageElements(content.ownerDocument.documentElement));
   const paragraphs = all.filter((paragraph, index) => {
@@ -792,10 +813,21 @@ export function serializeFdx(
       note,
     ]);
   }
-  const body = paragraphs
-    .map(
-      (paragraph) =>
-        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
+  const serializeParagraph = (paragraph: ScreenplayParagraph, indent: string) =>
+    `${indent}<Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`;
+  const body = dualDialogueLayout(paragraphs)
+    .map((item) =>
+      item.kind === "paragraph"
+        ? serializeParagraph(item.paragraph, "    ")
+        : [
+            "    <Paragraph>",
+            "      <DualDialogue>",
+            ...[...item.left, ...item.right].map((paragraph) =>
+              serializeParagraph(paragraph, "        "),
+            ),
+            "      </DualDialogue>",
+            "    </Paragraph>",
+          ].join("\n"),
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}${serializeRevisionSets(revisions)}</FinalDraft>\n`;

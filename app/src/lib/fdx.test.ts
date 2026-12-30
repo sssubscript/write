@@ -44,6 +44,44 @@ describe("FDX document model", () => {
     ]);
   });
 
+  it("marks the second speech of a dual dialogue block", () => {
+    expect(parseFdx(document).map(({ text, dual }) => ({ text, dual }))).toEqual([
+      { text: "INT. ROOM - NIGHT", dual: undefined },
+      { text: "One careful cut.", dual: undefined },
+      { text: "ADA", dual: undefined },
+      { text: "Left side.", dual: undefined },
+      { text: "LIN", dual: true },
+      { text: "Right side.", dual: undefined },
+    ]);
+  });
+
+  it("round-trips dual dialogue as one wrapped block, from either form", () => {
+    const unwrapped = parseFdx(document);
+    const xml = serializeFdx(unwrapped);
+
+    expect(xml).toContain("<Paragraph>\n      <DualDialogue>");
+    expect(xml.match(/<DualDialogue>/g)).toHaveLength(1);
+    const block = /<DualDialogue>([\s\S]*)<\/DualDialogue>/.exec(xml)?.[1] || "";
+    expect([...block.matchAll(/<Text>([^<]*)<\/Text>/g)].map((match) => match[1])).toEqual([
+      "ADA",
+      "Left side.",
+      "LIN",
+      "Right side.",
+    ]);
+    const strip = (paragraphs: ReturnType<typeof parseFdx>) =>
+      paragraphs.map(({ type, text, dual }) => ({ type, text, dual }));
+    expect(strip(parseFdx(xml))).toEqual(strip(unwrapped));
+  });
+
+  it("exports a dual flag with no speech before it as an ordinary paragraph", () => {
+    const xml = serializeFdx([
+      { id: "a", type: "action", text: "Alone." },
+      { id: "b", type: "character", text: "LIN", dual: true },
+    ]);
+
+    expect(xml).not.toContain("DualDialogue");
+  });
+
   it("imports dual dialogue wrapped in an untyped paragraph as separate elements", () => {
     const wrapped = `<FinalDraft DocumentType="Script" Version="5"><Content>
 <Paragraph Type="Scene Heading"><Text>INT. KITCHEN - DAY</Text></Paragraph>
@@ -64,6 +102,7 @@ describe("FDX document model", () => {
       { type: "dialogue", text: "Hello!" },
       { type: "action", text: "They hug." },
     ]);
+    expect(parseFdx(wrapped).find(({ text }) => text === "ALICE")?.dual).toBe(true);
   });
 
   it("ignores scene properties and script notes in paragraphs without text", () => {

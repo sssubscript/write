@@ -592,6 +592,44 @@ describe("LocalProject structure changes", () => {
     expect(project.snapshot().operations).toHaveLength(count);
   });
 
+  it("makes and breaks dual dialogue, logged and undoable", async () => {
+    const project = await openProject([
+      { id: "ada", type: "character", text: "ADA" },
+      { id: "ada-line", type: "dialogue", text: "Left." },
+      { id: "lin", type: "character", text: "LIN" },
+      { id: "lin-line", type: "dialogue", text: "Right." },
+    ]);
+    await project.setDualDialogue("lin", true);
+    expect(project.snapshot().paragraphs[2]).toMatchObject({ id: "lin", dual: true });
+    await project.flushPendingEdits();
+    expect(lastOperation(project).payload).toMatchObject({
+      kind: "dual",
+      paragraphId: "lin",
+      before: await digest(false),
+      after: await digest(true),
+    });
+    const count = project.snapshot().operations.length;
+    await project.setDualDialogue("lin", true);
+    await project.setDualDialogue("missing", true);
+    expect(project.snapshot().operations).toHaveLength(count);
+
+    expect(project.undo()).toBe(true);
+    expect(project.snapshot().paragraphs[2].dual).toBeUndefined();
+    expect(project.redo()).toBe(true);
+    expect(project.snapshot().paragraphs[2].dual).toBe(true);
+
+    await project.setDualDialogue("lin", false);
+    expect(project.snapshot().paragraphs[2].dual).toBeUndefined();
+  });
+
+  it("keeps imported dual dialogue in the document", async () => {
+    const project = await openProject([
+      { id: "ada", type: "character", text: "ADA" },
+      { id: "lin", type: "character", text: "LIN", dual: true },
+    ]);
+    expect(project.snapshot().paragraphs[1].dual).toBe(true);
+  });
+
   it("keeps an imported Final Draft type until the writer changes the paragraph's type", async () => {
     const project = await openProject([
       { id: "scene", type: "scene-heading", text: "INT. STAGE - NIGHT" },

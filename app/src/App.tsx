@@ -22,6 +22,7 @@ import {
 import { useAnnotationDraft } from "./hooks/useAnnotationDraft";
 import { useCursorPublisher } from "./hooks/useCursorPublisher";
 import { useDocumentTransfer } from "./hooks/useDocumentTransfer";
+import { useDualDialogueAction } from "./hooks/useDualDialogueAction";
 import { useEditorCaret, useFocusRequest } from "./hooks/useEditorCaret";
 import { useHistoryCaret } from "./hooks/useHistoryCaret";
 import { useHistoryView } from "./hooks/useHistoryView";
@@ -84,6 +85,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   useHistoryCaret(project, focusRequest.focusParagraph);
   useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);
   useToolShortcuts(shell, mode, setTool);
+  const dualDialogue = useDualDialogueAction(project, snapshot.paragraphs, caret.activeParagraphId);
   const editing = useScreenplayEditing({
     project,
     mode,
@@ -211,6 +213,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
             }}
             showAnnotations={showAnnotations}
             onToggleAnnotations={() => setShowAnnotations(toggle)}
+            dualDialogue={dualDialogue}
             tool={tool}
             setTool={setTool}
           />
