@@ -1,9 +1,11 @@
 import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
 import {
+  anchorDeletedRuns,
   mapParagraph,
   migrateParagraphTextToYText,
   updateParagraphText,
+  writeDeletedRuns,
   writeRevisionRuns,
 } from "./project_document";
 import { applyReadingOrder, type ParagraphStore } from "./project_paragraph_order";
@@ -25,6 +27,7 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   updateParagraphText(kept, paragraph.text);
   const text = kept.get("text");
   if (text instanceof Y.Text) writeRevisionRuns(text, paragraph.revisions);
+  writeDeletedRuns(kept, paragraph.deletions);
   return kept;
 };
 
@@ -56,5 +59,6 @@ export const replaceParagraphs = (store: ParagraphStore, paragraphs: ScreenplayP
   deleteUnkept(store, new Set(ordered));
   const added = ordered.filter((paragraph) => !paragraph.doc);
   if (added.length) store.push(added);
+  anchorDeletedRuns(added);
   applyReadingOrder(ordered);
 };

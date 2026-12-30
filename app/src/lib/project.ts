@@ -26,6 +26,7 @@ import {
   writeRevisionSets,
 } from "./project_details";
 import {
+  anchorDeletedRuns,
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
@@ -361,7 +362,9 @@ export class LocalProject {
       this.checkpointStore.delete(0, this.checkpointStore.length);
       this.meta.delete("currentVersionId");
       this.meta.delete("headCommitId");
-      this.paragraphStore.push(withOrderKeys(paragraphs));
+      const maps = withOrderKeys(paragraphs);
+      this.paragraphStore.push(maps);
+      anchorDeletedRuns(maps);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.undoManager.clear();

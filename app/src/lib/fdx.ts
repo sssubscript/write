@@ -11,12 +11,20 @@ export type ParagraphType =
 /** Text from `start` up to `end` (character offsets) that belongs to Final Draft revision set `revision`. */
 export type RevisionRun = { start: number; end: number; revision: string };
 
+/**
+ * Text Final Draft keeps as removed in revision set `revision` (`<DeletedText>`), shown struck
+ * through at character offset `at` of the paragraph's text. It is not part of the text itself.
+ */
+export type DeletedRun = { at: number; text: string; revision: string };
+
 export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
   /** Revised runs, in order and not overlapping; absent when no text is revised. */
   revisions?: RevisionRun[];
+  /** Deleted revision text, in order of position; absent when there is none. */
+  deletions?: DeletedRun[];
 };
 
 /** A Final Draft production revision set, such as "Blue Rev." marked `*`. */
@@ -175,14 +183,27 @@ export function parseFdxDocument(xml: string): FdxDocument {
 
 function parseParagraph(element: Element): ScreenplayParagraph {
   const type = typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
-  const runs = childrenNamed(element, "text").map((child) => ({
-    text: child.textContent || "",
-    revision: child.getAttribute("RevisionID")?.trim() || "",
-  }));
+  const runs: { text: string; revision: string }[] = [];
+  const deletions: DeletedRun[] = [];
+  let offset = 0;
+  for (const child of Array.from(element.children)) {
+    const name = child.localName.toLowerCase();
+    if (name !== "text" && name !== "deletedtext") continue;
+    const run = {
+      text: child.textContent || "",
+      revision: child.getAttribute("RevisionID")?.trim() || "",
+    };
+    if (name === "text") {
+      runs.push(run);
+      offset += run.text.length;
+    } else if (run.text) deletions.push({ at: offset, ...run });
+  }
   const text = runs.map((run) => run.text).join("");
-  if (!text) return { id: id(), type, text: directText(element) };
-  const revisions = revisionRuns(runs);
-  return revisions.length ? { id: id(), type, text, revisions } : { id: id(), type, text };
+  const paragraph: ScreenplayParagraph = { id: id(), type, text: text || directText(element) };
+  const revisions = text ? revisionRuns(runs) : [];
+  if (revisions.length) paragraph.revisions = revisions;
+  if (deletions.length) paragraph.deletions = text ? deletions : deletions.map((run) => ({ ...run, at: 0 }));
+  return paragraph;
 }
 
 // Adjacent runs of the same revision set, such as a bold word inside revised text, merge into one.
@@ -247,25 +268,49 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
-// The paragraph's text as <Text> runs, each revised run carrying its set's RevisionID.
-function textRuns({ text, revisions = [] }: ScreenplayParagraph) {
-  const runs: string[] = [];
+const revisionAttribute = (revision: string) =>
+  revision ? ` RevisionID="${escapeXml(revision)}"` : "";
+
+// The paragraph's text as <Text> runs, each revised run carrying its set's RevisionID, with its
+// deleted revision text as <DeletedText> runs at their offsets.
+function textRuns({ text, revisions = [], deletions = [] }: ScreenplayParagraph) {
+  const segments: { from: number; to: number; revision: string }[] = [];
   let offset = 0;
   const plain = (end: number) => {
-    if (end > offset) runs.push(`<Text>${escapeXml(text.slice(offset, end))}</Text>`);
+    if (end > offset) segments.push({ from: offset, to: end, revision: "" });
   };
   for (const { start, end, revision } of revisions) {
     const from = Math.max(start, offset);
     const to = Math.min(end, text.length);
     if (!revision || to <= from) continue;
     plain(from);
-    runs.push(
-      `<Text RevisionID="${escapeXml(revision)}">${escapeXml(text.slice(from, to))}</Text>`,
-    );
+    segments.push({ from, to, revision });
     offset = to;
   }
   plain(text.length);
-  return runs.length ? runs.join("") : "<Text></Text>";
+
+  const pending = deletions
+    .filter((run) => run.text)
+    .map((run) => ({ ...run, at: Math.min(Math.max(0, run.at), text.length) }))
+    .sort((a, b) => a.at - b.at);
+  const runs: string[] = [];
+  const deletedUpTo = (at: number) => {
+    while (pending.length && pending[0].at <= at) {
+      const { text: deleted, revision } = pending.shift() as DeletedRun;
+      runs.push(`<DeletedText${revisionAttribute(revision)}>${escapeXml(deleted)}</DeletedText>`);
+    }
+  };
+  for (const { from, to, revision } of segments) {
+    let at = from;
+    while (at < to) {
+      deletedUpTo(at);
+      const next = pending.length && pending[0].at < to ? pending[0].at : to;
+      runs.push(`<Text${revisionAttribute(revision)}>${escapeXml(text.slice(at, next))}</Text>`);
+      at = next;
+    }
+  }
+  deletedUpTo(text.length);
+  return text ? runs.join("") : `<Text></Text>${runs.join("")}`;
 }
 
 function serializeRevisionSets(revisions: RevisionSets | null | undefined) {
