@@ -85,11 +85,7 @@ function App({ config: configOverrides }: { config?: Partial<WriteConfig> } = {}
   useHistoryCaret(project, focusRequest.focusParagraph);
   useKeyboardShortcuts(shell, project, mode, history.isHistoryPreview);
   useToolShortcuts(shell, mode, setTool);
-  const dualDialogue = useDualDialogueAction(
-    project,
-    snapshot.paragraphs,
-    caret.activeParagraphId,
-  );
+  const dualDialogue = useDualDialogueAction(project, snapshot.paragraphs, caret.activeParagraphId);
   const editing = useScreenplayEditing({
     project,
     mode,

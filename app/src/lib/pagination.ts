@@ -67,7 +67,10 @@ const placeSplitDialogue = (layout: Layout, [character, ...lines]: ScreenplayPar
 const unitHeight = (layout: Layout, unit: ScreenplayParagraph[]) => {
   const split = dualSplitIndex(unit);
   if (split < 0) return heightOfAll(layout, unit);
-  return Math.max(heightOfAll(layout, unit.slice(0, split)), heightOfAll(layout, unit.slice(split)));
+  return Math.max(
+    heightOfAll(layout, unit.slice(0, split)),
+    heightOfAll(layout, unit.slice(split)),
+  );
 };
 
 const placeUnit = (layout: Layout, unit: ScreenplayParagraph[]) => {

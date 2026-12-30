@@ -105,6 +105,45 @@ describe("screenplay pagination", () => {
     ]);
   });
 
+  it("keeps dual dialogue on one page, as tall as its taller speech", () => {
+    const paragraphs = [
+      paragraph("action", "action"),
+      paragraph("ada", "character", "ADA"),
+      paragraph("ada-line", "dialogue"),
+      { ...paragraph("lin", "character", "LIN"), dual: true },
+      paragraph("lin-line", "dialogue"),
+      paragraph("after", "action"),
+    ];
+    const heights = { action: 400, ada: 40, "ada-line": 300, lin: 40, "lin-line": 100 };
+
+    // Side by side, the pair takes 340 of the page, so the next 100 still fits.
+    expect(paginateScreenplay(paragraphs, { ...heights, after: 100 })).toEqual([paragraphs]);
+    // Stacked, the second speech no longer fits under the first.
+    expect(
+      paginateScreenplay(
+        paragraphs.map(({ dual: _, ...rest }) => rest),
+        heights,
+      ).map((page) => page.map(({ id }) => id)),
+    ).toEqual([
+      ["action", "ada", "ada-line"],
+      ["lin", "lin-line", "after"],
+    ]);
+  });
+
+  it("moves a dual dialogue pair to the next page rather than splitting it", () => {
+    const paragraphs = [
+      paragraph("action", "action"),
+      paragraph("ada", "character", "ADA"),
+      paragraph("ada-line", "dialogue"),
+      paragraph("ada-more", "dialogue"),
+      { ...paragraph("lin", "character", "LIN"), dual: true },
+      paragraph("lin-line", "dialogue"),
+    ];
+    const heights = { action: 700, ada: 40, "ada-line": 100, "ada-more": 100, lin: 40 };
+
+    expect(paginateScreenplay(paragraphs, heights)).toEqual([[paragraphs[0]], paragraphs.slice(1)]);
+  });
+
   it("gives a single paragraph taller than a page its own page", () => {
     const paragraphs = [
       paragraph("before", "action"),
