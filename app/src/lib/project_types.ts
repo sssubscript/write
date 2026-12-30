@@ -1,4 +1,4 @@
-import type { ScreenplayParagraph } from "./fdx";
+import type { RevisionSets, ScreenplayParagraph } from "./fdx";
 import type { Signed } from "./identity";
 
 export type AnnotationKind = "highlight" | "strikethrough" | "replace" | "comment";
@@ -73,6 +73,8 @@ export type ProjectSnapshot = {
   logline: string;
   genres: string[];
   paragraphs: ScreenplayParagraph[];
+  /** The Final Draft revision sets the script was imported with, exported back with it. */
+  revisions?: RevisionSets | null;
   annotations: AnnotationEntry[];
   operations: Signed<EditOperation>[];
   checkpoints: Signed<Checkpoint>[];

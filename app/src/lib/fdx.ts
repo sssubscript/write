@@ -8,11 +8,24 @@ export type ParagraphType =
   | "shot"
   | "general";
 
+/** Text from `start` up to `end` (character offsets) that belongs to Final Draft revision set `revision`. */
+export type RevisionRun = { start: number; end: number; revision: string };
+
 export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /** Revised runs, in order and not overlapping; absent when no text is revised. */
+  revisions?: RevisionRun[];
 };
+
+/** A Final Draft production revision set, such as "Blue Rev." marked `*`. */
+export type RevisionSet = { id: string; name: string; mark: string; color: string; style: string };
+
+/** A script's revision sets and the one new edits belong to in Final Draft. */
+export type RevisionSets = { activeSet: string | null; sets: RevisionSet[] };
+
+export type FdxDocument = { paragraphs: ScreenplayParagraph[]; revisions: RevisionSets | null };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
   { value: "scene-heading", label: "Scene heading" },
@@ -133,6 +146,11 @@ export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
 }
 
 export function parseFdx(xml: string): ScreenplayParagraph[] {
+  return parseFdxDocument(xml).paragraphs;
+}
+
+/** A Final Draft file's paragraphs and its revision sets. */
+export function parseFdxDocument(xml: string): FdxDocument {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (
     document.querySelector("parsererror") ||
@@ -141,25 +159,61 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
     throw new Error("This file is not a valid Final Draft document.");
   }
 
-  const content = Array.from(document.documentElement.children).find(
-    (child) => child.localName.toLowerCase() === "content",
-  );
-  if (!content) return [];
+  const root = document.documentElement;
+  const content = childrenNamed(root, "content")[0];
+  const revisions = parseRevisionSets(childrenNamed(root, "revisions")[0]);
+  if (!content) return { paragraphs: [], revisions };
 
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  return Array.from(content.children)
+  const paragraphs = Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map((element) => ({
-      id: id(),
-      type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
-      text:
-        Array.from(element.children)
-          .filter((child) => child.localName.toLowerCase() === "text")
-          .map((child) => child.textContent || "")
-          .join("") || directText(element),
-    }))
+    .map(parseParagraph)
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+  return { paragraphs, revisions };
+}
+
+function parseParagraph(element: Element): ScreenplayParagraph {
+  const type =
+    typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
+  const runs = childrenNamed(element, "text").map((child) => ({
+    text: child.textContent || "",
+    revision: child.getAttribute("RevisionID")?.trim() || "",
+  }));
+  const text = runs.map((run) => run.text).join("");
+  if (!text) return { id: id(), type, text: directText(element) };
+  const revisions = revisionRuns(runs);
+  return revisions.length ? { id: id(), type, text, revisions } : { id: id(), type, text };
+}
+
+// Adjacent runs of the same revision set, such as a bold word inside revised text, merge into one.
+function revisionRuns(runs: { text: string; revision: string }[]) {
+  const revisions: RevisionRun[] = [];
+  let offset = 0;
+  for (const { text, revision } of runs) {
+    const start = offset;
+    offset += text.length;
+    if (!revision || !text) continue;
+    const last = revisions.at(-1);
+    if (last && last.end === start && last.revision === revision) last.end = offset;
+    else revisions.push({ start, end: offset, revision });
+  }
+  return revisions;
+}
+
+function parseRevisionSets(element: Element | undefined): RevisionSets | null {
+  if (!element) return null;
+  const sets = childrenNamed(element, "revision")
+    .map((revision) => ({
+      id: revision.getAttribute("ID")?.trim() || "",
+      name: revision.getAttribute("Name") || "",
+      mark: revision.getAttribute("Mark") || "",
+      color: revision.getAttribute("Color") || "",
+      style: revision.getAttribute("Style") || "",
+    }))
+    .filter((set) => set.id);
+  const activeSet = element.getAttribute("ActiveSet")?.trim() || null;
+  return sets.length || activeSet ? { activeSet, sets } : null;
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -194,14 +248,45 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
-export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
+// The paragraph's text as <Text> runs, each revised run carrying its set's RevisionID.
+function textRuns({ text, revisions = [] }: ScreenplayParagraph) {
+  const runs: string[] = [];
+  let offset = 0;
+  const plain = (end: number) => {
+    if (end > offset) runs.push(`<Text>${escapeXml(text.slice(offset, end))}</Text>`);
+  };
+  for (const { start, end, revision } of revisions) {
+    const from = Math.max(start, offset);
+    const to = Math.min(end, text.length);
+    if (!revision || to <= from) continue;
+    plain(from);
+    runs.push(`<Text RevisionID="${escapeXml(revision)}">${escapeXml(text.slice(from, to))}</Text>`);
+    offset = to;
+  }
+  plain(text.length);
+  return runs.length ? runs.join("") : "<Text></Text>";
+}
+
+function serializeRevisionSets(revisions: RevisionSets | null | undefined) {
+  if (!revisions || (!revisions.sets.length && !revisions.activeSet)) return "";
+  const active = revisions.activeSet ? ` ActiveSet="${escapeXml(revisions.activeSet)}"` : "";
+  const sets = revisions.sets
+    .map(
+      (set) =>
+        `    <Revision Color="${escapeXml(set.color)}" ID="${escapeXml(set.id)}" Mark="${escapeXml(set.mark)}" Name="${escapeXml(set.name)}" Style="${escapeXml(set.style)}"/>\n`,
+    )
+    .join("");
+  return `  <Revisions${active}>\n${sets}  </Revisions>\n`;
+}
+
+export function serializeFdx(paragraphs: ScreenplayParagraph[], revisions?: RevisionSets | null) {
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
+        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${textRuns(paragraph)}</Paragraph>`,
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${serializeRevisionSets(revisions)}</FinalDraft>\n`;
 }
 
 export const blankParagraph = (): ScreenplayParagraph => ({

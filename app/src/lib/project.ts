@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
-import type { ScreenplayParagraph } from "./fdx";
+import type { RevisionSets, ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
@@ -20,8 +20,10 @@ import {
   type DetailChanges,
   hasDetailChanges,
   readDetails,
+  readRevisionSets,
   savedTitle,
   writeDetails,
+  writeRevisionSets,
 } from "./project_details";
 import {
   mapParagraph,
@@ -106,6 +108,8 @@ export interface OpenOptions {
   initialTitle?: string;
   /** Paragraphs an empty project starts with, recorded as an import. */
   initialParagraphs?: ScreenplayParagraph[];
+  /** The Final Draft revision sets those paragraphs came with. */
+  initialRevisions?: RevisionSets | null;
   /**
    * Whether an empty project gets a document of its own (default true). A script joining a share
    * room starts empty and takes the room's document, instead of a blank document of its own that
@@ -226,6 +230,7 @@ export class LocalProject {
       projectId = "local-draft",
       initialTitle = "Untitled screenplay",
       initialParagraphs,
+      initialRevisions,
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
@@ -236,15 +241,19 @@ export class LocalProject {
       project.migrateParagraphText();
       project.migrateParagraphOrder();
       await project.annotationRepair.run();
-      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs);
+      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs, initialRevisions);
       return project;
     });
   }
 
   /** Starts a new script in a project that has none, from `paragraphs` when there are any. */
-  private async seedIfEmpty(title: string, paragraphs: ScreenplayParagraph[] | undefined) {
+  private async seedIfEmpty(
+    title: string,
+    paragraphs: ScreenplayParagraph[] | undefined,
+    revisions?: RevisionSets | null,
+  ) {
     if (this.paragraphStore.length > 0) return;
-    if (paragraphs?.length) await this.replaceDocument(title, paragraphs);
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", revisions);
     else this.createDocument(title);
   }
 
@@ -307,6 +316,7 @@ export class LocalProject {
       this.snapshotCache = {
         ...readDetails(this.meta),
         paragraphs: this.orderedParagraphs().map(readParagraph),
+        revisions: readRevisionSets(this.meta),
         annotations: uniqueAnnotations(this.annotationStore.toArray()),
         operations: this.operationStore.toArray(),
         checkpoints: this.checkpointStore.toArray(),
@@ -329,6 +339,7 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
+    revisions?: RevisionSets | null,
   ) {
     const documentId = crypto.randomUUID();
     const operation = await this.sign({
@@ -343,6 +354,7 @@ export class LocalProject {
       this.meta.delete("genres");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
+      writeRevisionSets(this.meta, revisions);
       this.paragraphStore.delete(0, this.paragraphStore.length);
       this.annotationStore.delete(0, this.annotationStore.length);
       this.operationStore.delete(0, this.operationStore.length);
@@ -366,6 +378,7 @@ export class LocalProject {
       this.meta.delete("genres");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
+      writeRevisionSets(this.meta, null);
       this.paragraphStore.delete(0, this.paragraphStore.length);
       this.annotationStore.delete(0, this.annotationStore.length);
       this.operationStore.delete(0, this.operationStore.length);

@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { ScreenplayParagraph } from "./fdx";
+import type { RevisionRun, ScreenplayParagraph } from "./fdx";
 import type { Signed } from "./identity";
 import type { Annotation, TextDelta } from "./project_types";
 
@@ -115,10 +115,44 @@ export const updateParagraphText = (
   return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
+/** The runs of `text` formatted with a Final Draft revision set, merged where they touch. */
+export const readRevisionRuns = (text: Y.Text): RevisionRun[] => {
+  const runs: RevisionRun[] = [];
+  let offset = 0;
+  for (const { insert, attributes } of text.toDelta() as {
+    insert: unknown;
+    attributes?: { revision?: unknown };
+  }[]) {
+    const start = offset;
+    offset += typeof insert === "string" ? insert.length : 1;
+    const revision = attributes?.revision;
+    if (typeof revision !== "string" || !revision) continue;
+    const last = runs.at(-1);
+    if (last && last.end === start && last.revision === revision) last.end = offset;
+    else runs.push({ start, end: offset, revision });
+  }
+  return runs;
+};
+
+/**
+ * Formats `text` so exactly `runs` carry their revision set. Text typed inside or right after a
+ * revised run takes that run's revision, as Yjs carries formatting into inserted text.
+ */
+export const writeRevisionRuns = (text: Y.Text, runs: RevisionRun[] = []) => {
+  const length = text.length;
+  if (readRevisionRuns(text).length) text.format(0, length, { revision: null });
+  for (const { start, end, revision } of runs) {
+    const from = Math.max(0, start);
+    const to = Math.min(end, length);
+    if (revision && to > from) text.format(from, to - from, { revision });
+  }
+};
+
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
   if (paragraph.text) text.insert(0, paragraph.text);
+  writeRevisionRuns(text, paragraph.revisions);
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
@@ -135,8 +169,13 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
-  id: String(paragraph.get("id") || crypto.randomUUID()),
-  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-  text: paragraphText(paragraph),
-});
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const read: ScreenplayParagraph = {
+    id: String(paragraph.get("id") || crypto.randomUUID()),
+    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+  };
+  const text = paragraph.get("text");
+  const revisions = text instanceof Y.Text ? readRevisionRuns(text) : [];
+  return revisions.length ? { ...read, revisions } : read;
+};
