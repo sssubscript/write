@@ -22,6 +22,31 @@ describe("screenplay pagination", () => {
     ]);
   });
 
+  it("starts a forced page break on a new page even when the current page has room (#460)", () => {
+    const segment = { ...paragraph("segment", "general", "Segment 2"), startsNewPage: true };
+    const paragraphs = [paragraph("one", "action"), segment, paragraph("two", "action")];
+
+    expect(paginateScreenplay(paragraphs)).toEqual([[paragraphs[0]], [segment, paragraphs[2]]]);
+  });
+
+  it("does not add a blank page for a forced break that already starts a page (#460)", () => {
+    const first = { ...paragraph("first", "general", "Segment 1"), startsNewPage: true };
+    const overflow = { ...paragraph("overflow", "action"), startsNewPage: true };
+    const paragraphs = [first, paragraph("tall", "action"), overflow];
+
+    expect(paginateScreenplay(paragraphs, { first: 20, tall: 830, overflow: 40 })).toEqual([
+      [first, paragraphs[1]],
+      [overflow],
+    ]);
+  });
+
+  it("moves a whole dialogue block to a new page when its character forces a break (#460)", () => {
+    const character = { ...paragraph("character", "character", "ADA"), startsNewPage: true };
+    const paragraphs = [paragraph("action", "action"), character, paragraph("line", "dialogue")];
+
+    expect(paginateScreenplay(paragraphs)).toEqual([[paragraphs[0]], [character, paragraphs[2]]]);
+  });
+
   it("keeps a character and its dialogue together", () => {
     const paragraphs = [
       paragraph("action", "action"),
