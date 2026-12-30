@@ -141,6 +141,8 @@
 .scene-list:not(.script-list) button { text-transform: uppercase; }
 .scene-list button:hover { background: #212b39; color: #fff; }
 .scene-list button span { color: #637083; font: 12px ui-monospace, monospace; }
+.scene-list--numbered button { grid-template-columns: 36px minmax(0, 1fr); }
+.scene-list--numbered button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-list button.is-dragging { opacity: .3; }
 .scene-list button :is(.scene-list-title, .scene-list-summary) { grid-column: 2; overflow: hidden; text-transform: none; text-overflow: ellipsis; }
 .scene-list-title { color: #dfe4ea; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -257,6 +259,10 @@
 .page-add-element span { color: #5f9b90; font-size: 12px; }
 .writing-hint { margin: 9px 0 0; color: #aaa9a3; font: 11px ui-monospace, monospace; text-align: center; }
 .paragraph-scene-heading { margin-top: 28px; margin-bottom: 16px; }
+.scene-number { position: absolute; top: 0; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.scene-number--left { right: calc(100% + 24px); }
+.scene-number--right { left: calc(100% + 24px); }
+.paragraph.is-hovered .scene-number--left, .paragraph.is-active .scene-number--left { visibility: hidden; }
 .paragraph-scene-heading textarea, .paragraph-character textarea, .paragraph-transition textarea { text-transform: uppercase; }
 .paragraph-scene-heading .paragraph-editor, .paragraph-character .paragraph-editor, .paragraph-transition .paragraph-editor { text-transform: uppercase; }
 .paragraph-character { --element-gutter-offset: 205px; width: 260px; margin: 25px 0 0 205px; }
@@ -446,6 +452,7 @@
   .paragraph-parenthetical { --element-gutter-offset: 26.388889%; width: 72%; margin-left: 19%; }
   .paragraph-dialogue { --element-gutter-offset: 10.97561%; width: 82%; margin-left: 9%; }
   .element-type-placeholder { display: none; }
+  .scene-number { display: none; }
   /*
    * Phones have no gutter and touch has no hover (emulated mouse events leave .is-hovered on the
    * last tapped paragraph), so the select belongs to the paragraph with the caret. That

@@ -321,6 +321,56 @@ describe("FDX byte decoding", () => {
   });
 });
 
+describe("FDX scene numbers", () => {
+  const numbered = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Number="12" Type="Scene Heading"><Text>INT. DEPOT - DAY</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Trains idle.</Text></Paragraph>
+    <Paragraph Number="12A" Type="Scene Heading"><Text>INT. STATION - NIGHT</Text></Paragraph>
+    <Paragraph Number=" 13 " Type="Scene Heading"><Text>EXT. PLATFORM - NIGHT</Text></Paragraph>
+    <Paragraph Number="" Type="Scene Heading"><Text>EXT. TRACKS - NIGHT</Text></Paragraph>
+    <Paragraph Number="99" Type="Action"><Text>Not a scene.</Text></Paragraph>
+  </Content>
+</FinalDraft>`;
+
+  it("imports each scene heading's number as written, including letter suffixes", () => {
+    expect(parseFdx(numbered).map(({ type, sceneNumber }) => ({ type, sceneNumber }))).toEqual([
+      { type: "scene-heading", sceneNumber: "12" },
+      { type: "action", sceneNumber: undefined },
+      { type: "scene-heading", sceneNumber: "12A" },
+      { type: "scene-heading", sceneNumber: "13" },
+      { type: "scene-heading", sceneNumber: undefined },
+      { type: "action", sceneNumber: undefined },
+    ]);
+    expect(parseFdx(numbered)[4]).not.toHaveProperty("sceneNumber");
+  });
+
+  it("writes Number back on numbered scene headings only", () => {
+    const xml = serializeFdx([
+      { id: "a", type: "scene-heading", text: "INT. STATION - NIGHT", sceneNumber: "12A" },
+      { id: "b", type: "scene-heading", text: "INT. NEW - DAY" },
+      { id: "c", type: "action", text: "Stale.", sceneNumber: "7" },
+      { id: "d", type: "scene-heading", text: "EXT. ODD", sceneNumber: `4"<B>` },
+    ]);
+    expect(xml).toContain(
+      `<Paragraph Number="12A" Type="Scene Heading" UUID="a"><Text>INT. STATION - NIGHT</Text></Paragraph>`,
+    );
+    expect(xml).toContain(`<Paragraph Type="Scene Heading" UUID="b">`);
+    expect(xml).toContain(`<Paragraph Type="Action" UUID="c">`);
+    expect(xml).toContain(`Number="4&quot;&lt;B&gt;"`);
+  });
+
+  it("keeps every scene number through an import, export, and re-import", () => {
+    const imported = parseFdx(numbered);
+    const reimported = parseFdx(serializeFdx(imported));
+    expect(reimported.map(({ type, text, sceneNumber }) => ({ type, text, sceneNumber }))).toEqual(
+      imported.map(({ type, text, sceneNumber }) => ({ type, text, sceneNumber })),
+    );
+    expect(reimported.flatMap(({ sceneNumber }) => sceneNumber ?? [])).toEqual(["12", "12A", "13"]);
+  });
+});
+
 // Constructs found in the #450 corpus of public Final Draft files, reduced to synthetic fixtures.
 describe("FDX format coverage", () => {
   const plain = (paragraphs: ReturnType<typeof parseFdx>) =>
