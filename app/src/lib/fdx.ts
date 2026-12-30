@@ -174,8 +174,7 @@ export function parseFdxDocument(xml: string): FdxDocument {
 }
 
 function parseParagraph(element: Element): ScreenplayParagraph {
-  const type =
-    typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
+  const type = typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
   const runs = childrenNamed(element, "text").map((child) => ({
     text: child.textContent || "",
     revision: child.getAttribute("RevisionID")?.trim() || "",
@@ -260,7 +259,9 @@ function textRuns({ text, revisions = [] }: ScreenplayParagraph) {
     const to = Math.min(end, text.length);
     if (!revision || to <= from) continue;
     plain(from);
-    runs.push(`<Text RevisionID="${escapeXml(revision)}">${escapeXml(text.slice(from, to))}</Text>`);
+    runs.push(
+      `<Text RevisionID="${escapeXml(revision)}">${escapeXml(text.slice(from, to))}</Text>`,
+    );
     offset = to;
   }
   plain(text.length);

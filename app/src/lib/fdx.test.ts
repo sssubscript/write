@@ -256,9 +256,9 @@ describe("FDX revision sets", () => {
     expect(xml).toContain('<Revisions ActiveSet="2">');
     const reimported = parseFdxDocument(xml);
     expect(reimported.revisions).toEqual(imported.revisions);
-    expect(reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions }))).toEqual(
-      imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
-    );
+    expect(
+      reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
+    ).toEqual(imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })));
   });
 
   it("exports only the part of a revised run that is still in the text", () => {

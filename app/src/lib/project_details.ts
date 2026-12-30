@@ -54,7 +54,10 @@ export const readRevisionSets = (meta: Y.Map<string>): RevisionSets | null => {
 };
 
 /** Stores `revisions`, or clears them for a script without revision sets. */
-export const writeRevisionSets = (meta: Y.Map<string>, revisions: RevisionSets | null | undefined) => {
+export const writeRevisionSets = (
+  meta: Y.Map<string>,
+  revisions: RevisionSets | null | undefined,
+) => {
   if (revisions) meta.set(revisionsKey, JSON.stringify(revisions));
   else meta.delete(revisionsKey);
 };

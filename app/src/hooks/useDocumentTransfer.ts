@@ -43,7 +43,9 @@ export function useDocumentTransfer(options: {
   };
 
   const exportFile = () => {
-    const blob = new Blob([serializeFdx(snapshot.paragraphs, snapshot.revisions)], { type: "application/xml" });
+    const blob = new Blob([serializeFdx(snapshot.paragraphs, snapshot.revisions)], {
+      type: "application/xml",
+    });
     downloadBlob(blob, exportFilename(snapshot.title, "fdx"));
     analytics.track("document exported", { format: "fdx" });
   };

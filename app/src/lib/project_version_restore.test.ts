@@ -85,11 +85,21 @@ describe("restoreVersion", () => {
     const doc = new Y.Doc();
     storesOf(doc).paragraphStore.push(
       withOrderKeys([
-        { id: "a1", type: "action", text: "Ann waits.", revisions: [{ start: 0, end: 3, revision: "1" }] },
+        {
+          id: "a1",
+          type: "action",
+          text: "Ann waits.",
+          revisions: [{ start: 0, end: 3, revision: "1" }],
+        },
       ]),
     );
     const version: ScreenplayParagraph[] = [
-      { id: "a1", type: "action", text: "Ann waits.", revisions: [{ start: 4, end: 9, revision: "2" }] },
+      {
+        id: "a1",
+        type: "action",
+        text: "Ann waits.",
+        revisions: [{ start: 4, end: 9, revision: "2" }],
+      },
       { id: "a2", type: "action", text: "Rain.", revisions: [{ start: 0, end: 5, revision: "2" }] },
     ];
     saveVersion(doc, "revised", version);
