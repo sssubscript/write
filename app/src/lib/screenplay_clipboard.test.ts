@@ -113,6 +113,17 @@ describe("pastedParagraphs", () => {
     ).toEqual([{ text: "X" }]);
   });
 
+  it("turns vertical tabs and form feeds into line breaks and drops other control characters", () => {
+    expect(pastedParagraphs({ html: "", text: "A\u000BB\u0001C\u000CD\tE" })).toEqual([
+      { text: "A\nBC\nD\tE" },
+    ]);
+  });
+
+  it("cleans control characters out of Write's own copied paragraphs", () => {
+    const html = formatScreenplayClipboardHtml([{ type: "action", text: "A\u0001B" }]);
+    expect(pastedParagraphs({ html, text: "" })).toEqual([{ type: "action", text: "AB" }]);
+  });
+
   it("pastes nothing for an empty clipboard", () => {
     expect(pastedParagraphs({ html: "", text: "" })).toEqual([]);
   });

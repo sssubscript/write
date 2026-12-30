@@ -1,4 +1,4 @@
-import { type ParagraphType, paragraphTypes } from "./fdx";
+import { type ParagraphType, paragraphTypes, xmlSafeText } from "./fdx";
 
 export type ClipboardParagraph = { type: ParagraphType; text: string };
 
@@ -89,11 +89,14 @@ export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[]
 
 /**
  * What a paste should insert: Write's own paragraphs with their types when the HTML carries
- * them, otherwise the plain text as a single run that keeps its line breaks.
+ * them, otherwise the plain text as a single run that keeps its line breaks. Either way, the
+ * characters an FDX file cannot hold are cleaned out.
  */
 export const pastedParagraphs = (clipboard: { html: string; text: string }): PastedParagraph[] => {
   const typed = clipboard.html ? parseScreenplayClipboardHtml(clipboard.html) : [];
-  if (typed.length) return typed;
-  const text = clipboard.text.replace(/\r\n?/g, "\n");
+  // Control characters show as nothing in the editor and would break the FDX export (#438).
+  if (typed.length)
+    return typed.map((paragraph) => ({ ...paragraph, text: xmlSafeText(paragraph.text) }));
+  const text = xmlSafeText(clipboard.text.replace(/\r\n?/g, "\n"));
   return text ? [{ text }] : [];
 };

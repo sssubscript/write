@@ -64,6 +64,24 @@ describe("FDX document model", () => {
     expect(withoutIds(parseFdx(serializeFdx(paragraphs)))).toEqual(withoutIds(paragraphs));
   });
 
+  it("exports text holding control characters as a file it can import again", () => {
+    const paragraphs = [
+      { id: "scene", type: "scene-heading" as const, text: "INT. ROOMA\u000BB\u0001C\u000CD" },
+      {
+        id: "action",
+        type: "action" as const,
+        text: "Tab\tkept, lone \uD800 and \uFFFF dropped 😀",
+      },
+    ];
+    const xml = serializeFdx(paragraphs);
+
+    expect(xml).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800]/);
+    expect(parseFdx(xml).map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "scene-heading", text: "INT. ROOMA\nBC\nD" },
+      { type: "action", text: "Tab\tkept, lone  and  dropped 😀" },
+    ]);
+  });
+
   it("assigns unique ids even when the file repeats or omits paragraph UUIDs", () => {
     const paragraphs = parseFdx(`<FinalDraft DocumentType="Script" Version="5"><Content>
 <Paragraph Type="Scene Heading"><Text>INT. KITCHEN - DAY</Text></Paragraph>
