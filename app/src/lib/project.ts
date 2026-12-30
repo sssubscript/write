@@ -3,6 +3,7 @@ import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicat
 import type { WriteConfig } from "./config";
 import type { FdxNote as ImportedNote, ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
+import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
@@ -100,12 +101,17 @@ const migrationOrigin = Symbol("paragraph-migration");
 // How close together local changes must be to undo as one step.
 const UNDO_CAPTURE_TIMEOUT = 500;
 
+/** What an import keeps besides its paragraphs: title page text and script notes. */
+type ImportedDetails = { titlePage: TitlePageLine[]; notes: ImportedNote[] };
+
 /** Optional settings for `LocalProject.open`. */
 export interface OpenOptions {
   projectId?: string;
   initialTitle?: string;
   /** Paragraphs an empty project starts with, recorded as an import. */
   initialParagraphs?: ScreenplayParagraph[];
+  /** Title page text kept from the import that gave `initialParagraphs`. */
+  initialTitlePage?: TitlePageLine[];
   /** Notes on `initialParagraphs`, such as an imported file's script notes (#457). */
   initialNotes?: ImportedNote[];
   /**
@@ -228,7 +234,8 @@ export class LocalProject {
       projectId = "local-draft",
       initialTitle = "Untitled screenplay",
       initialParagraphs,
-      initialNotes,
+      initialTitlePage = [],
+      initialNotes = [],
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
@@ -239,7 +246,11 @@ export class LocalProject {
       project.migrateParagraphText();
       project.migrateParagraphOrder();
       await project.annotationRepair.run();
-      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs, initialNotes);
+      if (seedEmpty)
+        await project.seedIfEmpty(initialTitle, initialParagraphs, {
+          titlePage: initialTitlePage,
+          notes: initialNotes,
+        });
       return project;
     });
   }
@@ -248,10 +259,10 @@ export class LocalProject {
   private async seedIfEmpty(
     title: string,
     paragraphs: ScreenplayParagraph[] | undefined,
-    notes: ImportedNote[] = [],
+    imported: ImportedDetails,
   ) {
     if (this.paragraphStore.length > 0) return;
-    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", notes);
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", imported);
     else this.createDocument(title);
   }
 
@@ -336,7 +347,7 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
-    notes: ImportedNote[] = [],
+    { titlePage = [], notes = [] }: Partial<ImportedDetails> = {},
   ) {
     const documentId = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -353,6 +364,8 @@ export class LocalProject {
       this.meta.set("title", title);
       this.meta.delete("logline");
       this.meta.delete("genres");
+      if (titlePage.length) this.meta.set("titlePage", storedTitlePage(titlePage));
+      else this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       this.paragraphStore.delete(0, this.paragraphStore.length);
@@ -380,6 +393,7 @@ export class LocalProject {
       this.meta.set("title", savedTitle(title));
       this.meta.delete("logline");
       this.meta.delete("genres");
+      this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       this.paragraphStore.delete(0, this.paragraphStore.length);

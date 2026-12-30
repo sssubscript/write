@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import type { FdxNote, ScreenplayParagraph } from "../lib/fdx";
+import type { TitlePageLine } from "../lib/fdx_title_page";
 import { type DeviceIdentity, insecureContextMessage, openIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
 import {
@@ -18,7 +19,12 @@ import {
 import { restoreSignInFragment } from "../lib/sign_in_return";
 import type { FocusParagraph } from "./useEditorCaret";
 
-type PendingImport = { projectId: string; paragraphs: ScreenplayParagraph[]; notes: FdxNote[] };
+type PendingImport = {
+  projectId: string;
+  paragraphs: ScreenplayParagraph[];
+  titlePage: TitlePageLine[];
+  notes: FdxNote[];
+};
 
 type SessionGuard = { active: boolean; opened: LocalProject | null };
 
@@ -34,6 +40,8 @@ type SessionOptions = {
 
 const pendingImportFor = ({ pendingImport, projectId }: SessionOptions) =>
   pendingImport.current?.projectId === projectId ? pendingImport.current : undefined;
+
+const importedParagraphs = (options: SessionOptions) => pendingImportFor(options)?.paragraphs;
 
 // A script that belongs to a share room takes the room's document, however it is opened (a link,
 // the Scripts list or a reload). A blank document of its own would merge into the shared script.
@@ -53,17 +61,17 @@ async function openSession(
   });
   if (!guard.active || !opening) return;
   const { identity, late } = opening;
-  const imported = pendingImportFor(options);
   const project = await LocalProject.open(identity, options.config, {
     projectId: options.projectId,
     initialTitle: options.title,
-    initialParagraphs: imported?.paragraphs,
-    initialNotes: imported?.notes,
+    initialParagraphs: importedParagraphs(options),
+    initialTitlePage: pendingImportFor(options)?.titlePage,
+    initialNotes: pendingImportFor(options)?.notes,
     seedEmpty: seedsEmptyScript(options),
   });
   guard.opened = project;
   if (!guard.active) return project.destroy();
-  if (pendingImportFor(options)) options.pendingImport.current = null;
+  if (importedParagraphs(options)) options.pendingImport.current = null;
   onOpened(identity, project);
   // The provider answered after the script opened, so switch the open script to its answer.
   const answer = await late?.catch(() => null);
@@ -237,10 +245,11 @@ export function useProjectSession(
   const openImportedScript = (
     title: string,
     paragraphs: ScreenplayParagraph[],
+    titlePage: TitlePageLine[] = [],
     notes: FdxNote[] = [],
   ) => {
     const nextProjectId = crypto.randomUUID();
-    pendingImport.current = { projectId: nextProjectId, paragraphs, notes };
+    pendingImport.current = { projectId: nextProjectId, paragraphs, titlePage, notes };
     openNewScript(nextProjectId, title);
   };
 

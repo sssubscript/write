@@ -3,8 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
+import * as download from "../lib/download";
 import type { DeviceIdentity } from "../lib/identity";
-import type { ProjectSnapshot } from "../lib/project";
+import type { LocalProject, ProjectSnapshot } from "../lib/project";
 import { useDocumentTransfer } from "./useDocumentTransfer";
 import { FEEDBACK_UPLOAD_TIMEOUT_MS } from "./useFeedbackUpload";
 
@@ -14,7 +15,9 @@ const snapshot = {
   title: "First script",
   logline: "",
   genres: [],
+  titlePage: [],
   paragraphs: [{ id: "one", type: "action", text: "Ann cooks." }],
+  annotations: [],
 } as unknown as ProjectSnapshot;
 
 const config = { homepage: "https://subscript.to" } as WriteConfig;
@@ -263,5 +266,100 @@ describe("useDocumentTransfer Get Feedback", () => {
     render("first", { draft: edited });
     expect(status()).toBe("idle");
     expect(message()).toBe("");
+  });
+});
+
+describe("useDocumentTransfer Final Draft title page", () => {
+  type Transfer = ReturnType<typeof useDocumentTransfer>;
+  let transfer: Transfer | null = null;
+  const openImportedScript = vi.fn();
+
+  function Transfer({ draft }: { draft: ProjectSnapshot }) {
+    transfer = useDocumentTransfer({
+      project: {} as LocalProject,
+      snapshot: draft,
+      projectId: "first",
+      identity: signedIn,
+      config,
+      analytics,
+      openImportedScript,
+    });
+    return <output>{transfer.importError}</output>;
+  }
+
+  const fdx = (titlePage: string) =>
+    new File(
+      [
+        `<FinalDraft><Content><Paragraph Type="Action"><Text>Rain.</Text></Paragraph></Content>${titlePage}</FinalDraft>`,
+      ],
+      "night-file.fdx",
+    );
+
+  it("names an imported script after its title page and keeps the rest", async () => {
+    act(() => root.render(<Transfer draft={snapshot} />));
+    act(() =>
+      transfer?.startImport(
+        fdx(
+          `<TitlePage><Content><Paragraph Alignment="Center" Type="Text"><Text>NIGHT</Text></Paragraph><Paragraph Alignment="Center" Type="Text"><Text>by</Text></Paragraph></Content></TitlePage>`,
+        ),
+      ),
+    );
+    await vi.waitFor(() => expect(openImportedScript).toHaveBeenCalled());
+    const [title, paragraphs, titlePage] = openImportedScript.mock.calls[0];
+    expect(title).toBe("NIGHT");
+    expect(paragraphs.map(({ text }: { text: string }) => text)).toEqual(["Rain."]);
+    expect(titlePage).toEqual([{ text: "by", alignment: "Center" }]);
+  });
+
+  it("names an imported script after its file when it has no title page", async () => {
+    openImportedScript.mockClear();
+    act(() => root.render(<Transfer draft={snapshot} />));
+    act(() => transfer?.startImport(fdx("")));
+    await vi.waitFor(() => expect(openImportedScript).toHaveBeenCalled());
+    expect(openImportedScript.mock.calls[0][0]).toBe("night-file");
+    expect(openImportedScript.mock.calls[0][2]).toEqual([]);
+  });
+
+  it("exports a title page with the current title and the kept text", async () => {
+    const save = vi.spyOn(download, "downloadBlob").mockImplementation(() => {});
+    const draft = { ...snapshot, titlePage: [{ text: "by Ana", alignment: "Center" }] };
+    act(() => root.render(<Transfer draft={draft} />));
+    act(() => transfer?.exportFile());
+    const xml = await (save.mock.calls[0][0] as Blob).text();
+    const lines = new DOMParser()
+      .parseFromString(xml, "application/xml")
+      .querySelectorAll("TitlePage Paragraph");
+    expect(Array.from(lines).map((line) => line.textContent)).toEqual(["First script", "by Ana"]);
+  });
+
+  it("imports script notes and exports notes as script notes (#457)", async () => {
+    openImportedScript.mockClear();
+    act(() => root.render(<Transfer draft={snapshot} />));
+    act(() =>
+      transfer?.startImport(
+        new File(
+          [
+            `<FinalDraft DocumentType="Script" Version="5"><Content><Paragraph Type="Action"><ScriptNote><Paragraph><Text>Cut?</Text></Paragraph></ScriptNote><Text>Rain.</Text></Paragraph></Content></FinalDraft>`,
+          ],
+          "noted.fdx",
+        ),
+      ),
+    );
+    await vi.waitFor(() => expect(openImportedScript).toHaveBeenCalled());
+    const [, paragraphs, , notes] = openImportedScript.mock.calls[0];
+    expect(notes).toEqual([
+      { paragraphId: paragraphs[0].id, start: 0, end: 5, quote: "Rain.", body: "Cut?" },
+    ]);
+
+    const save = vi.spyOn(download, "downloadBlob").mockImplementation(() => {});
+    save.mockClear();
+    const note = { id: "n", paragraphId: "one", kind: "comment", start: 4, end: 9, body: "Why?" };
+    const draft = { ...snapshot, annotations: [{ payload: note }] } as unknown as ProjectSnapshot;
+    act(() => root.render(<Transfer draft={draft} />));
+    act(() => transfer?.exportFile());
+    const xml = await (save.mock.calls[0][0] as Blob).text();
+    expect(xml).toContain(
+      "<Text>Ann </Text><ScriptNote><Paragraph><Text>Why?</Text></Paragraph></ScriptNote><Text>cooks</Text>",
+    );
   });
 });

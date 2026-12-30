@@ -1,3 +1,5 @@
+import { readTitlePage, serializeTitlePage, type TitlePageLine } from "./fdx_title_page";
+
 export type ParagraphType =
   | "scene-heading"
   | "action"
@@ -136,6 +138,38 @@ export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
   }
 }
 
+/** A parsed Final Draft file: its paragraphs, plus the title and the rest of its title page. */
+export type FdxDocument = {
+  paragraphs: ScreenplayParagraph[];
+  /** The title the title page names, or null when it has none. */
+  title: string | null;
+  /** The title page text after the title. */
+  titlePage: TitlePageLine[];
+  /** Script notes, as Write notes on `paragraphs` (#457). */
+  notes: FdxNote[];
+};
+
+export function parseFdx(xml: string): ScreenplayParagraph[] {
+  return parseFdxDocument(xml).paragraphs;
+}
+
+export function parseFdxDocument(xml: string): FdxDocument {
+  const document = new DOMParser().parseFromString(xml, "application/xml");
+  if (
+    document.querySelector("parsererror") ||
+    document.documentElement.localName !== "FinalDraft"
+  ) {
+    throw new Error("This file is not a valid Final Draft document.");
+  }
+
+  const { title, lines } = readTitlePage(document.documentElement);
+  const content = Array.from(document.documentElement.children).find(
+    (child) => child.localName.toLowerCase() === "content",
+  );
+  const { paragraphs, notes } = content ? readParagraphs(content) : { paragraphs: [], notes: [] };
+  return { paragraphs, title, titlePage: lines, notes };
+}
+
 /**
  * A Final Draft script note as a Write note: its text, and the paragraph text range it marks.
  * `quote` is the marked text.
@@ -147,8 +181,6 @@ export type FdxNote = {
   quote: string;
   body: string;
 };
-
-export type FdxScript = { paragraphs: ScreenplayParagraph[]; notes: FdxNote[] };
 
 /** A note found in a paragraph: its text and where it sits among the paragraph's text runs. */
 type PlacedNote = { body: string; start: number; end: number };
@@ -242,21 +274,7 @@ function placeNotes(parsed: ParsedParagraph[], kept: ScreenplayParagraph[]): Fdx
   return notes;
 }
 
-/** A Final Draft document's paragraphs, and its script notes as Write notes on them (#457). */
-export function parseFdxScript(xml: string): FdxScript {
-  const document = new DOMParser().parseFromString(xml, "application/xml");
-  if (
-    document.querySelector("parsererror") ||
-    document.documentElement.localName !== "FinalDraft"
-  ) {
-    throw new Error("This file is not a valid Final Draft document.");
-  }
-
-  const content = Array.from(document.documentElement.children).find(
-    (child) => child.localName.toLowerCase() === "content",
-  );
-  if (!content) return { paragraphs: [], notes: [] };
-
+function readParagraphs(content: Element) {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
   const parsed = Array.from(content.children).flatMap(contentParagraphs).map(parseParagraph);
@@ -264,10 +282,6 @@ export function parseFdxScript(xml: string): FdxScript {
     .map(({ paragraph }) => paragraph)
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
   return { paragraphs, notes: placeNotes(parsed, paragraphs) };
-}
-
-export function parseFdx(xml: string): ScreenplayParagraph[] {
-  return parseFdxScript(xml).paragraphs;
 }
 
 const paragraphText = (element: Element) =>
@@ -340,6 +354,9 @@ function serializeSceneProperties(paragraph: ScreenplayParagraph) {
   return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
 }
 
+/** The title page an export writes: the script's title, then the rest kept from an import. */
+export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
+
 /** A note to write back as a script note: its text and the range of its paragraph it marks. */
 export type FdxExportNote = Pick<FdxNote, "paragraphId" | "start" | "end" | "body">;
 
@@ -375,7 +392,11 @@ function paragraphBody(text: string, notes: FdxExportNote[]) {
   return body;
 }
 
-export function serializeFdx(paragraphs: ScreenplayParagraph[], notes: FdxExportNote[] = []) {
+export function serializeFdx(
+  paragraphs: ScreenplayParagraph[],
+  titlePage?: ExportTitlePage,
+  notes: FdxExportNote[] = [],
+) {
   const notesByParagraph = new Map<string, FdxExportNote[]>();
   for (const note of notes) {
     if (!note.body.trim()) continue;
@@ -390,7 +411,7 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[], notes: FdxExport
         `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph.text, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}</FinalDraft>\n`;
 }
 
 export const blankParagraph = (): ScreenplayParagraph => ({

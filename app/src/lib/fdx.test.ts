@@ -6,7 +6,7 @@ import {
   nextParagraphType,
   paragraphTypes,
   parseFdx,
-  parseFdxScript,
+  parseFdxDocument,
   serializeFdx,
 } from "./fdx";
 
@@ -208,7 +208,7 @@ describe("FDX document model", () => {
 
 describe("FDX script notes (#457)", () => {
   const notesOf = (xml: string) => {
-    const { paragraphs, notes } = parseFdxScript(xml);
+    const { paragraphs, notes } = parseFdxDocument(xml);
     const index = new Map(paragraphs.map((paragraph, at) => [paragraph.id, at]));
     return notes.map(({ paragraphId, ...note }) => ({
       paragraph: index.get(paragraphId),
@@ -259,13 +259,12 @@ describe("FDX script notes (#457)", () => {
   });
 
   it("keeps notes of a script without text paragraphs out of the result", () => {
-    expect(
-      parseFdxScript(
-        wrap(
-          `<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Alone</Text></Paragraph></ScriptNote></Paragraph>`,
-        ),
+    const { paragraphs, notes } = parseFdxDocument(
+      wrap(
+        `<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Alone</Text></Paragraph></ScriptNote></Paragraph>`,
       ),
-    ).toEqual({ paragraphs: [], notes: [] });
+    );
+    expect({ paragraphs, notes }).toEqual({ paragraphs: [], notes: [] });
   });
 
   it("exports notes as script notes before the text they mark and imports them back", () => {
@@ -274,7 +273,7 @@ describe("FDX script notes (#457)", () => {
       { id: "action", type: "action" as const, text: "She waits by the door." },
       { id: "empty", type: "character" as const, text: "" },
     ];
-    const xml = serializeFdx(paragraphs, [
+    const xml = serializeFdx(paragraphs, undefined, [
       { paragraphId: "action", start: 4, end: 9, body: "Cut <this> & that?" },
       { paragraphId: "action", start: 13, end: 22, body: "Two\nlines" },
       { paragraphId: "scene", start: 0, end: 9, body: "   " },
@@ -304,13 +303,10 @@ describe("FDX script notes (#457)", () => {
   });
 
   it("writes a note with an empty or out-of-range mark after the paragraph text", () => {
-    const xml = serializeFdx(
-      [{ id: "action", type: "action", text: "Short." }],
-      [
-        { paragraphId: "action", start: 4, end: 40, body: "Clamped" },
-        { paragraphId: "action", start: 3, end: 3, body: "Point" },
-      ],
-    );
+    const xml = serializeFdx([{ id: "action", type: "action", text: "Short." }], undefined, [
+      { paragraphId: "action", start: 4, end: 40, body: "Clamped" },
+      { paragraphId: "action", start: 3, end: 3, body: "Point" },
+    ]);
 
     expect(xml).toContain(
       "<Text>Shor</Text><ScriptNote><Paragraph><Text>Clamped</Text></Paragraph></ScriptNote><Text>t.</Text><ScriptNote><Paragraph><Text>Point</Text></Paragraph></ScriptNote></Paragraph>",
