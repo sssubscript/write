@@ -116,11 +116,7 @@ test.describe("FDX import and export edge cases", () => {
     await page.getByRole("tab", { name: /Scenes/ }).click();
     const scenes = page.getByRole("navigation", { name: "Scenes" });
     await expect(scenes).toContainText("INT. KITCHEN - DAY");
-    for (const metadata of [
-      "Maya learns the truth",
-      "Scene summary here",
-      "Second summary",
-    ]) {
+    for (const metadata of ["Maya learns the truth", "Scene summary here", "Second summary"]) {
       await expect(page.locator("body")).not.toContainText(metadata);
     }
   });
