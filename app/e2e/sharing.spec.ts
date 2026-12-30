@@ -363,11 +363,13 @@ test.describe("presence", () => {
     }));
     await importFdx(alice.page, "Pages.fdx", fdxDocument(actions));
     const pagesOf = (page: Page) => page.locator("section.screenplay-page[data-page-number]");
-    await expect(pagesOf(alice.page)).toHaveCount(2);
+    // The pointer checks need two pages; the exact count is pagination's business.
+    await expect.poll(() => pagesOf(alice.page).count()).toBeGreaterThanOrEqual(2);
+    const pageCount = await pagesOf(alice.page).count();
     const link = await share(alice.page);
     await closeShareDialog(alice.page);
     const bobPage = await join(bob, link);
-    await expect(pagesOf(bobPage)).toHaveCount(2);
+    await expect(pagesOf(bobPage)).toHaveCount(pageCount);
     await expect(connection(alice.page)).toHaveText("2 in room");
 
     const pointerOn = (pageNumber: number) =>
