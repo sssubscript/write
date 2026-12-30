@@ -3,7 +3,16 @@ import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import { downloadBlob } from "../lib/download";
 import { exportFilename } from "../lib/export_filename";
-import { decodeFdx, type FdxDocument, parseFdxDocument, serializeFdx } from "../lib/fdx";
+import {
+  decodeFdx,
+  type FdxNote,
+  parseFdxDocument,
+  type RevisionSets,
+  type ScreenplayParagraph,
+  serializeFdx,
+} from "../lib/fdx";
+import { scriptNotes } from "../lib/fdx_notes";
+import type { TitlePageLine } from "../lib/fdx_title_page";
 import type { DeviceIdentity } from "../lib/identity";
 import type { LocalProject, ProjectSnapshot } from "../lib/project";
 import { useFeedbackUpload } from "./useFeedbackUpload";
@@ -22,7 +31,13 @@ export function useDocumentTransfer(options: {
   identity: DeviceIdentity | null;
   config: WriteConfig;
   analytics: Analytics;
-  openImportedScript: (title: string, script: FdxDocument) => void;
+  openImportedScript: (
+    title: string,
+    paragraphs: ScreenplayParagraph[],
+    titlePage: TitlePageLine[],
+    notes: FdxNote[],
+    revisions: RevisionSets | null,
+  ) => void;
 }) {
   const { project, snapshot, analytics } = options;
   const feedback = useFeedbackUpload(options);
@@ -31,10 +46,12 @@ export function useDocumentTransfer(options: {
   // Import into a new script so the open draft, its notes, and its saved versions are kept.
   const importFile = async (file: File) => {
     if (!project) return;
-    const script = parseFdxDocument(decodeFdx(await file.arrayBuffer()));
-    if (!script.paragraphs.length)
+    const { paragraphs, title, titlePage, notes, revisions } = parseFdxDocument(
+      decodeFdx(await file.arrayBuffer()),
+    );
+    if (!paragraphs.length)
       throw new Error("The Final Draft file contains no screenplay paragraphs.");
-    options.openImportedScript(importTitle(file), script);
+    options.openImportedScript(title || importTitle(file), paragraphs, titlePage, notes, revisions);
   };
 
   const startImport = (file: File) => {
@@ -43,9 +60,17 @@ export function useDocumentTransfer(options: {
   };
 
   const exportFile = () => {
-    const blob = new Blob([serializeFdx(snapshot.paragraphs, snapshot.revisions)], {
-      type: "application/xml",
-    });
+    const blob = new Blob(
+      [
+        serializeFdx(
+          snapshot.paragraphs,
+          { title: snapshot.title, lines: snapshot.titlePage },
+          scriptNotes(snapshot.annotations),
+          snapshot.revisions,
+        ),
+      ],
+      { type: "application/xml" },
+    );
     downloadBlob(blob, exportFilename(snapshot.title, "fdx"));
     analytics.track("document exported", { format: "fdx" });
   };

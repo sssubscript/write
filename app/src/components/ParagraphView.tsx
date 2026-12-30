@@ -3,14 +3,18 @@ import { annotationSegments } from "../lib/annotation_ranges";
 import type { EditorMode } from "../lib/editor_mode";
 import {
   type ParagraphType,
+  paragraphTypeLabel,
   paragraphTypes,
   type RevisionSets,
   type ScreenplayParagraph,
+  type StyledRun,
+  styledSegments,
 } from "../lib/fdx";
 import { syncLineBreakPlaceholder } from "../lib/line_break_placeholder";
 import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
 import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
 import { anchoredAnnotation } from "../lib/project_annotations";
+import { syncStyledText, textStyleCss } from "../lib/styled_text_dom";
 import { diffSegments } from "../lib/version_diff";
 import { RemoteCaret } from "./RemotePresence";
 
@@ -32,15 +36,57 @@ export type ParagraphViewContext = {
   selectText: (paragraph: ScreenplayParagraph, target: HTMLTextAreaElement) => void;
 };
 
-function AnnotationSegments({ text, marks }: { text: string; marks: SignedAnnotation[] }) {
-  return annotationSegments(text, marks.map(anchoredAnnotation)).map((segment, index) => (
-    <span
-      className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
-      key={`${index}-${segment.text}`}
-    >
-      {segment.text}
-    </span>
-  ));
+/** `text`, which starts at `offset` in its paragraph, with the paragraph's styled ranges shown. */
+function StyledText({
+  text,
+  styles,
+  offset = 0,
+}: {
+  text: string;
+  styles: StyledRun[] | undefined;
+  offset?: number;
+}) {
+  if (!styles?.length) return text;
+  const shifted = styles.map((run) => ({
+    ...run,
+    start: run.start - offset,
+    end: run.end - offset,
+  }));
+  return styledSegments(text, shifted).map((segment, index) =>
+    segment.styles.length ? (
+      <span
+        data-text-style={segment.styles.join(" ")}
+        style={textStyleCss(segment.styles)}
+        key={`${index}-${segment.text}`}
+      >
+        {segment.text}
+      </span>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
+function AnnotationSegments({
+  paragraph,
+  marks,
+}: {
+  paragraph: ScreenplayParagraph;
+  marks: SignedAnnotation[];
+}) {
+  let offset = 0;
+  return annotationSegments(paragraph.text, marks.map(anchoredAnnotation)).map((segment, index) => {
+    const start = offset;
+    offset += segment.text.length;
+    return (
+      <span
+        className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
+        key={`${index}-${segment.text}`}
+      >
+        <StyledText text={segment.text} styles={paragraph.styles} offset={start} />
+      </span>
+    );
+  });
 }
 
 function VersionDiff({ live, historic }: { live: string; historic: string }) {
@@ -55,6 +101,9 @@ function VersionDiff({ live, historic }: { live: string; historic: string }) {
   );
 }
 
+/** The element-type select's value for a paragraph that keeps an imported Final Draft type. */
+const importedTypeOption = "fdx-imported";
+
 function ElementTypeSelect({
   paragraph,
   context,
@@ -62,12 +111,14 @@ function ElementTypeSelect({
   paragraph: ScreenplayParagraph;
   context: ParagraphViewContext;
 }) {
+  // An imported Final Draft type Write doesn't support shows under its own name until changed.
+  const importedName = paragraph.type === "action" ? paragraph.fdxType : undefined;
   return (
     <select
       className="element-type-select"
       contentEditable={false}
       aria-label={`Element type for ${paragraph.type} paragraph`}
-      value={paragraph.type}
+      value={importedName ? importedTypeOption : paragraph.type}
       disabled={context.mode === "annotate" || context.isHistoryPreview}
       onChange={(event) => {
         void context.project?.changeParagraphType(
@@ -76,6 +127,11 @@ function ElementTypeSelect({
         );
       }}
     >
+      {importedName && (
+        <option value={importedTypeOption} disabled>
+          {importedName}
+        </option>
+      )}
       {paragraphTypes.map((item) => (
         <option value={item.value} key={item.value}>
           {item.label}
@@ -97,7 +153,9 @@ function ParagraphEditor({
   const editor = useRef<HTMLDivElement>(null);
   // Runs after every render, since React may replace the editor's children on any update.
   useLayoutEffect(() => {
-    if (editor.current) syncLineBreakPlaceholder(editor.current);
+    if (!editor.current) return;
+    syncStyledText(editor.current, paragraph.text, paragraph.styles);
+    syncLineBreakPlaceholder(editor.current);
   });
   return (
     <div
@@ -155,6 +213,8 @@ const visibleMarksFor = (paragraph: ScreenplayParagraph, context: ParagraphViewC
 
 const paragraphClassName = (paragraph: ScreenplayParagraph, context: ParagraphViewContext) =>
   `paragraph paragraph-${paragraph.type}${
+    paragraph.alignment ? ` paragraph--align-${paragraph.alignment}` : ""
+  }${paragraph.startsNewPage ? " paragraph--page-break" : ""}${
     paragraph.id === context.activeParagraphId ? " is-active" : ""
   }${paragraph.id === context.hoveredParagraphId ? " is-hovered" : ""}`;
 
@@ -201,6 +261,20 @@ function RevisionMark({
   );
 }
 
+/** A numbered scene heading's number in both page margins, as Final Draft prints it. */
+function SceneNumbers({ number }: { number: string }) {
+  return (
+    <>
+      <span className="scene-number scene-number--left" contentEditable={false} aria-hidden="true">
+        {number}
+      </span>
+      <span className="scene-number scene-number--right" contentEditable={false} aria-hidden="true">
+        {number}
+      </span>
+    </>
+  );
+}
+
 export function ParagraphView({
   paragraph,
   context,
@@ -218,12 +292,15 @@ export function ParagraphView({
       id={`paragraph-${paragraph.id}`}
     >
       <span className="element-type-placeholder" contentEditable={false} aria-hidden="true">
-        {paragraphTypes.find((item) => item.value === paragraph.type)?.label}
+        {paragraphTypeLabel(paragraph)}
       </span>
+      {paragraph.type === "scene-heading" && paragraph.sceneNumber && (
+        <SceneNumbers number={paragraph.sceneNumber} />
+      )}
       <ElementTypeSelect paragraph={paragraph} context={context} />
       {hasMarks && (
         <div className="annotation-backdrop" contentEditable={false} aria-hidden="true">
-          <AnnotationSegments text={paragraph.text} marks={marks} />
+          <AnnotationSegments paragraph={paragraph} marks={marks} />
         </div>
       )}
       <ParagraphBody paragraph={paragraph} context={context} hasMarks={hasMarks} />
@@ -233,7 +310,11 @@ export function ParagraphView({
           data-paragraph-id={paragraph.id}
           aria-label={`${paragraph.type} paragraph`}
         >
-          {hasMarks ? <AnnotationSegments text={paragraph.text} marks={marks} /> : paragraph.text}
+          {hasMarks ? (
+            <AnnotationSegments paragraph={paragraph} marks={marks} />
+          ) : (
+            <StyledText text={paragraph.text} styles={paragraph.styles} />
+          )}
         </div>
       )}
       {context.presences.map(

@@ -19,15 +19,15 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 
 ## Writing
 
-In **Write** mode, each paragraph on the page is one screenplay element: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, or General. You write a script with the keyboard alone:
+In **Write** mode, each paragraph on the page is one screenplay element: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, General, New act, End of act, or Lyrics. New act and End of act are centered, underlined act breaks in upper case; Lyrics sit at the dialogue indent in italics. You write a script with the keyboard alone:
 
 | Key | What it does |
 | --- | --- |
-| **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, and General by Action. |
+| **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, General, and Lyrics by Action; New act by Scene heading; End of act by New act. |
 | **Enter** at the start of a non-empty paragraph | Inserts a new, empty element above it. Its type is the one that follows the previous element, or the paragraph's own type when it is the first in the script. The caret stays at the start of the original text. |
 | **Enter** in the middle of a paragraph, or **Shift+Enter** anywhere | Inserts a line break inside the same element. |
 | **Enter** with text selected inside one paragraph | Replaces the selection with a line break, even when the selection reaches the end of the paragraph. For example, selecting the last two characters of `Hello world` and pressing Enter leaves `Hello wor` followed by a line break. A second Enter then starts a new element and leaves that trailing line break in place. |
-| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. |
+| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. New act, End of act, and Lyrics are not in this cycle: set them from the menus below. Tab from one of them goes to Scene heading, and Shift+Tab to General. |
 | **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
 | **Backspace** at the start of a non-empty paragraph | Does nothing: it doesn't join the paragraph to the previous one. To join two paragraphs, press **Delete** at the end of the first. |
 | **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
@@ -43,14 +43,14 @@ For example, to write a short exchange: type a scene heading and press Enter (Ac
 
 Two other controls set an element's type:
 
-- **＋ Element** in the toolbar opens a menu of all eight types: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, and General. Choosing one always **appends** a new, empty element of that type at the end of the script, whichever paragraph the caret is in, and puts the caret in it so you can start typing. It is only in Write mode and is disabled while you preview a saved version.
+- **＋ Element** in the toolbar opens a menu of all eleven types: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, General, New act, End of act, and Lyrics. Choosing one always **appends** a new, empty element of that type at the end of the script, whichever paragraph the caret is in, and puts the caret in it so you can start typing. It is only in Write mode and is disabled while you preview a saved version.
 - The **element-type select** in the left margin, shown when you point at a paragraph, changes that paragraph's type in place. Its text and position are kept, and the change can be undone like any other edit. The select is disabled in Annotate mode and while you preview a saved version.
 
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
 ### Copy, cut, and paste
 
-**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, and Dialogue are indented, and Transitions are right-aligned to a 60-column page. In both, Character, Scene heading, and Transition text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
+**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, Dialogue, and Lyrics are indented, Transitions are right-aligned to a 60-column page, and New act and End of act are centered on it. In both, Character, Scene heading, Transition, New act, and End of act text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
 
 **Paste** (Cmd/Ctrl+V) works only in Write mode. A paste replaces the selection, even one that spans several paragraphs. What happens next depends on where the clipboard came from:
 
@@ -178,13 +178,15 @@ The selected genres appear as chips next to the title, followed by the logline. 
 - The title and **Edit screenplay details** stay enabled during a preview. Renaming or saving details there changes the live script, not the version you're previewing.
 - **Edit from here** restores the version's text and notes but leaves the current title and details as they are (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
 
-**Import FDX** opens a new script with no logline or genres, because Write doesn't import FDX metadata (see [Importing and exporting](#importing-and-exporting)). In a shared draft, importing doesn't change the shared script's details, and it doesn't affect a collaborator's open Screenplay details dialog.
+**Import FDX** opens a new script with no logline or genres, because Write doesn't import FDX metadata other than the title page (see [Importing and exporting](#importing-and-exporting)). In a shared draft, importing doesn't change the shared script's details, and it doesn't affect a collaborator's open Screenplay details dialog.
 
 ### Scenes
 
 The **Scenes** tab in the left panel lists every scene heading in the script. The list follows the script as you type: changing any element to **Scene heading** with the element-type select adds it to the list right away, labeled with the heading's full text. Long headings wrap onto more lines instead of being cut off. A scene heading that is empty or only spaces shows as "Untitled scene", and you can still pick and drag it like any other scene.
 
-The numbers in the list (01, 02, …) are positions in the list, and they are recomputed after every move. They are not scene numbers stored in the script, and they are not exported to FDX.
+In a script without scene numbers, the numbers in the list (01, 02, …) are positions in the list, and they are recomputed after every move. They are not stored in the script, and they are not exported to FDX.
+
+A script imported from Final Draft with scene numbers shows each scene's own number instead, as written (such as `12` or `12A`), in the list and in both page margins beside the heading. Those numbers stay with their scenes when you move or add scenes, and **Export Final Draft** writes them back. A scene added in Write has no number, so it shows none and never renumbers the imported scenes.
 
 Click a scene to scroll the script so its heading is centered. Picking a scene only scrolls: it doesn't move the caret or focus, so click in the script to start typing there (see [#363](https://github.com/sssubscript/write/issues/363)). Picking works in Paged view, Single page, and Annotate mode, and while you preview a version from **History**, where the list shows the previewed version's scenes.
 
@@ -283,9 +285,9 @@ After a reload, the two tabs' changes combine like this:
 
 ## Importing and exporting
 
-Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
+Write reads and writes Final Draft `.fdx` files, but only the screenplay text, paragraph types, and inline text styles make the trip. Check these limits before you rely on FDX to move a script in or out.
 
-**Import FDX opens the file as a new script.** The new script takes its title from the file name. The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
+**Import FDX opens the file as a new script.** The new script takes its title from the file's title page, or from the file name when the title page has no title (see the table below). The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
 
 An import always opens the new script, even in the middle of something else:
 
@@ -296,14 +298,17 @@ What an import keeps and what it drops:
 
 | Final Draft feature | On import |
 | --- | --- |
-| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action ([#456](https://github.com/sssubscript/write/issues/456)). |
+| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General, New Act, End of Act, Lyrics | Kept, and exported under the same names. |
+| Other paragraph types, such as Cast List, Outline 1, or a template's Teaser | Edited as Action, but the element-type select shows the original name and **Export Final Draft** writes the paragraph under it again. Choosing any type in the select, Action included, replaces the original name. |
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
-| Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped ([#452](https://github.com/sssubscript/write/issues/452)). |
+| Styled text runs: `Style` values Bold, Italic, Underline, Strikeout, and AllCaps, alone or combined (such as `Bold+Underline`) | Kept, and shown in the editor. Other `Style` values are dropped, and the text is kept. |
+| Run fonts and colors: the `Font`, `Size`, `Color`, and `Background` attributes of a `<Text>` run | Dropped. The text is kept, in the script's own font. |
 | Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side ([#453](https://github.com/sssubscript/write/issues/453)). |
-| Title page | Dropped ([#454](https://github.com/sssubscript/write/issues/454)). |
-| Scene numbers | Dropped ([#455](https://github.com/sssubscript/write/issues/455)). |
+| Title page | The title fills the script's title: the first centered lines, up to a blank line or a credit such as "by" or "Written by", joined with spaces. The rest of the title page text (authors, contact, draft date) is kept with the script and written back on export. Write doesn't show it, and its styling is dropped. |
+| Scene numbers | Kept as written, including letter suffixes such as `12A`, and exported again. |
 | Revisions (revision marks, colors, and sets) | Kept. A revised paragraph shows its revision mark in the right margin, and export writes the revision sets and marks back. Deleted revision text (`<DeletedText>`) is kept with its revision set and its place in the paragraph, and exported back there. It isn't shown in the editor or part of the editable text. If the text around it is edited, it moves with the text; it is dropped only from an Action paragraph whose remaining text is empty. |
-| Script notes, scene titles and summaries, locked pages, page breaks and alignment, headers and footers, SmartType lists | Dropped ([#457](https://github.com/sssubscript/write/issues/457), [#461](https://github.com/sssubscript/write/issues/461), [#459](https://github.com/sssubscript/write/issues/459), [#460](https://github.com/sssubscript/write/issues/460)). |
+| Script notes | Kept as Comment notes, signed by you, on the text right after each note (or right before it, for a note at the end of a paragraph). A note on an element with no text moves to the next element that has text. The note text stays out of the script. |
+| Scene titles and summaries, locked pages, page breaks and alignment, headers and footers, SmartType lists | Dropped ([#461](https://github.com/sssubscript/write/issues/461), [#459](https://github.com/sssubscript/write/issues/459), [#460](https://github.com/sssubscript/write/issues/460)). |
 
 How the text itself is read:
 
@@ -311,9 +316,10 @@ How the text itself is read:
 - **Whitespace.** Leading and trailing spaces inside a paragraph's `<Text>` are kept as they are in the file.
 - **Adornments.** Text that Final Draft keeps in a separate run next to a character name, such as ` (V.O.)`, is joined onto the Character paragraph's text.
 - **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
+- **Styled text while you write.** Text you type or paste inside a paragraph takes the styles of the character before it, so typing at the end of a bold word continues in bold, and deleting a styled range removes its styles. Joining two paragraphs with **Delete** keeps the styles of the text that moves. Write has no commands to add or remove styles, so only an import brings them in, and copying text puts only plain text on the clipboard. Saved versions and shared drafts keep the styles.
 - **Size.** There is no size limit. A full-length feature of about 2,800 paragraphs imports in under a second, and time grows in step with length. [docs/fdx-validation.md](./docs/fdx-validation.md) records the public scripts Write was tested with, how it compares with the Final Draft format, and the open issues for features it doesn't support yet.
 
-**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds the script's paragraphs, each with its type and text, and a title page. A paragraph imported with a type Write doesn't support keeps that type's name. Each styled range of the text is written as its own `<Text>` run with a matching `Style` attribute, such as `<Text Style="Bold+Underline">`, and the rest as plain `<Text>` runs; a paragraph with no styles is one plain run. The title page has the script's current title, centered, followed by any title page text kept from an import, so a renamed script exports with its new title. A script still called "Untitled screenplay" exports without a title, and with no title page at all when it kept none from an import, so importing the file names it after the file. Scene headings imported with a scene number keep it. It has no other metadata (logline, genres), no fonts, colors, or page layout, and no signed history. Formatting comes from whatever defaults the app that opens it uses. Notes are written as Final Draft script notes, each placed just before the text it marks; a Replace note's text ends with "Replace with:" and its replacement, and a Highlight or Strike with no note text is left out. Final Draft notes mark a point rather than a range, and they don't keep the note's kind, author, or signature. To save a copy that includes the signed notes and history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 

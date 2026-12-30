@@ -33,7 +33,7 @@ The stress files repeat *Big Fish*'s `<Content>` 3, 6, and 12 times (8,298, 16,5
 
 - **No crashes, hangs, or corrupted output.** Every well-formed corpus file imports, exports well-formed XML, and re-imports with identical types and text in all four environments.
 - **No silent content loss.** The only paragraphs left out are empty Action paragraphs, as documented. Title page, header, footer, deleted-text, and metadata text never reaches the script body. Text runs, including adornments such as ` (CONT'D)`, are joined in order.
-- **Hostile files.** The billion-laughs file is rejected as not a valid Final Draft document in all three browsers. The XXE file reads nothing from disk: browsers leave the entity empty, so the import fails with "The Final Draft file contains no screenplay paragraphs." Files with two root elements are rejected. CDATA is read as plain text, and unknown `Type` values become Action.
+- **Hostile files.** The billion-laughs file is rejected as not a valid Final Draft document in all three browsers. The XXE file reads nothing from disk: browsers leave the entity empty, so the import fails with "The Final Draft file contains no screenplay paragraphs." Files with two root elements are rejected. CDATA is read as plain text, and unknown `Type` values become Action that keeps the type's name.
 - **Parser speed.** *Big Fish* parses in 10–13 ms in the browsers. The 33,192-paragraph stress file parses in 107–142 ms. Export is a few milliseconds.
 - **App speed** (import until the title changes, production build):
 
@@ -54,18 +54,18 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Construct | Write's behavior | Status |
 | --- | --- | --- |
 | `<FinalDraft>` root, `<Content>`, `<Paragraph Type>` | Imported; other root elements are rejected | Supported |
-| Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Imported and exported under the same names. Names are matched case-insensitively, and `Slugline` is read as Scene Heading | Supported |
-| `New Act`, `End of Act`, `Lyrics`, `Cast List`, `Outline 1`–`4`, `Outline Body`, other types | Imported as Action | [#456](https://github.com/sssubscript/write/issues/456) |
+| Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General, New Act, End of Act, Lyrics | Imported and exported under the same names. Names are matched case-insensitively, and `Slugline` is read as Scene Heading | Supported |
+| `Cast List`, `Outline 1`–`4`, `Outline Body`, other types | Edited as Action; the original type name is kept and exported again until the writer changes the type | Supported ([#456](https://github.com/sssubscript/write/issues/456)) |
 | Several `<Text>` runs in a paragraph | Joined in order | Supported |
-| Run `Style` (`Bold`, `Italic`, `Underline`, `AllCaps`, …) | Dropped | [#452](https://github.com/sssubscript/write/issues/452) |
-| Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Covered by #452 |
+| Run `Style` `Bold`, `Italic`, `Underline`, `Strikeout`, `AllCaps`, alone or combined with `+` | Imported as styled ranges, shown in the editor, and exported as one styled `<Text>` run per range; other `Style` names are dropped | Supported ([#452](https://github.com/sssubscript/write/issues/452)) |
+| Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Not supported; documented in the README by #452 |
 | `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
-| `<TitlePage>` | Dropped | [#454](https://github.com/sssubscript/write/issues/454) |
-| Scene `Number` | Dropped | [#455](https://github.com/sssubscript/write/issues/455) |
-| `<ScriptNote>` | Kept out of the text, not imported as a note | [#457](https://github.com/sssubscript/write/issues/457) |
+| `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
+| Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
+| `<ScriptNote>` | Imported as a Comment note on the text run after it, kept out of the text; Write notes are exported as `<ScriptNote>` before the text they mark | Supported ([#457](https://github.com/sssubscript/write/issues/457)) |
 | `<Revisions>`, run `RevisionID` | Kept and exported back; revised paragraphs show the set's mark | Supported ([#458](https://github.com/sssubscript/write/issues/458)) |
 | `<DeletedText>` | Kept outside the editable text, with its `RevisionID` and position, and exported back in place | Supported ([#472](https://github.com/sssubscript/write/issues/472)) |
-| `<LockedPages>` | Dropped | [#459](https://github.com/sssubscript/write/issues/459) |
+| `<LockedPages>` | Each lock is kept on the paragraph its `Position` falls in. Pages start at their locks and show the locked numbers, with A-pages for overflow. Exported with recomputed positions (#459) | Supported |
 | `StartsNewPage`, `Alignment`, spacing and indents | Dropped | [#460](https://github.com/sssubscript/write/issues/460) |
 | `<SceneProperties>` (title, summary, color, arc beats) | Kept out of the text, not imported | [#461](https://github.com/sssubscript/write/issues/461) |
 | `<ElementSettings>`, `<PageLayout>`, `<HeaderAndFooter>`, `<SmartType>`, `<Cast>`, `<Macros>`, outlines, tags, navigator and window state | Ignored on import; not written on export, so Final Draft uses its own defaults | Not needed for the script text |
@@ -81,11 +81,12 @@ Each supported feature maps to tests that fail if it breaks. Unit tests are in [
 
 | Feature | Tests |
 | --- | --- |
-| All eight element types, both directions | Unit: "exports every element type under its Final Draft name and imports it back". E2E: "round-trips styled text runs, entities, and every paragraph type" |
+| All eleven element types, both directions | Unit: "exports every element type under its Final Draft name and imports it back". E2E: "round-trips styled text runs, entities, and every paragraph type", "round-trips act breaks, lyrics, and Final Draft types Write doesn't support" |
 | Type names: case, spaces, `Slugline` | Unit: "reads element type names regardless of case and surrounding spaces" |
-| Other types and untyped paragraphs become Action | Unit: "imports other Final Draft element types and untyped paragraphs as Action" |
+| Other types become Action that keeps the type's name; untyped paragraphs become Action | Unit: "imports other Final Draft element types as Action that keeps the type's name", "keeps an unknown element type's name through import and export" |
 | Joined text runs and adornments | Unit: "imports semantic paragraphs, inline runs, and dual dialogue content". E2E: "keeps leading and trailing spaces and joins adornment runs on import" |
 | Only `<Content>` is imported | Unit: "imports only the script body, not the title page, headers, or other sections" |
+| Title page (#454) | Unit: the `FDX title page import` and `FDX title page export` tests, including "round-trips the title and title page through export and import". E2E: "takes the title from the title page and exports the title page back (#454)" |
 | Nested metadata kept out of the text (#440) | Unit: "ignores scene properties and script notes in paragraphs without text". E2E: "ignores scene summaries, arc beats, and script notes in empty paragraphs" |
 | Dual dialogue, bare and wrapped | Unit: the first two `FDX document model` tests. E2E: "imports wrapped dual dialogue as separate paragraphs (#18)" |
 | CDATA, character references, lowercase element names | Unit: "reads CDATA sections, character references, and lowercase element names" |

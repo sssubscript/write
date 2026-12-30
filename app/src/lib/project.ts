@@ -1,8 +1,9 @@
 import * as Y from "yjs";
 import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
-import type { RevisionSets, ScreenplayParagraph } from "./fdx";
+import type { FdxNote as ImportedNote, RevisionSets, ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
+import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
@@ -27,6 +28,8 @@ import {
 } from "./project_details";
 import {
   anchorDeletedRuns,
+  carryJoinedRevisions,
+  carryJoinedStyles,
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
@@ -103,12 +106,23 @@ const migrationOrigin = Symbol("paragraph-migration");
 // How close together local changes must be to undo as one step.
 const UNDO_CAPTURE_TIMEOUT = 500;
 
+/** What an import keeps besides its paragraphs: title page text and script notes. */
+type ImportedDetails = {
+  titlePage: TitlePageLine[];
+  notes: ImportedNote[];
+  revisions: RevisionSets | null;
+};
+
 /** Optional settings for `LocalProject.open`. */
 export interface OpenOptions {
   projectId?: string;
   initialTitle?: string;
   /** Paragraphs an empty project starts with, recorded as an import. */
   initialParagraphs?: ScreenplayParagraph[];
+  /** Title page text kept from the import that gave `initialParagraphs`. */
+  initialTitlePage?: TitlePageLine[];
+  /** Notes on `initialParagraphs`, such as an imported file's script notes (#457). */
+  initialNotes?: ImportedNote[];
   /** The Final Draft revision sets those paragraphs came with. */
   initialRevisions?: RevisionSets | null;
   /**
@@ -231,6 +245,8 @@ export class LocalProject {
       projectId = "local-draft",
       initialTitle = "Untitled screenplay",
       initialParagraphs,
+      initialTitlePage = [],
+      initialNotes = [],
       initialRevisions,
       seedEmpty = true,
     }: OpenOptions = {},
@@ -242,7 +258,12 @@ export class LocalProject {
       project.migrateParagraphText();
       project.migrateParagraphOrder();
       await project.annotationRepair.run();
-      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs, initialRevisions);
+      if (seedEmpty)
+        await project.seedIfEmpty(initialTitle, initialParagraphs, {
+          titlePage: initialTitlePage,
+          notes: initialNotes,
+          revisions: initialRevisions ?? null,
+        });
       return project;
     });
   }
@@ -251,10 +272,10 @@ export class LocalProject {
   private async seedIfEmpty(
     title: string,
     paragraphs: ScreenplayParagraph[] | undefined,
-    revisions?: RevisionSets | null,
+    imported: ImportedDetails,
   ) {
     if (this.paragraphStore.length > 0) return;
-    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", revisions);
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", imported);
     else this.createDocument(title);
   }
 
@@ -340,19 +361,25 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
-    revisions?: RevisionSets | null,
+    { titlePage = [], notes = [], revisions = null }: Partial<ImportedDetails> = {},
   ) {
     const documentId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
     const operation = await this.sign({
       id: crypto.randomUUID(),
       kind,
       after: await digest(paragraphs),
-      createdAt: new Date().toISOString(),
+      createdAt,
     } satisfies EditOperation);
+    const annotations = await Promise.all(
+      notes.map((note) => this.signedNote({ ...note, kind: "comment" }, createdAt)),
+    );
     this.doc.transact(() => {
       this.meta.set("title", title);
       this.meta.delete("logline");
       this.meta.delete("genres");
+      if (titlePage.length) this.meta.set("titlePage", storedTitlePage(titlePage));
+      else this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       writeRevisionSets(this.meta, revisions);
@@ -366,6 +393,10 @@ export class LocalProject {
       this.paragraphStore.push(maps);
       anchorDeletedRuns(maps);
       this.operationStore.push([operation]);
+      if (annotations.length) {
+        this.annotationStore.push(annotations.map((note) => note.annotation));
+        this.operationStore.push(annotations.map((note) => note.operation));
+      }
     }, localOrigin);
     this.undoManager.clear();
     this.markActivity();
@@ -379,6 +410,7 @@ export class LocalProject {
       this.meta.set("title", savedTitle(title));
       this.meta.delete("logline");
       this.meta.delete("genres");
+      this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       writeRevisionSets(this.meta, null);
@@ -452,12 +484,23 @@ export class LocalProject {
     if (!changesParagraphText(this.paragraphById(id), text))
       return this.deleteParagraph(join.paragraphId);
     this.updateParagraph(id, text, replaced);
+    this.carryJoinedStyles(id, join);
     this.pendingEdits.join(id, join);
     const [previous] = await Promise.all([
       this.deleteParagraph(join.paragraphId, { keepAnnotations: true }),
       this.commitParagraph(id),
     ]);
     return previous;
+  }
+
+  private carryJoinedStyles(id: string, join: ParagraphJoin) {
+    const target = this.paragraphById(id);
+    const source = this.paragraphById(join.paragraphId);
+    if (!target || !source) return;
+    this.doc.transact(() => {
+      carryJoinedStyles(target, source, join);
+      carryJoinedRevisions(target, source, join);
+    }, localOrigin);
   }
 
   /**
@@ -684,7 +727,8 @@ export class LocalProject {
 
   async changeParagraphType(id: string, type: ScreenplayParagraph["type"]) {
     const paragraph = this.paragraphById(id);
-    if (!paragraph || paragraph.get("type") === type) return;
+    // Choosing Action for an imported Final Draft type Write doesn't support makes it plain Action.
+    if (!paragraph || (paragraph.get("type") === type && !paragraph.has("fdxType"))) return;
     const createdAt = new Date().toISOString();
     this.logWhenSigned(
       Promise.all([digest(paragraph.get("type")), digest(type)]).then(
@@ -709,24 +753,28 @@ export class LocalProject {
     // The range is measured against the text on screen, so commit any pending
     // edit first; otherwise that edit would later shift the new note.
     await this.flushPendingEdits();
-    const complete: Annotation = {
-      ...annotation,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-    };
-    const signedAnnotation = await this.sign(complete);
-    const operation = await this.sign({
-      id: crypto.randomUUID(),
-      kind: "annotate",
-      paragraphId: annotation.paragraphId,
-      after: await digest(complete),
-      createdAt: complete.createdAt,
-    } satisfies EditOperation);
+    const { annotation: signedAnnotation, operation } = await this.signedNote(annotation);
     this.doc.transact(() => {
       this.annotationStore.push([signedAnnotation]);
       this.operationStore.push([operation]);
     }, localOrigin);
     this.markActivity();
+  }
+
+  /** A new note signed by this writer, with the signed operation that records adding it. */
+  private async signedNote(
+    annotation: Omit<Annotation, "id" | "createdAt">,
+    createdAt = new Date().toISOString(),
+  ) {
+    const complete: Annotation = { ...annotation, id: crypto.randomUUID(), createdAt };
+    const operation = await this.sign({
+      id: crypto.randomUUID(),
+      kind: "annotate",
+      paragraphId: annotation.paragraphId,
+      after: await digest(complete),
+      createdAt,
+    } satisfies EditOperation);
+    return { annotation: await this.sign(complete), operation };
   }
 
   async deleteAnnotation(id: string) {

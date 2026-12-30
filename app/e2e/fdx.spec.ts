@@ -51,7 +51,51 @@ test("round-trips styled text runs, entities, and every paragraph type", async (
 
   const exported = await exportFdx(page);
   expect(await readFdxParagraphs(page, exported.xml)).toEqual(expected);
-  expect(exported.xml).toContain("Salt &amp; pepper shakers rattle.");
+  expect(exported.xml).toContain(
+    `<Text>Salt &amp; pepper </Text><Text Style="Italic">shakers</Text><Text> rattle.</Text>`,
+  );
+  expect(exported.xml).toContain(`<Text>INT. DINER - </Text><Text Style="Bold">NIGHT</Text>`);
+});
+
+test("round-trips act breaks, lyrics, and Final Draft types Write doesn't support", async ({
+  page,
+}) => {
+  const xml = fdxDocument(`<Paragraph Type="New Act"><Text>act one</Text></Paragraph>
+    <Paragraph Type="Character"><Text>MAYA</Text></Paragraph>
+    <Paragraph Type="Lyrics"><Text>Happy birthday to you</Text></Paragraph>
+    <Paragraph Type="Cast List"><Text>MAYA, a waitress</Text></Paragraph>
+    <Paragraph Type="End of Act"><Text>END OF ACT ONE</Text></Paragraph>`);
+
+  await importFdx(page, "Acts.fdx", xml);
+
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "new-act", text: "act one" },
+      { type: "character", text: "MAYA" },
+      { type: "lyrics", text: "Happy birthday to you" },
+      { type: "action", text: "MAYA, a waitress" },
+      { type: "end-of-act", text: "END OF ACT ONE" },
+    ]);
+  const actBreak = page.locator(".paragraph-new-act .paragraph-editor");
+  await expect(actBreak).toHaveCSS("text-align", "center");
+  await expect(actBreak).toHaveCSS("text-transform", "uppercase");
+  await expect(page.locator(".paragraph-lyrics .paragraph-editor")).toHaveCSS(
+    "font-style",
+    "italic",
+  );
+  await expect(page.locator(".paragraph-action select.element-type-select")).toHaveValue(
+    "fdx-imported",
+  );
+
+  const exported = await exportFdx(page);
+  expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+    { type: "New Act", text: "act one" },
+    { type: "Character", text: "MAYA" },
+    { type: "Lyrics", text: "Happy birthday to you" },
+    { type: "Cast List", text: "MAYA, a waitress" },
+    { type: "End of Act", text: "END OF ACT ONE" },
+  ]);
 });
 
 test("takes the title from the file name and updates the Scenes sidebar", async ({ page }) => {
@@ -72,6 +116,47 @@ test("takes the title from the file name and updates the Scenes sidebar", async 
   await expect(scenes).toContainText("INT. WAREHOUSE - NIGHT");
   await expect(scenes).toContainText("EXT. LOADING DOCK - DAWN");
   await expect(page.getByRole("tab", { name: /Scenes/ })).toContainText("2");
+});
+
+test("takes the title from the title page and exports the title page back (#454)", async ({
+  page,
+}) => {
+  const titlePage = `<TitlePage><Content>
+    <Paragraph Alignment="Center" Type="Text"><Text>The Tragedy of</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>King Richard the Third</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>by</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>William Shakespeare</Text></Paragraph>
+  </Content></TitlePage>`;
+  const xml = fdxDocument([{ type: "Action", text: "Now is the winter." }]).replace(
+    "</FinalDraft>",
+    `${titlePage}</FinalDraft>`,
+  );
+  await importFdx(page, "richard3.fdx", xml);
+
+  const titleInput = page.getByLabel("Screenplay title");
+  await expect(titleInput).toHaveValue("The Tragedy of King Richard the Third");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "action", text: "Now is the winter." }]);
+
+  await titleInput.fill("Richard III");
+  await titleInput.press("Enter");
+  await expect(titleInput).toHaveValue("Richard III");
+
+  const exported = await exportFdx(page);
+  const lines = await page.evaluate(
+    (source) =>
+      Array.from(
+        new DOMParser()
+          .parseFromString(source, "application/xml")
+          .querySelectorAll("FinalDraft > TitlePage > Content > Paragraph"),
+      ).map((paragraph) => paragraph.textContent),
+    exported.xml,
+  );
+  expect(lines).toEqual(["Richard III", "by", "William Shakespeare"]);
+  expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+    { type: "Action", text: "Now is the winter." },
+  ]);
 });
 
 test("shows imported scene titles and summaries in the Scenes sidebar and exports them", async ({
@@ -99,13 +184,15 @@ test("shows imported scene titles and summaries in the Scenes sidebar and export
   const exported = await exportFdx(page);
   const properties = await page.evaluate((source) => {
     const document = new DOMParser().parseFromString(source, "application/xml");
-    return Array.from(document.querySelectorAll("Content > Paragraph")).map((element) => {
-      const scene = element.querySelector(":scope > SceneProperties");
-      return {
-        title: scene?.getAttribute("Title") ?? null,
-        summary: scene?.querySelector(":scope > Summary")?.textContent ?? null,
-      };
-    });
+    return Array.from(document.querySelectorAll("FinalDraft > Content > Paragraph")).map(
+      (element) => {
+        const scene = element.querySelector(":scope > SceneProperties");
+        return {
+          title: scene?.getAttribute("Title") ?? null,
+          summary: scene?.querySelector(":scope > Summary")?.textContent ?? null,
+        };
+      },
+    );
   }, exported.xml);
   expect(properties).toEqual([
     { title: "Arrival", summary: "Maya reaches the station." },

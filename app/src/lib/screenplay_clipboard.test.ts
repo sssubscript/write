@@ -57,6 +57,24 @@ describe("formatScreenplayClipboardText", () => {
   });
 });
 
+describe("formatScreenplayClipboardText act breaks and lyrics", () => {
+  it("centers and upper-cases act breaks and indents lyrics like dialogue", () => {
+    expect(
+      formatScreenplayClipboardText([
+        { type: "new-act", text: "act one" },
+        { type: "lyrics", text: "Happy birthday\nto you" },
+        { type: "end-of-act", text: "end of act one" },
+      ]),
+    ).toBe(
+      [
+        `${" ".repeat(26)}ACT ONE`,
+        "          Happy birthday\n          to you",
+        `${" ".repeat(23)}END OF ACT ONE`,
+      ].join("\n\n"),
+    );
+  });
+});
+
 describe("formatScreenplayClipboardHtml", () => {
   it("upper-cases the text itself so targets that drop text-transform still show it", () => {
     const html = formatScreenplayClipboardHtml([

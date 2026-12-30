@@ -94,6 +94,108 @@ describe("ParagraphView editor focus", () => {
   });
 });
 
+describe("ParagraphView element type select", () => {
+  const renderParagraph = (shown: ScreenplayParagraph, project: LocalProject | null = null) => {
+    const context: ParagraphViewContext = {
+      project,
+      mode: "write",
+      isHistoryPreview: false,
+      showAnnotations: false,
+      annotations: [],
+      liveParagraphs: [shown],
+      presences: [],
+      activeParagraphId: null,
+      hoveredParagraphId: null,
+      setActiveParagraphId: () => {},
+      selectText: () => {},
+    };
+    act(() => root.render(<ParagraphView paragraph={shown} context={context} />));
+    const select = container.querySelector<HTMLSelectElement>(".element-type-select");
+    if (!select) throw new Error("element type select not rendered");
+    return select;
+  };
+
+  it("offers act breaks and lyrics and styles the paragraph by its type", () => {
+    const select = renderParagraph({ id: "act", type: "new-act", text: "ACT ONE" });
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      "Scene heading",
+      "Action",
+      "Character",
+      "Dialogue",
+      "Parenthetical",
+      "Transition",
+      "Shot",
+      "General",
+      "New act",
+      "End of act",
+      "Lyrics",
+    ]);
+    expect(select.value).toBe("new-act");
+    expect(container.querySelector(".paragraph")?.classList).toContain("paragraph-new-act");
+    expect(container.querySelector(".element-type-placeholder")?.textContent).toBe("New act");
+  });
+
+  it("names an imported Final Draft type until another type is chosen", () => {
+    const changeParagraphType = vi.fn().mockResolvedValue(undefined);
+    const project = { changeParagraphType } as unknown as LocalProject;
+    const select = renderParagraph(
+      { id: "cast", type: "action", text: "MARA", fdxType: "Cast List" },
+      project,
+    );
+    expect(select.selectedOptions[0]).toMatchObject({ textContent: "Cast List", disabled: true });
+    expect(container.querySelector(".element-type-placeholder")?.textContent).toBe("Cast List");
+
+    act(() => {
+      select.value = "action";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(changeParagraphType).toHaveBeenCalledExactlyOnceWith("cast", "action");
+  });
+});
+
+describe("ParagraphView scene numbers", () => {
+  const context = (): ParagraphViewContext => ({
+    project: null,
+    mode: "write",
+    isHistoryPreview: false,
+    showAnnotations: false,
+    annotations: [],
+    liveParagraphs: [],
+    presences: [],
+    activeParagraphId: null,
+    hoveredParagraphId: null,
+    setActiveParagraphId: () => {},
+    selectText: () => {},
+  });
+  const numbers = (shown: ScreenplayParagraph) => {
+    act(() => root.render(<ParagraphView paragraph={shown} context={context()} />));
+    return Array.from(container.querySelectorAll(".scene-number")).map((node) => ({
+      side: node.classList.contains("scene-number--left") ? "left" : "right",
+      text: node.textContent,
+      editable: node.getAttribute("contenteditable"),
+    }));
+  };
+
+  it("prints a numbered scene heading's number in both margins, outside the editable text", () => {
+    const heading: ScreenplayParagraph = {
+      id: "s1",
+      type: "scene-heading",
+      text: "INT. STATION - NIGHT",
+      sceneNumber: "12A",
+    };
+    expect(numbers(heading)).toEqual([
+      { side: "left", text: "12A", editable: "false" },
+      { side: "right", text: "12A", editable: "false" },
+    ]);
+    expect(container.querySelector(".paragraph-editor")?.textContent).toBe("INT. STATION - NIGHT");
+  });
+
+  it("prints no number for unnumbered headings or other elements", () => {
+    expect(numbers({ id: "s2", type: "scene-heading", text: "INT. NEW - DAY" })).toEqual([]);
+    expect(numbers({ id: "a1", type: "action", text: "Moves.", sceneNumber: "3" })).toEqual([]);
+  });
+});
+
 describe("ParagraphView revision marks", () => {
   const revisionSets = {
     activeSet: "2",

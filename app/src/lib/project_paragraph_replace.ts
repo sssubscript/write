@@ -4,9 +4,12 @@ import {
   anchorDeletedRuns,
   mapParagraph,
   migrateParagraphTextToYText,
+  updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
+  updateYTextStyles,
   writeDeletedRuns,
+  writeParagraphLayout,
   writeRevisionRuns,
 } from "./project_document";
 import { applyReadingOrder, type ParagraphStore } from "./project_paragraph_order";
@@ -21,13 +24,21 @@ const paragraphsById = (store: ParagraphStore) => {
   return byId;
 };
 
-/** Gives a kept paragraph map the type, text differences, and scene details of `paragraph`. */
+/** Gives a kept paragraph map the type, locked page, text differences, layout, and scene details of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
+  if (!paragraph.fdxType) {
+    if (kept.has("fdxType")) kept.delete("fdxType");
+  } else if (kept.get("fdxType") !== paragraph.fdxType) kept.set("fdxType", paragraph.fdxType);
+  updateLockedPage(kept, paragraph);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
   const text = kept.get("text");
-  if (text instanceof Y.Text) writeRevisionRuns(text, paragraph.revisions);
+  if (text instanceof Y.Text) {
+    updateYTextStyles(text, paragraph.styles);
+    writeRevisionRuns(text, paragraph.revisions);
+  }
+  writeParagraphLayout(kept, paragraph);
   writeDeletedRuns(kept, paragraph.deletions);
   updateSceneDetails(kept, paragraph);
   return kept;

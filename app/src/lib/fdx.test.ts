@@ -3,12 +3,17 @@ import {
   blankParagraph,
   cycleParagraphType,
   decodeFdx,
+  exportedFdxType,
   nextParagraphType,
+  normalizeStyledRuns,
+  paragraphTypeLabel,
   paragraphTypes,
   parseFdx,
   parseFdxDocument,
+  parseStyleAttribute,
   type ScreenplayParagraph,
   serializeFdx,
+  type TextStyle,
 } from "./fdx";
 
 const document = `<?xml version="1.0" encoding="UTF-8"?>
@@ -144,6 +149,96 @@ describe("FDX document model", () => {
     expect(withoutIds(parseFdx(serializeFdx(paragraphs)))).toEqual(withoutIds(paragraphs));
   });
 
+  it("imports and exports New Act, End of Act, and Lyrics under their Final Draft names", () => {
+    const xml = `<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="New Act"><Text>ACT ONE</Text></Paragraph>
+<Paragraph Type="Character"><Text>MARA</Text></Paragraph>
+<Paragraph Type="Lyrics"><Text>Happy birthday to you</Text></Paragraph>
+<Paragraph Type="end  of act"><Text>END OF ACT ONE</Text></Paragraph>
+</Content></FinalDraft>`;
+    const paragraphs = parseFdx(xml);
+
+    expect(paragraphs.map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "new-act", text: "ACT ONE" },
+      { type: "character", text: "MARA" },
+      { type: "lyrics", text: "Happy birthday to you" },
+      { type: "end-of-act", text: "END OF ACT ONE" },
+    ]);
+    const exported = serializeFdx(paragraphs);
+    expect(exported).toContain('<Paragraph Type="New Act"');
+    expect(exported).toContain('<Paragraph Type="Lyrics"');
+    expect(exported).toContain('<Paragraph Type="End of Act"');
+    expect(parseFdx(exported).map(({ type }) => type)).toEqual(paragraphs.map(({ type }) => type));
+  });
+
+  it("keeps an unknown element type's name through import and export", () => {
+    const xml = `<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Cast List"><Text>MARA, a singer</Text></Paragraph>
+<Paragraph Type=" Outline 1 "><Text>Act structure</Text></Paragraph>
+<Paragraph Type="Q&amp;A &lt;Center&gt;"><Text>Centered.</Text></Paragraph>
+<Paragraph><Text>No type at all.</Text></Paragraph>
+</Content></FinalDraft>`;
+    const paragraphs = parseFdx(xml);
+
+    expect(paragraphs.map(({ type, fdxType, text }) => ({ type, fdxType, text }))).toEqual([
+      { type: "action", fdxType: "Cast List", text: "MARA, a singer" },
+      { type: "action", fdxType: "Outline 1", text: "Act structure" },
+      { type: "action", fdxType: "Q&A <Center>", text: "Centered." },
+      { type: "action", fdxType: undefined, text: "No type at all." },
+    ]);
+    const exported = serializeFdx(paragraphs);
+    expect(exported).toContain('<Paragraph Type="Cast List"');
+    expect(exported).toContain('<Paragraph Type="Q&amp;A &lt;Center&gt;"');
+    expect(parseFdx(exported).map(({ fdxType }) => fdxType)).toEqual(
+      paragraphs.map(({ fdxType }) => fdxType),
+    );
+  });
+
+  it("exports an imported type name only while the paragraph is still Action", () => {
+    expect(exportedFdxType({ type: "action", fdxType: "Teaser" })).toBe("Teaser");
+    expect(exportedFdxType({ type: "dialogue", fdxType: "Teaser" })).toBe("Dialogue");
+    expect(exportedFdxType({ type: "action" })).toBe("Action");
+    expect(paragraphTypeLabel({ type: "action", fdxType: "Teaser" })).toBe("Teaser");
+    expect(paragraphTypeLabel({ type: "lyrics", fdxType: "Teaser" })).toBe("Lyrics");
+    expect(paragraphTypeLabel({ type: "new-act" })).toBe("New act");
+  });
+
+  it("imports forced page breaks and paragraph alignment (#460)", () => {
+    const paragraphs = parseFdx(`<FinalDraft DocumentType="Script" Version="3"><Content>
+      <Paragraph Type="Action"><Text>Segment 1 ends.</Text></Paragraph>
+      <Paragraph StartsNewPage="Yes" Type="General"><Text>Segment 2 - Beta Decay</Text></Paragraph>
+      <Paragraph Alignment="Center" Type="Action"><Text>THE END</Text></Paragraph>
+      <Paragraph Alignment=" right " StartsNewPage="No" Type="Action"><Text>Right.</Text></Paragraph>
+      <Paragraph Alignment="Diagonal" Type="Action"><Text>Unknown.</Text></Paragraph>
+    </Content></FinalDraft>`);
+
+    expect(paragraphs.map(({ id: _id, ...paragraph }) => paragraph)).toEqual([
+      { type: "action", text: "Segment 1 ends." },
+      { type: "general", text: "Segment 2 - Beta Decay", startsNewPage: true },
+      { type: "action", text: "THE END", alignment: "center" },
+      { type: "action", text: "Right.", alignment: "right" },
+      { type: "action", text: "Unknown." },
+    ]);
+  });
+
+  it("round-trips forced page breaks and paragraph alignment through export (#460)", () => {
+    const paragraphs: ScreenplayParagraph[] = [
+      { id: "a", type: "general", text: "Segment 2", startsNewPage: true },
+      { id: "b", type: "action", text: "THE END", alignment: "center" },
+      { id: "c", type: "transition", text: "CUT TO:", alignment: "left", startsNewPage: true },
+      { id: "d", type: "action", text: "Justified.", alignment: "full" },
+      { id: "e", type: "action", text: "Plain." },
+    ];
+    const xml = serializeFdx(paragraphs);
+
+    expect(xml).toContain('<Paragraph StartsNewPage="Yes" Type="General" UUID="a">');
+    expect(xml).toContain('<Paragraph Alignment="Center" Type="Action" UUID="b">');
+    expect(xml).toContain('<Paragraph Type="Action" UUID="e">');
+    expect(parseFdx(xml).map(({ id: _id, ...paragraph }) => paragraph)).toEqual(
+      paragraphs.map(({ id: _id, ...paragraph }) => paragraph),
+    );
+  });
+
   it("exports text holding control characters as a file it can import again", () => {
     const paragraphs = [
       { id: "scene", type: "scene-heading" as const, text: "INT. ROOMA\u000BB\u0001C\u000CD" },
@@ -200,10 +295,125 @@ describe("FDX document model", () => {
     expect(cycleParagraphType("general")).toBe("scene-heading");
     expect(cycleParagraphType("character", -1)).toBe("action");
     expect(cycleParagraphType("scene-heading", -1)).toBe("general");
+    expect(nextParagraphType("new-act")).toBe("scene-heading");
+    expect(nextParagraphType("end-of-act")).toBe("new-act");
+    expect(nextParagraphType("lyrics")).toBe("action");
+    // Act breaks and lyrics are outside the Tab cycle, which steps from them to its ends.
+    expect(cycleParagraphType("general")).toBe("scene-heading");
+    expect(cycleParagraphType("lyrics")).toBe("scene-heading");
+    expect(cycleParagraphType("new-act", -1)).toBe("general");
   });
 
   it("creates an empty screenplay element without an imported document", () => {
     expect(blankParagraph()).toMatchObject({ type: "scene-heading", text: "" });
+  });
+});
+
+describe("FDX script notes (#457)", () => {
+  const notesOf = (xml: string) => {
+    const { paragraphs, notes } = parseFdxDocument(xml);
+    const index = new Map(paragraphs.map((paragraph, at) => [paragraph.id, at]));
+    return notes.map(({ paragraphId, ...note }) => ({
+      paragraph: index.get(paragraphId),
+      ...note,
+    }));
+  };
+  const wrap = (content: string) =>
+    `<FinalDraft DocumentType="Script" Version="5"><Content>${content}</Content></FinalDraft>`;
+
+  it("imports a script note as a note on the text it sits before", () => {
+    const xml = wrap(`<Paragraph Type="Action">
+  <ScriptNote><Paragraph><Text>Cut this line?</Text></Paragraph></ScriptNote>
+  <Text>She waits.</Text>
+</Paragraph>`);
+
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual(["She waits."]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 0, start: 0, end: 10, quote: "She waits.", body: "Cut this line?" },
+    ]);
+  });
+
+  it("marks the run after a note, or the run before one at the end of the paragraph", () => {
+    const xml =
+      wrap(`<Paragraph Type="Action"><Text>One </Text><ScriptNote><Paragraph><Text>Bolder?</Text></Paragraph><Paragraph><Text>Or cut.</Text></Paragraph></ScriptNote><Text Style="Bold">careful</Text><Text> cut.</Text><ScriptNote><Paragraph><Text>End note</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Action">Bare text<ScriptNote><Paragraph><Text>Bare note</Text></Paragraph></ScriptNote> continues.</Paragraph>`);
+
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 0, start: 4, end: 11, quote: "careful", body: "Bolder?\nOr cut." },
+      { paragraph: 0, start: 11, end: 16, quote: " cut.", body: "End note" },
+      { paragraph: 1, start: 9, end: 20, quote: " continues.", body: "Bare note" },
+    ]);
+  });
+
+  it("moves notes on paragraphs without text to the next paragraph with text", () => {
+    const xml = wrap(`<Paragraph Type="Scene Heading"><Text>INT. ROOM</Text></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Orphan</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Character"><ScriptNote><Paragraph><Text>Empty name</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Dialogue"><Text>Hi.</Text></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Trailing</Text></Paragraph></ScriptNote></Paragraph>
+<Paragraph Type="Action"><ScriptNote><Paragraph><Text>   </Text></Paragraph></ScriptNote><Text>Late.</Text></Paragraph>`);
+
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual(["INT. ROOM", "", "Hi.", "Late."]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 2, start: 0, end: 3, quote: "Hi.", body: "Orphan" },
+      { paragraph: 2, start: 0, end: 3, quote: "Hi.", body: "Empty name" },
+      { paragraph: 3, start: 0, end: 5, quote: "Late.", body: "Trailing" },
+    ]);
+  });
+
+  it("keeps notes of a script without text paragraphs out of the result", () => {
+    const { paragraphs, notes } = parseFdxDocument(
+      wrap(
+        `<Paragraph Type="Action"><ScriptNote><Paragraph><Text>Alone</Text></Paragraph></ScriptNote></Paragraph>`,
+      ),
+    );
+    expect({ paragraphs, notes }).toEqual({ paragraphs: [], notes: [] });
+  });
+
+  it("exports notes as script notes before the text they mark and imports them back", () => {
+    const paragraphs = [
+      { id: "scene", type: "scene-heading" as const, text: "INT. ROOM" },
+      { id: "action", type: "action" as const, text: "She waits by the door." },
+      { id: "empty", type: "character" as const, text: "" },
+    ];
+    const xml = serializeFdx(paragraphs, undefined, [
+      { paragraphId: "action", start: 4, end: 9, body: "Cut <this> & that?" },
+      { paragraphId: "action", start: 13, end: 22, body: "Two\nlines" },
+      { paragraphId: "scene", start: 0, end: 9, body: "   " },
+      { paragraphId: "empty", start: 0, end: 0, body: "No text" },
+      { paragraphId: "missing", start: 0, end: 1, body: "Gone" },
+    ]);
+
+    expect(xml).toContain(
+      "<Text>She </Text><ScriptNote><Paragraph><Text>Cut &lt;this&gt; &amp; that?</Text></Paragraph></ScriptNote><Text>waits</Text><Text> by </Text><ScriptNote><Paragraph><Text>Two</Text></Paragraph><Paragraph><Text>lines</Text></Paragraph></ScriptNote><Text>the door.</Text>",
+    );
+    expect(xml).toContain('<Paragraph Type="Scene Heading" UUID="scene"><Text>INT. ROOM</Text>');
+    expect(xml).toContain(
+      '<Paragraph Type="Character" UUID="empty"><ScriptNote><Paragraph><Text>No text</Text></Paragraph></ScriptNote></Paragraph>',
+    );
+    expect(xml).not.toContain("Gone");
+    expect(parseFdx(xml).map(({ text }) => text)).toEqual([
+      "INT. ROOM",
+      "She waits by the door.",
+      "",
+    ]);
+    expect(notesOf(xml)).toEqual([
+      { paragraph: 1, start: 4, end: 9, quote: "waits", body: "Cut <this> & that?" },
+      { paragraph: 1, start: 13, end: 22, quote: "the door.", body: "Two\nlines" },
+      // The note on the empty character name moves to the last paragraph with text.
+      { paragraph: 1, start: 0, end: 22, quote: "She waits by the door.", body: "No text" },
+    ]);
+  });
+
+  it("writes a note with an empty or out-of-range mark after the paragraph text", () => {
+    const xml = serializeFdx([{ id: "action", type: "action", text: "Short." }], undefined, [
+      { paragraphId: "action", start: 4, end: 40, body: "Clamped" },
+      { paragraphId: "action", start: 3, end: 3, body: "Point" },
+    ]);
+
+    expect(xml).toContain(
+      "<Text>Shor</Text><ScriptNote><Paragraph><Text>Clamped</Text></Paragraph></ScriptNote><Text>t.</Text><ScriptNote><Paragraph><Text>Point</Text></Paragraph></ScriptNote></Paragraph>",
+    );
   });
 });
 
@@ -306,10 +516,10 @@ describe("FDX revision sets", () => {
 
   it("round-trips revision sets and per-run revision ids through export", () => {
     const imported = parseFdxDocument(revisedDocument);
-    const xml = serializeFdx(imported.paragraphs, imported.revisions);
+    const xml = serializeFdx(imported.paragraphs, undefined, [], imported.revisions);
 
     expect(xml).toContain(
-      '<Text>I </Text><Text RevisionID="2">changed my</Text><Text> mind.</Text>',
+      '<Text>I </Text><Text RevisionID="2">changed</Text><Text Style="Bold" RevisionID="2"> my</Text><Text> mind.</Text>',
     );
     expect(xml).toContain('<Revisions ActiveSet="2">');
     const reimported = parseFdxDocument(xml);
@@ -317,6 +527,26 @@ describe("FDX revision sets", () => {
     expect(
       reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
     ).toEqual(imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })));
+  });
+
+  it("splits revised runs and script notes into runs of their own on export", () => {
+    const paragraph = {
+      id: "p",
+      type: "dialogue" as const,
+      text: "I changed my mind.",
+      revisions: [{ start: 2, end: 18, revision: "2" }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p", start: 10, end: 12, body: "Too blunt?" },
+    ]);
+    expect(xml).toContain(
+      '<Text>I </Text><Text RevisionID="2">changed </Text><ScriptNote><Paragraph><Text>Too blunt?</Text></Paragraph></ScriptNote><Text RevisionID="2">my</Text><Text RevisionID="2"> mind.</Text>',
+    );
+    const reimported = parseFdxDocument(xml);
+    expect(reimported.paragraphs[0].revisions).toEqual(paragraph.revisions);
+    expect(reimported.notes.map(({ start, end, body }) => ({ start, end, body }))).toEqual([
+      { start: 10, end: 12, body: "Too blunt?" },
+    ]);
   });
 
   it("exports only the part of a revised run that is still in the text", () => {
@@ -334,6 +564,129 @@ describe("FDX revision sets", () => {
     expect(xml).toContain(
       '<Text RevisionID="3">Short</Text><Text RevisionID="4"> &amp; sweet</Text></Paragraph>',
     );
+  });
+});
+
+describe("FDX locked pages", () => {
+  // Positions count every paragraph's text plus one separator: "INT. ROOM - DAY" is 15
+  // characters, so the blank action starts at 16, "ADA" at 17, and the speech at 21.
+  const locked = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading"><Text>INT. ROOM - DAY</Text></Paragraph>
+    <Paragraph Type="Action"><Text></Text></Paragraph>
+    <Paragraph Type="Character"><Text>ADA</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>The first half. The second half.</Text></Paragraph>
+    <Paragraph Type="Action"><Text>She leaves.</Text></Paragraph>
+  </Content>
+  <LockedPages>
+    <LockedPage LevelIndex="0" LockLevel="0" PageNumber="12" Position="0"/>
+    <LockedPage LevelIndex="1" LockLevel="1" PageNumber="12A" Position="16"/>
+    <LockedPage LevelIndex="2" LockLevel="0" PageNumber="13" Position="37"/>
+    <LockedPage LevelIndex="3" LockLevel="0" PageNumber="14" Position="999"/>
+  </LockedPages>
+</FinalDraft>`;
+
+  it("imports each locked page onto the paragraph it starts in", () => {
+    expect(parseFdx(locked).map(({ text, lockedPage }) => ({ text, lockedPage }))).toEqual([
+      { text: "INT. ROOM - DAY", lockedPage: { page: "12", offset: 0 } },
+      // The blank action is dropped, so its lock moves to the next paragraph.
+      { text: "ADA", lockedPage: { page: "12A", offset: 0, level: 1 } },
+      { text: "The first half. The second half.", lockedPage: { page: "13", offset: 16 } },
+      { text: "She leaves.", lockedPage: undefined },
+    ]);
+  });
+
+  it("drops locks past the end of the script and ignores malformed entries", () => {
+    const malformed = locked.replace(
+      "</LockedPages>",
+      `<LockedPage PageNumber="" Position="5"/><LockedPage PageNumber="2" Position="x"/></LockedPages>`,
+    );
+    expect(parseFdx(malformed).flatMap(({ lockedPage }) => lockedPage?.page ?? [])).toEqual([
+      "12",
+      "12A",
+      "13",
+    ]);
+  });
+
+  it("round-trips locked page numbers and positions", () => {
+    const exported = serializeFdx(parseFdx(locked));
+    expect(exported).toContain(
+      `<LockedPage LevelIndex="1" LockLevel="1" PageNumber="12A" Position="16"/>`,
+    );
+    expect(exported).toContain(
+      `<LockedPage LevelIndex="2" LockLevel="0" PageNumber="13" Position="36"/>`,
+    );
+    const reimported = parseFdx(exported);
+    expect(reimported.map(({ lockedPage }) => lockedPage)).toEqual(
+      parseFdx(locked).map(({ lockedPage }) => lockedPage),
+    );
+  });
+
+  it("moves each exported lock with its paragraph after edits", () => {
+    const [heading, ...rest] = parseFdx(locked);
+    const edited = [{ ...heading, text: "INT. HALL - DAY" }, ...rest];
+    edited[2] = { ...edited[2], text: "Cut." };
+    const exported = serializeFdx(edited);
+    // The speech shrank below its lock's offset, so the lock clamps to the speech's end.
+    expect(exported).toContain(`PageNumber="13" Position="24"/>`);
+    expect(
+      new DOMParser().parseFromString(exported, "application/xml").querySelector("parsererror"),
+    ).toBeNull();
+  });
+
+  it("exports no locked pages list for an unlocked script", () => {
+    expect(serializeFdx(parseFdx(document))).not.toContain("LockedPages");
+  });
+});
+
+describe("FDX scene numbers", () => {
+  const numbered = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Number="12" Type="Scene Heading"><Text>INT. DEPOT - DAY</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Trains idle.</Text></Paragraph>
+    <Paragraph Number="12A" Type="Scene Heading"><Text>INT. STATION - NIGHT</Text></Paragraph>
+    <Paragraph Number=" 13 " Type="Scene Heading"><Text>EXT. PLATFORM - NIGHT</Text></Paragraph>
+    <Paragraph Number="" Type="Scene Heading"><Text>EXT. TRACKS - NIGHT</Text></Paragraph>
+    <Paragraph Number="99" Type="Action"><Text>Not a scene.</Text></Paragraph>
+  </Content>
+</FinalDraft>`;
+
+  it("imports each scene heading's number as written, including letter suffixes", () => {
+    expect(parseFdx(numbered).map(({ type, sceneNumber }) => ({ type, sceneNumber }))).toEqual([
+      { type: "scene-heading", sceneNumber: "12" },
+      { type: "action", sceneNumber: undefined },
+      { type: "scene-heading", sceneNumber: "12A" },
+      { type: "scene-heading", sceneNumber: "13" },
+      { type: "scene-heading", sceneNumber: undefined },
+      { type: "action", sceneNumber: undefined },
+    ]);
+    expect(parseFdx(numbered)[4]).not.toHaveProperty("sceneNumber");
+  });
+
+  it("writes Number back on numbered scene headings only", () => {
+    const xml = serializeFdx([
+      { id: "a", type: "scene-heading", text: "INT. STATION - NIGHT", sceneNumber: "12A" },
+      { id: "b", type: "scene-heading", text: "INT. NEW - DAY" },
+      { id: "c", type: "action", text: "Stale.", sceneNumber: "7" },
+      { id: "d", type: "scene-heading", text: "EXT. ODD", sceneNumber: `4"<B>` },
+    ]);
+    expect(xml).toContain(
+      `<Paragraph Number="12A" Type="Scene Heading" UUID="a"><Text>INT. STATION - NIGHT</Text></Paragraph>`,
+    );
+    expect(xml).toContain(`<Paragraph Type="Scene Heading" UUID="b">`);
+    expect(xml).toContain(`<Paragraph Type="Action" UUID="c">`);
+    expect(xml).toContain(`Number="4&quot;&lt;B&gt;"`);
+  });
+
+  it("keeps every scene number through an import, export, and re-import", () => {
+    const imported = parseFdx(numbered);
+    const reimported = parseFdx(serializeFdx(imported));
+    expect(reimported.map(({ type, text, sceneNumber }) => ({ type, text, sceneNumber }))).toEqual(
+      imported.map(({ type, text, sceneNumber }) => ({ type, text, sceneNumber })),
+    );
+    expect(reimported.flatMap(({ sceneNumber }) => sceneNumber ?? [])).toEqual(["12", "12A", "13"]);
   });
 });
 
@@ -364,6 +717,9 @@ describe("FDX format coverage", () => {
       "Transition",
       "Shot",
       "General",
+      "New Act",
+      "End of Act",
+      "Lyrics",
     ]);
     expect(plain(parseFdx(xml))).toEqual(paragraphs.map(({ type, text }) => ({ type, text })));
   });
@@ -386,20 +742,18 @@ describe("FDX format coverage", () => {
     ]);
   });
 
-  it("imports other Final Draft element types and untyped paragraphs as Action", () => {
-    const types = ["New Act", "End of Act", "Lyrics", "Cast List", "Outline 1", "Outline Body"];
+  it("imports other Final Draft element types as Action that keeps the type's name", () => {
+    const types = ["Cast List", "Outline 1", "Outline Body", "Teaser", "Center"];
     const xml = fdx(
       [...types.map((type) => `<Paragraph Type="${type}"><Text>${type} text</Text></Paragraph>`)]
         .concat(`<Paragraph><Text>No type</Text></Paragraph>`)
         .join("\n"),
     );
 
-    expect(plain(parseFdx(xml))).toEqual(
-      [...types.map((type) => `${type} text`), "No type"].map((text) => ({
-        type: "action",
-        text,
-      })),
-    );
+    expect(parseFdx(xml).map(({ type, fdxType, text }) => ({ type, fdxType, text }))).toEqual([
+      ...types.map((type) => ({ type: "action", fdxType: type, text: `${type} text` })),
+      { type: "action", fdxType: undefined, text: "No type" },
+    ]);
   });
 
   it("imports only the script body, not the title page, headers, or other sections", () => {
@@ -476,6 +830,143 @@ describe("FDX format coverage", () => {
   });
 });
 
+const styledScript = (runs: string) =>
+  `<FinalDraft DocumentType="Script" Version="5"><Content><Paragraph Type="Action">${runs}</Paragraph></Content></FinalDraft>`;
+
+const withoutId = ({ id: _id, ...paragraph }: ScreenplayParagraph) => paragraph;
+
+describe("FDX styled text runs", () => {
+  it.each<[string, TextStyle]>([
+    ["Bold", "bold"],
+    ["Italic", "italic"],
+    ["Underline", "underline"],
+    ["Strikeout", "strikeout"],
+    ["AllCaps", "allcaps"],
+  ])("imports and exports a %s run", (value, style) => {
+    const [paragraph] = parseFdx(
+      styledScript(`<Text>She is </Text><Text Style="${value}">not</Text><Text> alone.</Text>`),
+    );
+    expect(withoutId(paragraph)).toEqual({
+      type: "action",
+      text: "She is not alone.",
+      styles: [{ start: 7, end: 10, styles: [style] }],
+    });
+    const xml = serializeFdx([paragraph]);
+    expect(xml).toContain(
+      `<Text>She is </Text><Text Style="${value}">not</Text><Text> alone.</Text>`,
+    );
+    expect(withoutId(parseFdx(xml)[0])).toEqual(withoutId(paragraph));
+  });
+
+  it("imports and exports combined styles, written in Final Draft's order", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text>She is </Text><Text Style="Italic">not</Text><Text> </Text><Text Style="Underline+Bold">alone</Text><Text>.</Text>`,
+      ),
+    );
+    expect(paragraph.styles).toEqual([
+      { start: 7, end: 10, styles: ["italic"] },
+      { start: 11, end: 16, styles: ["bold", "underline"] },
+    ]);
+    const xml = serializeFdx([paragraph]);
+    expect(xml).toContain(
+      `<Text>She is </Text><Text Style="Italic">not</Text><Text> </Text><Text Style="Bold+Underline">alone</Text><Text>.</Text>`,
+    );
+    const again = parseFdx(xml)[0];
+    expect(withoutId(again)).toEqual(withoutId(paragraph));
+    expect(serializeFdx([{ ...again, id: paragraph.id }])).toBe(xml);
+  });
+
+  it("round-trips every style at once and styled text at the paragraph's edges", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text Style="Bold+Italic+Underline+Strikeout+AllCaps">all</Text><Text> mid </Text><Text Style="Bold">end</Text>`,
+      ),
+    );
+    expect(paragraph.styles).toEqual([
+      { start: 0, end: 3, styles: ["bold", "italic", "underline", "strikeout", "allcaps"] },
+      { start: 8, end: 11, styles: ["bold"] },
+    ]);
+    expect(withoutId(parseFdx(serializeFdx([paragraph]))[0])).toEqual(withoutId(paragraph));
+  });
+
+  it("merges neighbouring runs with the same styles and skips empty or plain styled runs", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text Style="Bold">ca</Text><Text Style="bold">reful</Text><Text Style="Bold"></Text><Text Style="">,</Text><Text Style="Font"> now</Text>`,
+      ),
+    );
+    expect(paragraph.text).toBe("careful, now");
+    expect(paragraph.styles).toEqual([{ start: 0, end: 7, styles: ["bold"] }]);
+    expect(serializeFdx([paragraph])).toContain(
+      `"><Text Style="Bold">careful</Text><Text>, now</Text></Paragraph>`,
+    );
+  });
+
+  it("leaves unstyled paragraphs without styles and exports them as one plain run", () => {
+    const [paragraph] = parseFdx(styledScript(`<Text>One </Text><Text>cut.</Text>`));
+    expect(paragraph).not.toHaveProperty("styles");
+    expect(serializeFdx([paragraph])).toContain(`"><Text>One cut.</Text></Paragraph>`);
+  });
+
+  it("escapes styled text and drops control characters inside styled runs", () => {
+    const xml = serializeFdx([
+      {
+        id: "p1",
+        type: "action",
+        text: "a <b> & \u0001c",
+        styles: [{ start: 2, end: 10, styles: ["italic"] }],
+      },
+    ]);
+    expect(xml).toContain(`<Text>a </Text><Text Style="Italic">&lt;b&gt; &amp; c</Text>`);
+    expect(parseFdx(xml)[0].text).toBe("a <b> & c");
+  });
+
+  it("splits styled runs where script notes start and end, keeping each run's style", () => {
+    const paragraph: ScreenplayParagraph = {
+      id: "p1",
+      type: "action",
+      text: "She is not alone.",
+      styles: [{ start: 7, end: 16, styles: ["bold"] }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p1", start: 4, end: 10, body: "Why?" },
+    ]);
+    expect(xml).toContain(
+      `"><Text>She </Text><ScriptNote><Paragraph><Text>Why?</Text></Paragraph></ScriptNote><Text>is </Text><Text Style="Bold">not</Text><Text Style="Bold"> alone</Text><Text>.</Text></Paragraph>`,
+    );
+    const { paragraphs, notes } = parseFdxDocument(xml);
+    expect(withoutId(paragraphs[0])).toEqual(withoutId(paragraph));
+    expect(notes.map(({ start, end, body }) => ({ start, end, body }))).toEqual([
+      { start: 4, end: 7, body: "Why?" },
+    ]);
+  });
+
+  it("parses Style attributes case-insensitively and ignores unknown names", () => {
+    expect(parseStyleAttribute("underline + BOLD+Hidden")).toEqual(["bold", "underline"]);
+    expect(parseStyleAttribute(null)).toEqual([]);
+  });
+
+  it("normalizes runs: clipped, sorted, merged, with later runs winning where they overlap", () => {
+    expect(
+      normalizeStyledRuns(
+        [
+          { start: 6, end: 20, styles: ["italic"] },
+          { start: -2, end: 3, styles: ["bold"] },
+          { start: 3, end: 5, styles: ["bold"] },
+          { start: 4, end: 7, styles: [] },
+        ],
+        10,
+      ),
+    ).toEqual([
+      { start: 0, end: 4, styles: ["bold"] },
+      { start: 7, end: 10, styles: ["italic"] },
+    ]);
+    expect(normalizeStyledRuns([{ start: 0, end: 3, styles: [] }], 3)).toBeUndefined();
+    expect(normalizeStyledRuns(undefined, 3)).toBeUndefined();
+  });
+});
+
 describe("FDX deleted revision text", () => {
   const deletedDocument = `<?xml version="1.0" encoding="UTF-8"?>
 <FinalDraft DocumentType="Script" Version="5">
@@ -508,7 +999,7 @@ describe("FDX deleted revision text", () => {
 
   it("round-trips deleted runs in place through export and re-import", () => {
     const imported = parseFdxDocument(deletedDocument);
-    const xml = serializeFdx(imported.paragraphs, imported.revisions);
+    const xml = serializeFdx(imported.paragraphs, undefined, [], imported.revisions);
 
     expect(xml).toContain(
       '<Text>I </Text><DeletedText RevisionID="1">really </DeletedText><Text RevisionID="2">changed my mind.</Text><DeletedText RevisionID="2">never</DeletedText></Paragraph>',
@@ -540,6 +1031,24 @@ describe("FDX deleted revision text", () => {
     expect(xml).toContain(
       '<Text RevisionID="2">Ann </Text><DeletedText RevisionID="2">still </DeletedText><Text RevisionID="2">waits.</Text><DeletedText RevisionID="2">!</DeletedText></Paragraph>',
     );
+  });
+
+  it("writes a deleted run before a script note at the same offset, splitting styled text", () => {
+    const paragraph: ScreenplayParagraph = {
+      id: "p",
+      type: "action",
+      text: "Ann waits.",
+      styles: [{ start: 0, end: 10, styles: ["bold"] }],
+      deletions: [{ at: 4, text: "still ", revision: "2" }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p", start: 4, end: 10, body: "Pause." },
+    ]);
+    expect(xml).toContain(
+      '<Text Style="Bold">Ann </Text><DeletedText RevisionID="2">still </DeletedText><ScriptNote><Paragraph><Text>Pause.</Text></Paragraph></ScriptNote><Text Style="Bold">waits.</Text>',
+    );
+    const [reimported] = parseFdx(xml);
+    expect(reimported).toMatchObject({ text: "Ann waits.", deletions: paragraph.deletions });
   });
 
   it("keeps deleted text of a paragraph whose remaining text is empty", () => {

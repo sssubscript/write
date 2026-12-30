@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "./config";
+import { parseFdx, serializeFdx } from "./fdx";
 import { loadIdentity } from "./identity";
 import { LocalProject } from "./project";
 
@@ -54,6 +55,65 @@ describe("LocalProject.open", () => {
       expect(snapshot.title).toBe("Pilot");
       expect(snapshot.paragraphs.map(({ text }) => text)).toEqual(["EXT. FIELD - DAY", "Wind."]);
       expect(snapshot.operations.map(({ payload }) => payload.kind)).toEqual(["import"]);
+      expect(snapshot.titlePage).toEqual([]);
+    } finally {
+      project.destroy();
+    }
+  });
+
+  it("keeps an imported title page until a new document replaces it", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const titlePage = [{ text: "by", alignment: "Center" }, { text: "Ana" }];
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId: `import-title-page-${crypto.randomUUID()}`,
+      initialTitle: "Pilot",
+      initialParagraphs: [{ id: "action-1", type: "action", text: "Wind." }],
+      initialTitlePage: titlePage,
+    });
+    try {
+      expect(project.snapshot().titlePage).toEqual(titlePage);
+      await project.replaceDocument("Second", [{ id: "action-2", type: "action", text: "Rain." }]);
+      expect(project.snapshot().titlePage).toEqual([]);
+      await project.replaceDocument(
+        "Third",
+        [{ id: "a", type: "action", text: "Hail." }],
+        "import",
+        { titlePage },
+      );
+      project.createDocument("Blank");
+      expect(project.snapshot().titlePage).toEqual([]);
+    } finally {
+      project.destroy();
+    }
+  });
+
+  it("opens an imported script with its notes as signed comments (#457)", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId: `import-notes-${crypto.randomUUID()}`,
+      initialParagraphs: [{ id: "action-1", type: "action" as const, text: "She waits." }],
+      initialNotes: [
+        { paragraphId: "action-1", start: 4, end: 9, quote: "waits", body: "Cut this line?" },
+      ],
+    });
+    try {
+      const snapshot = project.snapshot();
+      expect(snapshot.annotations.map(({ payload, author }) => ({ ...payload, author }))).toEqual([
+        expect.objectContaining({
+          paragraphId: "action-1",
+          kind: "comment",
+          start: 4,
+          end: 9,
+          quote: "waits",
+          body: "Cut this line?",
+          author: expect.objectContaining({ id: identity.id }),
+        }),
+      ]);
+      expect(snapshot.operations.map(({ payload }) => payload.kind)).toEqual([
+        "import",
+        "annotate",
+      ]);
+      expect(await project.audit()).toEqual(expect.objectContaining({ failed: 0 }));
     } finally {
       project.destroy();
     }
@@ -242,6 +302,47 @@ describe("LocalProject.deleteParagraph", () => {
       expect(snapshot.annotations.map(({ payload }) => payload.quote)).toEqual(["We need"]);
     } finally {
       project.destroy();
+    }
+  });
+});
+
+describe("LocalProject scene numbers", () => {
+  it("keeps imported scene numbers across a reopen, new scenes, and export", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `scene-numbers-${crypto.randomUUID()}`;
+    const imported = parseFdx(`<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Number="12" Type="Scene Heading"><Text>INT. DEPOT - DAY</Text></Paragraph>
+<Paragraph Type="Action"><Text>Trains idle.</Text></Paragraph>
+<Paragraph Number="12A" Type="Scene Heading"><Text>INT. STATION - NIGHT</Text></Paragraph>
+</Content></FinalDraft>`);
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId,
+      initialParagraphs: imported,
+    });
+    try {
+      await project.insertParagraph(imported[1].id, "scene-heading");
+    } finally {
+      project.destroy();
+    }
+
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
+    try {
+      const paragraphs = reopened.snapshot().paragraphs;
+      expect(paragraphs.map(({ type, sceneNumber }) => ({ type, sceneNumber }))).toEqual([
+        { type: "scene-heading", sceneNumber: "12" },
+        { type: "action", sceneNumber: undefined },
+        { type: "scene-heading", sceneNumber: undefined },
+        { type: "scene-heading", sceneNumber: "12A" },
+      ]);
+      const exported = parseFdx(serializeFdx(paragraphs));
+      expect(exported.map(({ sceneNumber }) => sceneNumber)).toEqual([
+        "12",
+        undefined,
+        undefined,
+        "12A",
+      ]);
+    } finally {
+      reopened.destroy();
     }
   });
 });

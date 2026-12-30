@@ -3,7 +3,7 @@ import { useSceneDrag } from "../hooks/useSceneDrag";
 import { useSceneKeyboardMove } from "../hooks/useSceneKeyboardMove";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import type { LocalProject } from "../lib/project";
-import { sceneLabel } from "../lib/scene_label";
+import { sceneLabel, sceneListNumber } from "../lib/scene_label";
 
 const scrollToParagraph = (paragraphId: string) =>
   document
@@ -26,9 +26,13 @@ export function SceneList({
   const drag = useSceneDrag(project, scenes);
   const keyboardMove = useSceneKeyboardMove(project, scenes);
   const instructionsId = useId();
+  const numbered = scenes.some((scene) => scene.sceneNumber);
 
   return (
-    <nav className="scene-list" aria-label="Scenes">
+    <nav
+      className={numbered ? "scene-list scene-list--numbered" : "scene-list"}
+      aria-label="Scenes"
+    >
       {scenes.map((scene, index) => (
         <div className="scene-list-item" key={scene.id}>
           {drag.showsIndicatorBefore(scene.id) && <DropIndicator />}
@@ -53,7 +57,7 @@ export function SceneList({
               onPick?.(scene.id);
             }}
           >
-            <span>{String(index + 1).padStart(2, "0")}</span>
+            <span>{sceneListNumber(scene, index, numbered)}</span>
             {sceneLabel(scene, index)}
             {scene.sceneTitle && <small className="scene-list-title">{scene.sceneTitle}</small>}
             {scene.sceneSummary && (
