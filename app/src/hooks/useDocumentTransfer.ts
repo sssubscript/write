@@ -3,7 +3,7 @@ import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import { downloadBlob } from "../lib/download";
 import { exportFilename } from "../lib/export_filename";
-import { parseFdx, type ScreenplayParagraph, serializeFdx } from "../lib/fdx";
+import { decodeFdx, parseFdx, type ScreenplayParagraph, serializeFdx } from "../lib/fdx";
 import type { DeviceIdentity } from "../lib/identity";
 import type { LocalProject, ProjectSnapshot } from "../lib/project";
 import { useFeedbackUpload } from "./useFeedbackUpload";
@@ -31,7 +31,7 @@ export function useDocumentTransfer(options: {
   // Import into a new script so the open draft, its notes, and its saved versions are kept.
   const importFile = async (file: File) => {
     if (!project) return;
-    const paragraphs = parseFdx(await file.text());
+    const paragraphs = parseFdx(decodeFdx(await file.arrayBuffer()));
     if (!paragraphs.length)
       throw new Error("The Final Draft file contains no screenplay paragraphs.");
     options.openImportedScript(importTitle(file), paragraphs);

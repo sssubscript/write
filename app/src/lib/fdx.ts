@@ -88,6 +88,50 @@ function contentParagraphs(element: Element): Element[] {
   return dual.flatMap((block) => childrenNamed(block, "paragraph"));
 }
 
+const xmlEncoding = /^<\?xml\s[^>]*?\bencoding\s*=\s*["']([A-Za-z][\w.:-]*)["']/;
+
+function sniffedEncoding(bytes: Uint8Array): { encoding: string; declared: boolean } {
+  const [a, b, c] = bytes;
+  if (a === 0xef && b === 0xbb && c === 0xbf) return { encoding: "utf-8", declared: false };
+  if (a === 0xff && b === 0xfe) return { encoding: "utf-16le", declared: false };
+  if (a === 0xfe && b === 0xff) return { encoding: "utf-16be", declared: false };
+  // UTF-16 without a byte order mark starts with "<" as two bytes.
+  if (a === 0x3c && b === 0x00) return { encoding: "utf-16le", declared: false };
+  if (a === 0x00 && b === 0x3c) return { encoding: "utf-16be", declared: false };
+  // Every other encoding XML allows keeps the declaration ASCII-readable.
+  const prologue = String.fromCharCode(...bytes.subarray(0, 256));
+  const declaredEncoding = xmlEncoding.exec(prologue)?.[1];
+  // A UTF-16 declaration on single-byte text is wrong; treat it as the UTF-8 default.
+  if (!declaredEncoding || /^utf-?16/i.test(declaredEncoding))
+    return { encoding: "utf-8", declared: false };
+  return { encoding: declaredEncoding, declared: true };
+}
+
+/**
+ * Decodes a Final Draft file's bytes the way an XML parser would: a byte order mark wins,
+ * then the XML declaration's `encoding`, then UTF-8. Throws rather than returning text with
+ * replacement characters when the encoding is unsupported or the bytes do not match it.
+ */
+export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const { encoding, declared } = sniffedEncoding(bytes);
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(encoding, { fatal: true });
+  } catch {
+    throw new Error(`This Final Draft file uses an unsupported text encoding (${encoding}).`);
+  }
+  try {
+    return decoder.decode(bytes);
+  } catch {
+    throw new Error(
+      declared
+        ? `This Final Draft file is not valid ${encoding} text.`
+        : "This Final Draft file is not valid UTF-8 text. If it uses another encoding, declare it in the file's XML declaration.",
+    );
+  }
+}
+
 export function parseFdx(xml: string): ScreenplayParagraph[] {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (

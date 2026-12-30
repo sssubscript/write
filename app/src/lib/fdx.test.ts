@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blankParagraph,
   cycleParagraphType,
+  decodeFdx,
   nextParagraphType,
   parseFdx,
   serializeFdx,
@@ -106,5 +107,58 @@ describe("FDX document model", () => {
 
   it("creates an empty screenplay element without an imported document", () => {
     expect(blankParagraph()).toMatchObject({ type: "scene-heading", text: "" });
+  });
+});
+
+describe("FDX byte decoding", () => {
+  const script = (declaration: string) =>
+    `${declaration}<FinalDraft DocumentType="Script" Version="1"><Content><Paragraph Type="Action"><Text>Café crème — “ok”</Text></Paragraph></Content></FinalDraft>`;
+  const singleByte = (text: string, extra: Record<string, number> = {}) =>
+    Uint8Array.from(text, (char) => extra[char] ?? char.charCodeAt(0));
+  const utf16 = (text: string, littleEndian: boolean) => {
+    const bytes = new Uint8Array(text.length * 2);
+    const view = new DataView(bytes.buffer);
+    for (let index = 0; index < text.length; index++)
+      view.setUint16(index * 2, text.charCodeAt(index), littleEndian);
+    return bytes;
+  };
+  const actionText = (bytes: Uint8Array) => parseFdx(decodeFdx(bytes))[0].text;
+
+  it("decodes the encoding named in the XML declaration", () => {
+    const latin1 = script(`<?xml version="1.0" encoding="ISO-8859-1"?>`).replace(/ — “ok”/, "");
+    expect(actionText(singleByte(latin1))).toBe("Café crème");
+    // Node's windows-1252 decoder maps 0x80-0x9F like Latin-1, so stick to shared letters.
+    const cp1252 = script(`<?xml version='1.0' encoding='windows-1252' standalone='yes'?>`);
+    expect(actionText(singleByte(cp1252.replace(/ — “ok”/, "")))).toBe("Café crème");
+  });
+
+  it("defaults to UTF-8 and lets a byte order mark override the declaration", () => {
+    const encoder = new TextEncoder();
+    expect(actionText(encoder.encode(script("")))).toBe("Café crème — “ok”");
+    expect(actionText(encoder.encode(script(`<?xml version="1.0" encoding="UTF-8"?>`)))).toBe(
+      "Café crème — “ok”",
+    );
+    const withBom = encoder.encode(
+      `\uFEFF${script(`<?xml version="1.0" encoding="ISO-8859-1"?>`)}`,
+    );
+    expect(actionText(withBom)).toBe("Café crème — “ok”");
+    const declared16 = script(`<?xml version="1.0" encoding="UTF-16"?>`);
+    expect(actionText(utf16(`\uFEFF${declared16}`, true))).toBe("Café crème — “ok”");
+    expect(actionText(utf16(`\uFEFF${declared16}`, false))).toBe("Café crème — “ok”");
+    expect(actionText(utf16(declared16, true))).toBe("Café crème — “ok”");
+    expect(actionText(encoder.encode(declared16))).toBe("Café crème — “ok”");
+    expect(actionText(encoder.encode(script("")).buffer as ArrayBuffer)).toBe("Café crème — “ok”");
+  });
+
+  it("rejects bytes it cannot decode instead of importing replacement characters", () => {
+    const latin1 = singleByte(script("").replace(/ — “ok”/, ""));
+    expect(() => decodeFdx(latin1)).toThrow("not valid UTF-8 text");
+    const declaredUtf8 = singleByte(
+      script(`<?xml version="1.0" encoding="utf-8"?>`).replace(/ — “ok”/, ""),
+    );
+    expect(() => decodeFdx(declaredUtf8)).toThrow("not valid utf-8 text");
+    expect(() =>
+      decodeFdx(new TextEncoder().encode(script(`<?xml version="1.0" encoding="x-made-up"?>`))),
+    ).toThrow("unsupported text encoding (x-made-up)");
   });
 });
