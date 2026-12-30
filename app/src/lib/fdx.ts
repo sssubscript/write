@@ -17,6 +17,10 @@ export type ScreenplayParagraph = {
    * Kept as written so locked and lettered numbers survive a round trip; absent when unnumbered.
    */
   sceneNumber?: string;
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
 };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
@@ -158,20 +162,39 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
     .map((element) => {
       const type =
         typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
-      const paragraph: ScreenplayParagraph = {
-        id: id(),
-        type,
-        text:
-          Array.from(element.children)
-            .filter((child) => child.localName.toLowerCase() === "text")
-            .map((child) => child.textContent || "")
-            .join("") || directText(element),
-      };
-      const sceneNumber = type === "scene-heading" ? element.getAttribute("Number")?.trim() : "";
-      if (sceneNumber) paragraph.sceneNumber = sceneNumber;
-      return paragraph;
+      const paragraph: ScreenplayParagraph = { id: id(), type, text: paragraphText(element) };
+      return type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph;
     })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+}
+
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/**
+ * A scene heading's `Number` and the title and summary in its <SceneProperties>, leaving out
+ * empty ones.
+ */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneNumber" | "sceneTitle" | "sceneSummary"> {
+  const number = heading.getAttribute("Number")?.trim();
+  const numbered = number ? { sceneNumber: number } : {};
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return numbered;
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return {
+    ...numbered,
+    ...(title && { sceneTitle: title }),
+    ...(summary && { sceneSummary: summary }),
+  };
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -214,11 +237,27 @@ const numberAttribute = (paragraph: ScreenplayParagraph) =>
     ? ` Number="${escapeXml(paragraph.sceneNumber)}"`
     : "";
 
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
+
 export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
+        `    <Paragraph${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;

@@ -234,3 +234,32 @@ describe("SceneList scene numbers", () => {
     ).toEqual(["12", "", "12A"]);
   });
 });
+
+describe("SceneList scene details", () => {
+  it("shows a scene's Final Draft title and summary under its heading", () => {
+    act(() =>
+      root.render(
+        <SceneList
+          project={null}
+          isHistoryPreview={false}
+          scenes={[
+            {
+              id: "station",
+              type: "scene-heading",
+              text: "INT. STATION - NIGHT",
+              sceneTitle: "Arrival",
+              sceneSummary: "Maya reaches the station.",
+            },
+            { id: "yard", type: "scene-heading", text: "EXT. YARD" },
+          ]}
+        />,
+      ),
+    );
+
+    expect(button("station").querySelector(".scene-list-title")?.textContent).toBe("Arrival");
+    expect(button("station").querySelector(".scene-list-summary")?.textContent).toBe(
+      "Maya reaches the station.",
+    );
+    expect(button("yard").querySelector(".scene-list-title, .scene-list-summary")).toBeNull();
+  });
+});

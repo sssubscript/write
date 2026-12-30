@@ -59,6 +59,10 @@ export function SceneList({
           >
             <span>{sceneListNumber(scene, index, numbered)}</span>
             {sceneLabel(scene, index)}
+            {scene.sceneTitle && <small className="scene-list-title">{scene.sceneTitle}</small>}
+            {scene.sceneSummary && (
+              <small className="scene-list-summary">{scene.sceneSummary}</small>
+            )}
           </button>
         </div>
       ))}

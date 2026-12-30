@@ -115,6 +115,11 @@ export const updateParagraphText = (
   return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
+/** Where a scene heading's map keeps its Final Draft scene number (#455), title and summary (#461). */
+export const SCENE_NUMBER_FIELD = "sceneNumber";
+export const SCENE_TITLE_FIELD = "sceneTitle";
+export const SCENE_SUMMARY_FIELD = "sceneSummary";
+
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
@@ -122,8 +127,39 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
-  if (paragraph.sceneNumber) map.set("sceneNumber", paragraph.sceneNumber);
+  if (paragraph.sceneNumber) map.set(SCENE_NUMBER_FIELD, paragraph.sceneNumber);
+  if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
+  if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
   return map;
+};
+
+/** Gives a paragraph map `paragraph`'s scene number, title and summary, removing ones it lacks. */
+export const updateSceneDetails = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  for (const [field, value] of [
+    [SCENE_NUMBER_FIELD, paragraph.sceneNumber],
+    [SCENE_TITLE_FIELD, paragraph.sceneTitle],
+    [SCENE_SUMMARY_FIELD, paragraph.sceneSummary],
+  ] as const) {
+    if (value) {
+      if (map.get(field) !== value) map.set(field, value);
+    } else if (map.has(field)) map.delete(field);
+  }
+};
+
+const optionalString = (map: Y.Map<unknown>, field: string) => {
+  const value = map.get(field);
+  return typeof value === "string" && value ? value : undefined;
+};
+
+const sceneDetails = (paragraph: Y.Map<unknown>) => {
+  const sceneNumber = optionalString(paragraph, SCENE_NUMBER_FIELD);
+  const sceneTitle = optionalString(paragraph, SCENE_TITLE_FIELD);
+  const sceneSummary = optionalString(paragraph, SCENE_SUMMARY_FIELD);
+  return {
+    ...(sceneNumber && { sceneNumber }),
+    ...(sceneTitle && { sceneTitle }),
+    ...(sceneSummary && { sceneSummary }),
+  };
 };
 
 /** The pending edit to sign, or null when nothing changed since the paragraph was last committed. */
@@ -136,13 +172,9 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
-  const read: ScreenplayParagraph = {
-    id: String(paragraph.get("id") || crypto.randomUUID()),
-    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-    text: paragraphText(paragraph),
-  };
-  const sceneNumber = paragraph.get("sceneNumber");
-  if (typeof sceneNumber === "string" && sceneNumber) read.sceneNumber = sceneNumber;
-  return read;
-};
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
+  id: String(paragraph.get("id") || crypto.randomUUID()),
+  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+  text: paragraphText(paragraph),
+  ...sceneDetails(paragraph),
+});
