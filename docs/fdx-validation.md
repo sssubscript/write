@@ -64,7 +64,7 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
 | `<ScriptNote>` | Imported as a Comment note on the text run after it, kept out of the text; Write notes are exported as `<ScriptNote>` before the text they mark | Supported ([#457](https://github.com/sssubscript/write/issues/457)) |
 | `<Revisions>`, run `RevisionID`, `<DeletedText>` | Dropped; only current text is imported | [#458](https://github.com/sssubscript/write/issues/458) |
-| `<LockedPages>` | Dropped | [#459](https://github.com/sssubscript/write/issues/459) |
+| `<LockedPages>` | Each lock is kept on the paragraph its `Position` falls in. Pages start at their locks and show the locked numbers, with A-pages for overflow. Exported with recomputed positions (#459) | Supported |
 | `StartsNewPage`, `Alignment`, spacing and indents | Dropped | [#460](https://github.com/sssubscript/write/issues/460) |
 | `<SceneProperties>` (title, summary, color, arc beats) | Kept out of the text, not imported | [#461](https://github.com/sssubscript/write/issues/461) |
 | `<ElementSettings>`, `<PageLayout>`, `<HeaderAndFooter>`, `<SmartType>`, `<Cast>`, `<Macros>`, outlines, tags, navigator and window state | Ignored on import; not written on export, so Final Draft uses its own defaults | Not needed for the script text |
