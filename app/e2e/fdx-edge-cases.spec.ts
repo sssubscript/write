@@ -111,10 +111,9 @@ test.describe("FDX import and export edge cases", () => {
     await page.getByRole("tab", { name: /Scenes/ }).click();
     const scenes = page.getByRole("navigation", { name: "Scenes" });
     await expect(scenes).toContainText("INT. KITCHEN - DAY");
-    // Scene summaries belong in the Scenes list (#461), never in the screenplay text.
-    const screenplay = page.locator(".page-wrap");
+    // Scene summaries show in the Scenes sidebar (#468), but never in the script itself.
     for (const metadata of ["Scene summary here", "Second summary"]) {
-      await expect(screenplay).not.toContainText(metadata);
+      await expect(page.locator(".screenplay-page")).not.toContainText(metadata);
     }
     for (const metadata of ["Maya learns the truth", "Private note"]) {
       await expect(page.locator("body")).not.toContainText(metadata);

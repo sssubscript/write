@@ -55,6 +55,33 @@ describe("LocalProject.open", () => {
       expect(snapshot.title).toBe("Pilot");
       expect(snapshot.paragraphs.map(({ text }) => text)).toEqual(["EXT. FIELD - DAY", "Wind."]);
       expect(snapshot.operations.map(({ payload }) => payload.kind)).toEqual(["import"]);
+      expect(snapshot.titlePage).toEqual([]);
+    } finally {
+      project.destroy();
+    }
+  });
+
+  it("keeps an imported title page until a new document replaces it", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const titlePage = [{ text: "by", alignment: "Center" }, { text: "Ana" }];
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId: `import-title-page-${crypto.randomUUID()}`,
+      initialTitle: "Pilot",
+      initialParagraphs: [{ id: "action-1", type: "action", text: "Wind." }],
+      initialTitlePage: titlePage,
+    });
+    try {
+      expect(project.snapshot().titlePage).toEqual(titlePage);
+      await project.replaceDocument("Second", [{ id: "action-2", type: "action", text: "Rain." }]);
+      expect(project.snapshot().titlePage).toEqual([]);
+      await project.replaceDocument(
+        "Third",
+        [{ id: "a", type: "action", text: "Hail." }],
+        "import",
+        titlePage,
+      );
+      project.createDocument("Blank");
+      expect(project.snapshot().titlePage).toEqual([]);
     } finally {
       project.destroy();
     }

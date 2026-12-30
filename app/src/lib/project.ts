@@ -3,6 +3,7 @@ import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicat
 import type { WriteConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
 import { blankParagraph } from "./fdx";
+import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
@@ -106,6 +107,8 @@ export interface OpenOptions {
   initialTitle?: string;
   /** Paragraphs an empty project starts with, recorded as an import. */
   initialParagraphs?: ScreenplayParagraph[];
+  /** Title page text kept from the import that gave `initialParagraphs`. */
+  initialTitlePage?: TitlePageLine[];
   /**
    * Whether an empty project gets a document of its own (default true). A script joining a share
    * room starts empty and takes the room's document, instead of a blank document of its own that
@@ -226,6 +229,7 @@ export class LocalProject {
       projectId = "local-draft",
       initialTitle = "Untitled screenplay",
       initialParagraphs,
+      initialTitlePage = [],
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
@@ -236,15 +240,19 @@ export class LocalProject {
       project.migrateParagraphText();
       project.migrateParagraphOrder();
       await project.annotationRepair.run();
-      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs);
+      if (seedEmpty) await project.seedIfEmpty(initialTitle, initialParagraphs, initialTitlePage);
       return project;
     });
   }
 
   /** Starts a new script in a project that has none, from `paragraphs` when there are any. */
-  private async seedIfEmpty(title: string, paragraphs: ScreenplayParagraph[] | undefined) {
+  private async seedIfEmpty(
+    title: string,
+    paragraphs: ScreenplayParagraph[] | undefined,
+    titlePage: TitlePageLine[],
+  ) {
     if (this.paragraphStore.length > 0) return;
-    if (paragraphs?.length) await this.replaceDocument(title, paragraphs);
+    if (paragraphs?.length) await this.replaceDocument(title, paragraphs, "import", titlePage);
     else this.createDocument(title);
   }
 
@@ -329,6 +337,7 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
+    titlePage: TitlePageLine[] = [],
   ) {
     const documentId = crypto.randomUUID();
     const operation = await this.sign({
@@ -341,6 +350,8 @@ export class LocalProject {
       this.meta.set("title", title);
       this.meta.delete("logline");
       this.meta.delete("genres");
+      if (titlePage.length) this.meta.set("titlePage", storedTitlePage(titlePage));
+      else this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       this.paragraphStore.delete(0, this.paragraphStore.length);
@@ -364,6 +375,7 @@ export class LocalProject {
       this.meta.set("title", savedTitle(title));
       this.meta.delete("logline");
       this.meta.delete("genres");
+      this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
       this.paragraphStore.delete(0, this.paragraphStore.length);

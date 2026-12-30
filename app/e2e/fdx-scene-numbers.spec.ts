@@ -33,10 +33,10 @@ const marginNumbers = (page: Page) =>
 const exportedNumbers = (page: Page, xml: string) =>
   page.evaluate((source) => {
     const document = new DOMParser().parseFromString(source, "application/xml");
-    return Array.from(document.querySelectorAll("Content > Paragraph"), (paragraph) => [
-      paragraph.getAttribute("Type"),
-      paragraph.getAttribute("Number"),
-    ]);
+    return Array.from(
+      document.querySelectorAll("FinalDraft > Content > Paragraph"),
+      (paragraph) => [paragraph.getAttribute("Type"), paragraph.getAttribute("Number")],
+    );
   }, xml);
 
 test.describe("FDX scene numbers", () => {
@@ -79,7 +79,9 @@ test.describe("FDX scene numbers", () => {
     ]);
 
     await importFdx(page, "Reimported.fdx", exported.xml);
-    await expect(page.getByLabel("Screenplay title")).toHaveValue("Reimported");
+    // The exported title page names the re-imported script, so wait for it as a third script.
+    await expect(page.getByRole("tab", { name: /Scripts\s*3/ })).toBeVisible();
+    await expect(page.getByLabel("Screenplay title")).toHaveValue("Numbered");
     await expect.poll(() => sceneListNumbers(page)).toEqual(["12", "", "12A", "13"]);
   });
 });
