@@ -103,7 +103,9 @@ describe("FDX import", () => {
     Object.defineProperty(input, "files", {
       configurable: true,
       // jsdom's File has no text(), so hand the input a minimal file-like object.
-      value: [{ name: "Imported Pilot.fdx", text: async () => fdx }],
+      value: [
+        { name: "Imported Pilot.fdx", arrayBuffer: async () => new TextEncoder().encode(fdx) },
+      ],
     });
     input.dispatchEvent(new Event("change", { bubbles: true }));
 
@@ -179,7 +181,9 @@ describe("analytics bridge", () => {
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", {
       configurable: true,
-      value: [{ name: "Imported Pilot.fdx", text: async () => fdx }],
+      value: [
+        { name: "Imported Pilot.fdx", arrayBuffer: async () => new TextEncoder().encode(fdx) },
+      ],
     });
     input.dispatchEvent(new Event("change", { bubbles: true }));
     await waitFor(
@@ -200,8 +204,12 @@ describe("Final Draft import", () => {
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", {
       configurable: true,
-      // jsdom's File lacks text(), which the import reads the file with.
-      value: [Object.assign(new File([contents], "bad.fdx"), { text: async () => contents })],
+      // Return the bytes directly rather than rely on jsdom's File, which the import reads.
+      value: [
+        Object.assign(new File([contents], "bad.fdx"), {
+          arrayBuffer: async () => new TextEncoder().encode(contents),
+        }),
+      ],
     });
     input.dispatchEvent(new Event("change", { bubbles: true }));
     return waitFor(() => host.querySelector<HTMLElement>(".import-error"));
