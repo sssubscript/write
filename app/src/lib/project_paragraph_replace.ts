@@ -6,6 +6,7 @@ import {
   updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
+  updateYTextStyles,
   writeParagraphLayout,
   writeRevisionRuns,
 } from "./project_document";
@@ -27,9 +28,12 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   updateLockedPage(kept, paragraph);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
-  writeParagraphLayout(kept, paragraph);
   const text = kept.get("text");
-  if (text instanceof Y.Text) writeRevisionRuns(text, paragraph.revisions);
+  if (text instanceof Y.Text) {
+    updateYTextStyles(text, paragraph.styles);
+    writeRevisionRuns(text, paragraph.revisions);
+  }
+  writeParagraphLayout(kept, paragraph);
   updateSceneDetails(kept, paragraph);
   return kept;
 };

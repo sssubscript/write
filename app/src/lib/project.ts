@@ -27,6 +27,8 @@ import {
   writeRevisionSets,
 } from "./project_details";
 import {
+  carryJoinedRevisions,
+  carryJoinedStyles,
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
@@ -479,12 +481,23 @@ export class LocalProject {
     if (!changesParagraphText(this.paragraphById(id), text))
       return this.deleteParagraph(join.paragraphId);
     this.updateParagraph(id, text, replaced);
+    this.carryJoinedStyles(id, join);
     this.pendingEdits.join(id, join);
     const [previous] = await Promise.all([
       this.deleteParagraph(join.paragraphId, { keepAnnotations: true }),
       this.commitParagraph(id),
     ]);
     return previous;
+  }
+
+  private carryJoinedStyles(id: string, join: ParagraphJoin) {
+    const target = this.paragraphById(id);
+    const source = this.paragraphById(join.paragraphId);
+    if (!target || !source) return;
+    this.doc.transact(() => {
+      carryJoinedStyles(target, source, join);
+      carryJoinedRevisions(target, source, join);
+    }, localOrigin);
   }
 
   /**
