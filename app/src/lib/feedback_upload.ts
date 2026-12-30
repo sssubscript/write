@@ -26,7 +26,10 @@ const feedbackForm = (document: FeedbackDocument) => {
   for (const genre of document.genres) body.append("categories[]", genre);
   body.append(
     "file",
-    new Blob([serializeFdx(document.paragraphs, { title: document.title, lines: document.titlePage })], { type: "application/vnd.finaldraft" }),
+    new Blob(
+      [serializeFdx(document.paragraphs, { title: document.title, lines: document.titlePage })],
+      { type: "application/vnd.finaldraft" },
+    ),
     exportFilename(document.title, "fdx"),
   );
   return body;

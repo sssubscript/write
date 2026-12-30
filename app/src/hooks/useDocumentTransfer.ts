@@ -48,7 +48,10 @@ export function useDocumentTransfer(options: {
   };
 
   const exportFile = () => {
-    const blob = new Blob([serializeFdx(snapshot.paragraphs, { title: snapshot.title, lines: snapshot.titlePage })], { type: "application/xml" });
+    const blob = new Blob(
+      [serializeFdx(snapshot.paragraphs, { title: snapshot.title, lines: snapshot.titlePage })],
+      { type: "application/xml" },
+    );
     downloadBlob(blob, exportFilename(snapshot.title, "fdx"));
     analytics.track("document exported", { format: "fdx" });
   };

@@ -74,6 +74,47 @@ test("takes the title from the file name and updates the Scenes sidebar", async 
   await expect(page.getByRole("tab", { name: /Scenes/ })).toContainText("2");
 });
 
+test("takes the title from the title page and exports the title page back (#454)", async ({
+  page,
+}) => {
+  const titlePage = `<TitlePage><Content>
+    <Paragraph Alignment="Center" Type="Text"><Text>The Tragedy of</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>King Richard the Third</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>by</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>William Shakespeare</Text></Paragraph>
+  </Content></TitlePage>`;
+  const xml = fdxDocument([{ type: "Action", text: "Now is the winter." }]).replace(
+    "</FinalDraft>",
+    `${titlePage}</FinalDraft>`,
+  );
+  await importFdx(page, "richard3.fdx", xml);
+
+  const titleInput = page.getByLabel("Screenplay title");
+  await expect(titleInput).toHaveValue("The Tragedy of King Richard the Third");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "action", text: "Now is the winter." }]);
+
+  await titleInput.fill("Richard III");
+  await titleInput.press("Enter");
+  await expect(titleInput).toHaveValue("Richard III");
+
+  const exported = await exportFdx(page);
+  const lines = await page.evaluate(
+    (source) =>
+      Array.from(
+        new DOMParser()
+          .parseFromString(source, "application/xml")
+          .querySelectorAll("FinalDraft > TitlePage > Content > Paragraph"),
+      ).map((paragraph) => paragraph.textContent),
+    exported.xml,
+  );
+  expect(lines).toEqual(["Richard III", "by", "William Shakespeare"]);
+  expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+    { type: "Action", text: "Now is the winter." },
+  ]);
+});
+
 for (const { title, filename } of [
   { title: "Amélie à Paris", filename: "Amélie-à-Paris.fdx" },
   { title: "東京物語", filename: "東京物語.fdx" },
