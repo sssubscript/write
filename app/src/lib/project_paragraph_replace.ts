@@ -5,6 +5,7 @@ import {
   mapParagraph,
   migrateParagraphTextToYText,
   updateParagraphText,
+  updateSceneDetails,
   writeDeletedRuns,
   writeRevisionRuns,
 } from "./project_document";
@@ -20,7 +21,7 @@ const paragraphsById = (store: ParagraphStore) => {
   return byId;
 };
 
-/** Gives a kept paragraph map the type and the text differences of `paragraph`. */
+/** Gives a kept paragraph map the type, text differences, and scene details of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
   migrateParagraphTextToYText(kept);
@@ -28,6 +29,7 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   const text = kept.get("text");
   if (text instanceof Y.Text) writeRevisionRuns(text, paragraph.revisions);
   writeDeletedRuns(kept, paragraph.deletions);
+  updateSceneDetails(kept, paragraph);
   return kept;
 };
 

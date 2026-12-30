@@ -81,6 +81,62 @@ describe("FDX document model", () => {
     ]);
   });
 
+  it("imports scene titles and summaries from scene properties", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Scene Heading"><SceneProperties Color="#FFFF00" Title=" Arrival "><SceneArcBeats><CharacterArcBeat Name="MAYA"><Paragraph><Text>Arc beat</Text></Paragraph></CharacterArcBeat></SceneArcBeats><Summary><Paragraph><Text>Maya reaches </Text><Text Style="Bold">the station</Text><Text>.</Text></Paragraph><Paragraph><Text>Nobody waits.</Text></Paragraph></Summary></SceneProperties><Text>INT. STATION - NIGHT</Text></Paragraph>
+<Paragraph Type="Scene Heading"><SceneProperties Title=""><Summary><Paragraph><Text>  </Text></Paragraph></Summary></SceneProperties><Text>EXT. PLATFORM - NIGHT</Text></Paragraph>
+<Paragraph Type="Action"><SceneProperties Title="Not a scene"/><Text>A train.</Text></Paragraph>
+</Content></FinalDraft>`;
+
+    const [arrival, platform, action] = parseFdx(xml);
+    expect(arrival).toMatchObject({
+      type: "scene-heading",
+      text: "INT. STATION - NIGHT",
+      sceneTitle: "Arrival",
+      sceneSummary: "Maya reaches the station.\nNobody waits.",
+    });
+    expect(platform).not.toHaveProperty("sceneTitle");
+    expect(platform).not.toHaveProperty("sceneSummary");
+    expect(action).not.toHaveProperty("sceneTitle");
+  });
+
+  it("exports scene titles and summaries as scene properties that import again", () => {
+    const paragraphs = [
+      {
+        id: "s1",
+        type: "scene-heading" as const,
+        text: "INT. STATION - NIGHT",
+        sceneTitle: 'Arrival & "departure"',
+        sceneSummary: "Maya reaches <the> station.\nNobody waits.",
+      },
+      { id: "s2", type: "scene-heading" as const, text: "EXT. PLATFORM", sceneTitle: "Platform" },
+      { id: "s3", type: "scene-heading" as const, text: "INT. CAB", sceneSummary: "A ride." },
+      { id: "s4", type: "scene-heading" as const, text: "INT. HOME" },
+      { id: "a1", type: "action" as const, text: "Home.", sceneTitle: "Ignored" },
+    ];
+
+    const xml = serializeFdx(paragraphs);
+    expect(xml).toContain(
+      '<SceneProperties Title="Arrival &amp; &quot;departure&quot;"><Summary><Paragraph><Text>Maya reaches &lt;the&gt; station.</Text></Paragraph><Paragraph><Text>Nobody waits.</Text></Paragraph></Summary></SceneProperties><Text>INT. STATION - NIGHT</Text>',
+    );
+    expect(xml).toContain('<SceneProperties Title="Platform"></SceneProperties>');
+    expect(xml).toContain("<SceneProperties><Summary>");
+    expect(xml.match(/<SceneProperties/g)).toHaveLength(3);
+    expect(parseFdx(xml).map(({ id: _, ...rest }) => rest)).toEqual([
+      {
+        type: "scene-heading",
+        text: "INT. STATION - NIGHT",
+        sceneTitle: 'Arrival & "departure"',
+        sceneSummary: "Maya reaches <the> station.\nNobody waits.",
+      },
+      { type: "scene-heading", text: "EXT. PLATFORM", sceneTitle: "Platform" },
+      { type: "scene-heading", text: "INT. CAB", sceneSummary: "A ride." },
+      { type: "scene-heading", text: "INT. HOME" },
+      { type: "action", text: "Home." },
+    ]);
+  });
+
   it("exports a Final Draft document that round-trips text and element types", () => {
     const paragraphs = parseFdx(document);
     const withoutIds = (items: typeof paragraphs) =>
