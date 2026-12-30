@@ -305,7 +305,7 @@ describe("FDX revision sets", () => {
 
   it("round-trips revision sets and per-run revision ids through export", () => {
     const imported = parseFdxDocument(revisedDocument);
-    const xml = serializeFdx(imported.paragraphs, imported.revisions);
+    const xml = serializeFdx(imported.paragraphs, undefined, imported.revisions);
 
     expect(xml).toContain(
       '<Text>I </Text><Text RevisionID="2">changed my</Text><Text> mind.</Text>',

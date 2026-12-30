@@ -1,3 +1,5 @@
+import { readTitlePage, serializeTitlePage, type TitlePageLine } from "./fdx_title_page";
+
 export type ParagraphType =
   | "scene-heading"
   | "action"
@@ -28,8 +30,6 @@ export type RevisionSet = { id: string; name: string; mark: string; color: strin
 
 /** A script's revision sets and the one new edits belong to in Final Draft. */
 export type RevisionSets = { activeSet: string | null; sets: RevisionSet[] };
-
-export type FdxDocument = { paragraphs: ScreenplayParagraph[]; revisions: RevisionSets | null };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
   { value: "scene-heading", label: "Scene heading" },
@@ -149,11 +149,22 @@ export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
   }
 }
 
+/** A parsed Final Draft file: its paragraphs, the title and the rest of its title page, and its revision sets. */
+export type FdxDocument = {
+  paragraphs: ScreenplayParagraph[];
+  /** The title the title page names, or null when it has none. */
+  title: string | null;
+  /** The title page text after the title. */
+  titlePage: TitlePageLine[];
+  /** The revision sets the file defines, or null when it has none. */
+  revisions: RevisionSets | null;
+};
+
 export function parseFdx(xml: string): ScreenplayParagraph[] {
   return parseFdxDocument(xml).paragraphs;
 }
 
-/** A Final Draft file's paragraphs and its revision sets. */
+/** A Final Draft file's paragraphs, title page and revision sets. */
 export function parseFdxDocument(xml: string): FdxDocument {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (
@@ -164,13 +175,21 @@ export function parseFdxDocument(xml: string): FdxDocument {
   }
 
   const root = document.documentElement;
+  const { title, lines } = readTitlePage(root);
   const content = childrenNamed(root, "content")[0];
   const revisions = parseRevisionSets(childrenNamed(root, "revisions")[0]);
-  if (!content) return { paragraphs: [], revisions };
+  return {
+    paragraphs: content ? readParagraphs(content) : [],
+    title,
+    titlePage: lines,
+    revisions,
+  };
+}
 
+function readParagraphs(content: Element): ScreenplayParagraph[] {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  const paragraphs = Array.from(content.children)
+  return Array.from(content.children)
     .flatMap(contentParagraphs)
     .map((element) => {
       const paragraph = parseParagraph(element);
@@ -179,7 +198,6 @@ export function parseFdxDocument(xml: string): FdxDocument {
         : paragraph;
     })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
-  return { paragraphs, revisions };
 }
 
 function parseParagraph(element: Element): ScreenplayParagraph {
@@ -327,14 +345,21 @@ function serializeRevisionSets(revisions: RevisionSets | null | undefined) {
   return `  <Revisions${active}>\n${sets}  </Revisions>\n`;
 }
 
-export function serializeFdx(paragraphs: ScreenplayParagraph[], revisions?: RevisionSets | null) {
+/** The title page an export writes: the script's title, then the rest kept from an import. */
+export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
+
+export function serializeFdx(
+  paragraphs: ScreenplayParagraph[],
+  titlePage?: ExportTitlePage,
+  revisions?: RevisionSets | null,
+) {
   const body = paragraphs
     .map(
       (paragraph) =>
         `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${textRuns(paragraph)}</Paragraph>`,
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${serializeRevisionSets(revisions)}</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeRevisionSets(revisions)}</FinalDraft>\n`;
 }
 
 export const blankParagraph = (): ScreenplayParagraph => ({

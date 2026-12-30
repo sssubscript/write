@@ -178,7 +178,7 @@ The selected genres appear as chips next to the title, followed by the logline. 
 - The title and **Edit screenplay details** stay enabled during a preview. Renaming or saving details there changes the live script, not the version you're previewing.
 - **Edit from here** restores the version's text and notes but leaves the current title and details as they are (see [Previewing and restoring a version](#previewing-and-restoring-a-version)).
 
-**Import FDX** opens a new script with no logline or genres, because Write doesn't import FDX metadata (see [Importing and exporting](#importing-and-exporting)). In a shared draft, importing doesn't change the shared script's details, and it doesn't affect a collaborator's open Screenplay details dialog.
+**Import FDX** opens a new script with no logline or genres, because Write doesn't import FDX metadata other than the title page (see [Importing and exporting](#importing-and-exporting)). In a shared draft, importing doesn't change the shared script's details, and it doesn't affect a collaborator's open Screenplay details dialog.
 
 ### Scenes
 
@@ -285,7 +285,7 @@ After a reload, the two tabs' changes combine like this:
 
 Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
 
-**Import FDX opens the file as a new script.** The new script takes its title from the file name. The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
+**Import FDX opens the file as a new script.** The new script takes its title from the file's title page, or from the file name when the title page has no title (see the table below). The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
 
 An import always opens the new script, even in the middle of something else:
 
@@ -300,7 +300,7 @@ What an import keeps and what it drops:
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
 | Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped ([#452](https://github.com/sssubscript/write/issues/452)). |
 | Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side ([#453](https://github.com/sssubscript/write/issues/453)). |
-| Title page | Dropped ([#454](https://github.com/sssubscript/write/issues/454)). |
+| Title page | The title fills the script's title: the first centered lines, up to a blank line or a credit such as "by" or "Written by", joined with spaces. The rest of the title page text (authors, contact, draft date) is kept with the script and written back on export. Write doesn't show it, and its styling is dropped. |
 | Scene numbers | Dropped ([#455](https://github.com/sssubscript/write/issues/455)). |
 | Revisions (revision marks, colors, and sets) | Kept. A revised paragraph shows its revision mark in the right margin, and export writes the revision sets and marks back. Deleted revision text is dropped ([#472](https://github.com/sssubscript/write/issues/472)). |
 | Script notes, scene titles and summaries, locked pages, page breaks and alignment, headers and footers, SmartType lists | Dropped ([#457](https://github.com/sssubscript/write/issues/457), [#461](https://github.com/sssubscript/write/issues/461), [#459](https://github.com/sssubscript/write/issues/459), [#460](https://github.com/sssubscript/write/issues/460)). |
@@ -313,7 +313,7 @@ How the text itself is read:
 - **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
 - **Size.** There is no size limit. A full-length feature of about 2,800 paragraphs imports in under a second, and time grows in step with length. [docs/fdx-validation.md](./docs/fdx-validation.md) records the public scripts Write was tested with, how it compares with the Final Draft format, and the open issues for features it doesn't support yet.
 
-**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds the script's paragraphs, each with its type and plain text, and a title page. The title page has the script's current title, centered, followed by any title page text kept from an import, so a renamed script exports with its new title. A script still called "Untitled screenplay" exports without a title, and with no title page at all when it kept none from an import, so importing the file names it after the file. It has no other metadata (logline, genres), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 

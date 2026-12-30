@@ -74,6 +74,47 @@ test("takes the title from the file name and updates the Scenes sidebar", async 
   await expect(page.getByRole("tab", { name: /Scenes/ })).toContainText("2");
 });
 
+test("takes the title from the title page and exports the title page back (#454)", async ({
+  page,
+}) => {
+  const titlePage = `<TitlePage><Content>
+    <Paragraph Alignment="Center" Type="Text"><Text>The Tragedy of</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>King Richard the Third</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>by</Text></Paragraph>
+    <Paragraph Alignment="Center" Type="Text"><Text>William Shakespeare</Text></Paragraph>
+  </Content></TitlePage>`;
+  const xml = fdxDocument([{ type: "Action", text: "Now is the winter." }]).replace(
+    "</FinalDraft>",
+    `${titlePage}</FinalDraft>`,
+  );
+  await importFdx(page, "richard3.fdx", xml);
+
+  const titleInput = page.getByLabel("Screenplay title");
+  await expect(titleInput).toHaveValue("The Tragedy of King Richard the Third");
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([{ type: "action", text: "Now is the winter." }]);
+
+  await titleInput.fill("Richard III");
+  await titleInput.press("Enter");
+  await expect(titleInput).toHaveValue("Richard III");
+
+  const exported = await exportFdx(page);
+  const lines = await page.evaluate(
+    (source) =>
+      Array.from(
+        new DOMParser()
+          .parseFromString(source, "application/xml")
+          .querySelectorAll("FinalDraft > TitlePage > Content > Paragraph"),
+      ).map((paragraph) => paragraph.textContent),
+    exported.xml,
+  );
+  expect(lines).toEqual(["Richard III", "by", "William Shakespeare"]);
+  expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+    { type: "Action", text: "Now is the winter." },
+  ]);
+});
+
 test("shows imported scene titles and summaries in the Scenes sidebar and exports them", async ({
   page,
 }) => {
@@ -99,13 +140,15 @@ test("shows imported scene titles and summaries in the Scenes sidebar and export
   const exported = await exportFdx(page);
   const properties = await page.evaluate((source) => {
     const document = new DOMParser().parseFromString(source, "application/xml");
-    return Array.from(document.querySelectorAll("Content > Paragraph")).map((element) => {
-      const scene = element.querySelector(":scope > SceneProperties");
-      return {
-        title: scene?.getAttribute("Title") ?? null,
-        summary: scene?.querySelector(":scope > Summary")?.textContent ?? null,
-      };
-    });
+    return Array.from(document.querySelectorAll("FinalDraft > Content > Paragraph")).map(
+      (element) => {
+        const scene = element.querySelector(":scope > SceneProperties");
+        return {
+          title: scene?.getAttribute("Title") ?? null,
+          summary: scene?.querySelector(":scope > Summary")?.textContent ?? null,
+        };
+      },
+    );
   }, exported.xml);
   expect(properties).toEqual([
     { title: "Arrival", summary: "Maya reaches the station." },

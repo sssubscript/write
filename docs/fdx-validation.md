@@ -60,7 +60,7 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Run `Style` (`Bold`, `Italic`, `Underline`, `AllCaps`, …) | Dropped | [#452](https://github.com/sssubscript/write/issues/452) |
 | Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Covered by #452 |
 | `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
-| `<TitlePage>` | Dropped | [#454](https://github.com/sssubscript/write/issues/454) |
+| `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
 | Scene `Number` | Dropped | [#455](https://github.com/sssubscript/write/issues/455) |
 | `<ScriptNote>` | Kept out of the text, not imported as a note | [#457](https://github.com/sssubscript/write/issues/457) |
 | `<Revisions>`, run `RevisionID` | Kept and exported back; revised paragraphs show the set's mark | Supported ([#458](https://github.com/sssubscript/write/issues/458)) |
@@ -86,6 +86,7 @@ Each supported feature maps to tests that fail if it breaks. Unit tests are in [
 | Other types and untyped paragraphs become Action | Unit: "imports other Final Draft element types and untyped paragraphs as Action" |
 | Joined text runs and adornments | Unit: "imports semantic paragraphs, inline runs, and dual dialogue content". E2E: "keeps leading and trailing spaces and joins adornment runs on import" |
 | Only `<Content>` is imported | Unit: "imports only the script body, not the title page, headers, or other sections" |
+| Title page (#454) | Unit: the `FDX title page import` and `FDX title page export` tests, including "round-trips the title and title page through export and import". E2E: "takes the title from the title page and exports the title page back (#454)" |
 | Nested metadata kept out of the text (#440) | Unit: "ignores scene properties and script notes in paragraphs without text". E2E: "ignores scene summaries, arc beats, and script notes in empty paragraphs" |
 | Dual dialogue, bare and wrapped | Unit: the first two `FDX document model` tests. E2E: "imports wrapped dual dialogue as separate paragraphs (#18)" |
 | CDATA, character references, lowercase element names | Unit: "reads CDATA sections, character references, and lowercase element names" |
