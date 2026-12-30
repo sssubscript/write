@@ -298,6 +298,79 @@ describe("FDX byte decoding", () => {
   });
 });
 
+describe("FDX locked pages", () => {
+  // Positions count every paragraph's text plus one separator: "INT. ROOM - DAY" is 15
+  // characters, so the blank action starts at 16, "ADA" at 17, and the speech at 21.
+  const locked = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading"><Text>INT. ROOM - DAY</Text></Paragraph>
+    <Paragraph Type="Action"><Text></Text></Paragraph>
+    <Paragraph Type="Character"><Text>ADA</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>The first half. The second half.</Text></Paragraph>
+    <Paragraph Type="Action"><Text>She leaves.</Text></Paragraph>
+  </Content>
+  <LockedPages>
+    <LockedPage LevelIndex="0" LockLevel="0" PageNumber="12" Position="0"/>
+    <LockedPage LevelIndex="1" LockLevel="1" PageNumber="12A" Position="16"/>
+    <LockedPage LevelIndex="2" LockLevel="0" PageNumber="13" Position="37"/>
+    <LockedPage LevelIndex="3" LockLevel="0" PageNumber="14" Position="999"/>
+  </LockedPages>
+</FinalDraft>`;
+
+  it("imports each locked page onto the paragraph it starts in", () => {
+    expect(parseFdx(locked).map(({ text, lockedPage }) => ({ text, lockedPage }))).toEqual([
+      { text: "INT. ROOM - DAY", lockedPage: { page: "12", offset: 0 } },
+      // The blank action is dropped, so its lock moves to the next paragraph.
+      { text: "ADA", lockedPage: { page: "12A", offset: 0, level: 1 } },
+      { text: "The first half. The second half.", lockedPage: { page: "13", offset: 16 } },
+      { text: "She leaves.", lockedPage: undefined },
+    ]);
+  });
+
+  it("drops locks past the end of the script and ignores malformed entries", () => {
+    const malformed = locked.replace(
+      "</LockedPages>",
+      `<LockedPage PageNumber="" Position="5"/><LockedPage PageNumber="2" Position="x"/></LockedPages>`,
+    );
+    expect(parseFdx(malformed).flatMap(({ lockedPage }) => lockedPage?.page ?? [])).toEqual([
+      "12",
+      "12A",
+      "13",
+    ]);
+  });
+
+  it("round-trips locked page numbers and positions", () => {
+    const exported = serializeFdx(parseFdx(locked));
+    expect(exported).toContain(
+      `<LockedPage LevelIndex="1" LockLevel="1" PageNumber="12A" Position="16"/>`,
+    );
+    expect(exported).toContain(
+      `<LockedPage LevelIndex="2" LockLevel="0" PageNumber="13" Position="36"/>`,
+    );
+    const reimported = parseFdx(exported);
+    expect(reimported.map(({ lockedPage }) => lockedPage)).toEqual(
+      parseFdx(locked).map(({ lockedPage }) => lockedPage),
+    );
+  });
+
+  it("moves each exported lock with its paragraph after edits", () => {
+    const [heading, ...rest] = parseFdx(locked);
+    const edited = [{ ...heading, text: "INT. HALL - DAY" }, ...rest];
+    edited[2] = { ...edited[2], text: "Cut." };
+    const exported = serializeFdx(edited);
+    // The speech shrank below its lock's offset, so the lock clamps to the speech's end.
+    expect(exported).toContain(`PageNumber="13" Position="24"/>`);
+    expect(
+      new DOMParser().parseFromString(exported, "application/xml").querySelector("parsererror"),
+    ).toBeNull();
+  });
+
+  it("exports no locked pages list for an unlocked script", () => {
+    expect(serializeFdx(parseFdx(document))).not.toContain("LockedPages");
+  });
+});
+
 describe("FDX scene numbers", () => {
   const numbered = `<?xml version="1.0" encoding="UTF-8"?>
 <FinalDraft DocumentType="Script" Version="5">

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import {
+  type LockedPage,
   normalizeStyledRuns,
   type ParagraphAlignment,
   paragraphAlignments,
@@ -200,6 +201,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.lockedPage) map.set("lockedPage", { ...paragraph.lockedPage });
   // A new map is not in a document yet, so it is only written to, never read.
   if (paragraph.startsNewPage) map.set("startsNewPage", true);
   if (paragraph.alignment) map.set("alignment", paragraph.alignment);
@@ -207,6 +209,25 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
   if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
   return map;
+};
+
+/** The locked page stored on a paragraph map, when it holds a well-formed one (#459). */
+export const storedLockedPage = (paragraph: Y.Map<unknown>): LockedPage | undefined => {
+  const value = paragraph.get("lockedPage") as Partial<LockedPage> | undefined;
+  if (!value || typeof value.page !== "string" || typeof value.offset !== "number") return;
+  return {
+    page: value.page,
+    offset: value.offset,
+    ...(typeof value.level === "number" ? { level: value.level } : {}),
+  };
+};
+
+/** Gives a paragraph map `paragraph`'s locked page, or removes the one it has. */
+export const updateLockedPage = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  const next = paragraph.lockedPage;
+  if (JSON.stringify(storedLockedPage(map)) === JSON.stringify(next)) return;
+  if (next) map.set("lockedPage", { ...next });
+  else map.delete("lockedPage");
 };
 
 /** Gives a stored `map` `paragraph`'s forced page break and alignment, clearing what it lacks (#460). */
@@ -274,12 +295,14 @@ export const committableEdit = (
 export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
   const value = paragraph.get("text");
   const styles = value instanceof Y.Text ? yTextStyles(value) : undefined;
+  const lockedPage = storedLockedPage(paragraph);
   const read: ScreenplayParagraph = {
     id: String(paragraph.get("id") || crypto.randomUUID()),
     type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
     text: paragraphText(paragraph),
     ...readParagraphLayout(paragraph),
     ...sceneDetails(paragraph),
+    ...(lockedPage ? { lockedPage } : {}),
   };
   return styles ? { ...read, styles } : read;
 };

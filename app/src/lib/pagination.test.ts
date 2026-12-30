@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenplayParagraph } from "./fdx";
-import { dialogueContinuations, paginateScreenplay } from "./pagination";
+import { dialogueContinuations, pageNumbers, paginateScreenplay } from "./pagination";
 
 const paragraph = (id: string, type: ScreenplayParagraph["type"], text = "A short line.") => ({
   id,
@@ -145,5 +145,69 @@ describe("screenplay pagination", () => {
         ({ more, continuedCharacter }) => !more && !continuedCharacter,
       ),
     ).toBe(true);
+  });
+});
+
+describe("locked pages", () => {
+  const locked = (page: string, offset = 0) => ({ lockedPage: { page, offset } });
+
+  it("numbers pages from 1 without locked pages", () => {
+    const pages = paginateScreenplay(
+      [paragraph("one", "action"), paragraph("two", "action"), paragraph("three", "action")],
+      { one: 800, two: 800, three: 800 },
+    );
+    expect(pageNumbers(pages)).toEqual(["1", "2", "3"]);
+  });
+
+  it("starts each locked page at its paragraph even when the page before has room", () => {
+    const paragraphs = [
+      { ...paragraph("one", "action"), ...locked("12") },
+      { ...paragraph("two", "action"), ...locked("13") },
+      paragraph("three", "action"),
+    ];
+    const pages = paginateScreenplay(paragraphs, { one: 100, two: 100, three: 100 });
+    expect(pages).toEqual([[paragraphs[0]], paragraphs.slice(1)]);
+    expect(pageNumbers(pages)).toEqual(["12", "13"]);
+  });
+
+  it("gives pages that overflow a locked page A-page numbers and counts on after the last", () => {
+    const paragraphs = [
+      { ...paragraph("one", "action"), ...locked("12") },
+      paragraph("two", "action"),
+      paragraph("three", "action"),
+      { ...paragraph("four", "action"), ...locked("13") },
+      paragraph("five", "action"),
+    ];
+    const pages = paginateScreenplay(paragraphs, {
+      one: 800,
+      two: 800,
+      three: 800,
+      four: 800,
+      five: 800,
+    });
+    expect(pageNumbers(pages)).toEqual(["12", "12A", "12B", "13", "14"]);
+  });
+
+  it("breaks a dialogue block at a lock inside it, continuing with (MORE) and (CONT'D)", () => {
+    const paragraphs = [
+      { ...paragraph("ada", "character", "ADA"), ...locked("4") },
+      paragraph("first", "dialogue", "The first half."),
+      { ...paragraph("second", "dialogue", "The second half."), ...locked("5", 12) },
+    ];
+    const pages = paginateScreenplay(paragraphs);
+    expect(pages).toEqual([paragraphs.slice(0, 2), [paragraphs[2]]]);
+    expect(pageNumbers(pages)).toEqual(["4", "5"]);
+    expect(dialogueContinuations(pages)).toEqual([
+      { more: true, continuedCharacter: null },
+      { more: false, continuedCharacter: "ADA (CONT'D)" },
+    ]);
+  });
+
+  it("keeps the locked number when a locked page ends up first", () => {
+    const pages = paginateScreenplay([
+      { ...paragraph("one", "action"), ...locked("7A") },
+      paragraph("two", "action"),
+    ]);
+    expect(pageNumbers(pages)).toEqual(["7A"]);
   });
 });
