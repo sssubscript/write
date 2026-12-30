@@ -2,7 +2,10 @@ import { exportFilename } from "./export_filename";
 import { serializeFdx } from "./fdx";
 import type { ProjectSnapshot } from "./project";
 
-type FeedbackDocument = Pick<ProjectSnapshot, "title" | "logline" | "genres" | "paragraphs">;
+type FeedbackDocument = Pick<
+  ProjectSnapshot,
+  "title" | "logline" | "genres" | "paragraphs" | "titlePage"
+>;
 
 /** A Get Feedback upload Subscript answered without a page to continue on. */
 export class FeedbackUploadError extends Error {
@@ -23,7 +26,10 @@ const feedbackForm = (document: FeedbackDocument) => {
   for (const genre of document.genres) body.append("categories[]", genre);
   body.append(
     "file",
-    new Blob([serializeFdx(document.paragraphs)], { type: "application/vnd.finaldraft" }),
+    new Blob(
+      [serializeFdx(document.paragraphs, { title: document.title, lines: document.titlePage })],
+      { type: "application/vnd.finaldraft" },
+    ),
     exportFilename(document.title, "fdx"),
   );
   return body;
