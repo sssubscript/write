@@ -251,10 +251,12 @@ test.describe("line breaks in other features", () => {
     const { xml } = await exportFdx(page);
     const exported = await page.evaluate((source) => {
       const document = new DOMParser().parseFromString(source, "application/xml");
-      return Array.from(document.querySelectorAll("Content > Paragraph")).map((element) => ({
-        type: element.getAttribute("Type"),
-        texts: Array.from(element.querySelectorAll(":scope > Text")).map((t) => t.textContent),
-      }));
+      return Array.from(document.querySelectorAll("FinalDraft > Content > Paragraph")).map(
+        (element) => ({
+          type: element.getAttribute("Type"),
+          texts: Array.from(element.querySelectorAll(":scope > Text")).map((t) => t.textContent),
+        }),
+      );
     }, xml);
     expect(exported).toEqual([
       { type: "Scene Heading", texts: [HEADING.text] },
