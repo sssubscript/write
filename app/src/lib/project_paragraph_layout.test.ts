@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
 import { mapParagraph, readParagraph } from "./project_document";
-import { replaceParagraphs } from "./project_paragraph_replace";
 import { orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
+import { replaceParagraphs } from "./project_paragraph_replace";
 
 const store = (doc: Y.Doc) => doc.getArray<Y.Map<unknown>>("paragraphs");
 

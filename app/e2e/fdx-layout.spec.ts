@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { exportFdx, fdxDocument, importFdx, openFreshDraft, paragraphs } from "./helpers";
 
 // #460: Final Draft's forced page breaks and paragraph alignment survive import and export.
-const layoutDocument = fdxDocument(`<Paragraph Type="Scene Heading"><Text>INT. LAB - DAY</Text></Paragraph>
+const layoutDocument =
+  fdxDocument(`<Paragraph Type="Scene Heading"><Text>INT. LAB - DAY</Text></Paragraph>
     <Paragraph Type="Action"><Text>Segment one ends.</Text></Paragraph>
     <Paragraph StartsNewPage="Yes" Type="General"><Text>Segment 2 - Beta Decay</Text></Paragraph>
     <Paragraph Alignment="Center" Type="Action"><Text>THE END</Text></Paragraph>`);

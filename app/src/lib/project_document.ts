@@ -122,11 +122,13 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
-  writeParagraphLayout(map, paragraph);
+  // A new map is not in a document yet, so it is only written to, never read.
+  if (paragraph.startsNewPage) map.set("startsNewPage", true);
+  if (paragraph.alignment) map.set("alignment", paragraph.alignment);
   return map;
 };
 
-/** Stores `paragraph`'s forced page break and alignment on `map`, clearing what it lacks (#460). */
+/** Gives a stored `map` `paragraph`'s forced page break and alignment, clearing what it lacks (#460). */
 export const writeParagraphLayout = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   const startsNewPage = paragraph.startsNewPage === true;
   if (startsNewPage && map.get("startsNewPage") !== true) map.set("startsNewPage", true);
