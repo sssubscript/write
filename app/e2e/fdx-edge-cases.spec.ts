@@ -90,8 +90,9 @@ test.describe("FDX import and export edge cases", () => {
   });
 
   // #440: nested Final Draft metadata must not fill an empty paragraph.
-  // Scene summaries are imported as scene details since #461, so they show in the Scenes list.
-  test("ignores arc beats and script notes in empty paragraphs", async ({ page }) => {
+  test("ignores scene summaries, arc beats, and script notes in empty paragraphs", async ({
+    page,
+  }) => {
     await importFdx(
       page,
       "Metadata.fdx",
@@ -110,8 +111,10 @@ test.describe("FDX import and export edge cases", () => {
     await page.getByRole("tab", { name: /Scenes/ }).click();
     const scenes = page.getByRole("navigation", { name: "Scenes" });
     await expect(scenes).toContainText("INT. KITCHEN - DAY");
-    await expect(scenes).toContainText("Scene summary here");
-    await expect(scenes).toContainText("Second summary");
+    // Scene summaries show in the Scenes sidebar (#468), but never in the script itself.
+    for (const metadata of ["Scene summary here", "Second summary"]) {
+      await expect(page.locator(".screenplay-page")).not.toContainText(metadata);
+    }
     for (const metadata of ["Maya learns the truth", "Private note"]) {
       await expect(page.locator("body")).not.toContainText(metadata);
     }

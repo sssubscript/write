@@ -70,9 +70,16 @@ test("imports styled runs, shows their emphasis, and exports them as styled runs
   expect(exported.xml).toMatch(/"><Text>INT\. HALL - NIGHT<\/Text><\/Paragraph>/);
   expect(exported.xml).toMatch(/"><Text>Plain text\.<\/Text><\/Paragraph>/);
 
-  // Import -> export -> re-import keeps every styled range.
-  await importFdx(page, "Styled again.fdx", exported.xml);
-  await expect(page.getByLabel("Screenplay title")).toHaveValue("Styled again");
+  // Import -> export -> re-import keeps every styled range. The scene heading is changed in the
+  // re-imported file so the new script can be told apart from the first import.
+  await importFdx(
+    page,
+    "Styled again.fdx",
+    exported.xml.replace("INT. HALL - NIGHT", "INT. HALL - DAY"),
+  );
+  await expect(page.locator(".paragraph-scene-heading .paragraph-editor")).toHaveText(
+    "INT. HALL - DAY",
+  );
   await expect.poll(() => renderedEmphasis(actionEditor(page))).toEqual(expectedEmphasis);
   expect((await exportFdx(page)).xml).toContain(styledRuns);
 });
