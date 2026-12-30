@@ -199,6 +199,8 @@ const visibleMarksFor = (paragraph: ScreenplayParagraph, context: ParagraphViewC
 
 const paragraphClassName = (paragraph: ScreenplayParagraph, context: ParagraphViewContext) =>
   `paragraph paragraph-${paragraph.type}${
+    paragraph.alignment ? ` paragraph--align-${paragraph.alignment}` : ""
+  }${paragraph.startsNewPage ? " paragraph--page-break" : ""}${
     paragraph.id === context.activeParagraphId ? " is-active" : ""
   }${paragraph.id === context.hoveredParagraphId ? " is-hovered" : ""}`;
 

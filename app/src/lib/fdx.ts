@@ -16,10 +16,24 @@ export type TextStyle = "bold" | "italic" | "underline" | "strikeout" | "allcaps
 /** A range of a paragraph's text, `start` to `end`, with the styles it is shown in. */
 export type StyledRun = { start: number; end: number; styles: TextStyle[] };
 
+/** A paragraph's horizontal alignment when it overrides its element's default (#460). */
+export type ParagraphAlignment = "left" | "center" | "right" | "full";
+
+export const paragraphAlignments: readonly ParagraphAlignment[] = [
+  "left",
+  "center",
+  "right",
+  "full",
+];
+
 export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /** Final Draft's `StartsNewPage`: the paragraph always begins a new page. */
+  startsNewPage?: boolean;
+  /** Final Draft's `Alignment`, kept when the file sets it. */
+  alignment?: ParagraphAlignment;
   /**
    * A scene heading's own number from an imported Final Draft file (`Number`, such as `12A`).
    * Kept as written so locked and lettered numbers survive a round trip; absent when unnumbered.
@@ -97,6 +111,33 @@ export const styledSegments = (text: string, runs: readonly StyledRun[] | undefi
     segments.push({ text: text.slice(index), styles: [] });
   return segments;
 };
+
+const alignmentOf = (value: string | null): ParagraphAlignment | undefined => {
+  const alignment = value?.trim().toLowerCase();
+  return paragraphAlignments.find((candidate) => candidate === alignment);
+};
+
+/** The layout attributes of `element` that Write keeps, set only when present. */
+const paragraphLayout = (element: Element): Partial<ScreenplayParagraph> => {
+  const layout: Partial<ScreenplayParagraph> = {};
+  if (element.getAttribute("StartsNewPage")?.trim().toLowerCase() === "yes")
+    layout.startsNewPage = true;
+  const alignment = alignmentOf(element.getAttribute("Alignment"));
+  if (alignment) layout.alignment = alignment;
+  return layout;
+};
+
+const finalDraftAlignment: Record<ParagraphAlignment, string> = {
+  left: "Left",
+  center: "Center",
+  right: "Right",
+  full: "Full",
+};
+
+const layoutAttributes = (paragraph: ScreenplayParagraph) =>
+  `${paragraph.alignment ? ` Alignment="${finalDraftAlignment[paragraph.alignment]}"` : ""}${
+    paragraph.startsNewPage ? ' StartsNewPage="Yes"' : ""
+  }`;
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
   { value: "scene-heading", label: "Scene heading" },
@@ -254,9 +295,13 @@ function readParagraphs(content: Element): ScreenplayParagraph[] {
       const type =
         typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
       const { text, styles } = paragraphRuns(element);
-      const paragraph: ScreenplayParagraph = styles
-        ? { id: id(), type, text, styles }
-        : { id: id(), type, text };
+      const paragraph: ScreenplayParagraph = {
+        id: id(),
+        type,
+        text,
+        ...(styles && { styles }),
+        ...paragraphLayout(element),
+      };
       return type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph;
     })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
@@ -382,7 +427,7 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[], titlePage?: Expo
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${textRuns(paragraph)}</Paragraph>`,
+        `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${textRuns(paragraph)}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}</FinalDraft>\n`;
