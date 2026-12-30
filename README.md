@@ -19,15 +19,15 @@ The hosted version lives at **[write.subscript.to](https://write.subscript.to)**
 
 ## Writing
 
-In **Write** mode, each paragraph on the page is one screenplay element: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, or General. You write a script with the keyboard alone:
+In **Write** mode, each paragraph on the page is one screenplay element: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, General, New act, End of act, or Lyrics. New act and End of act are centered, underlined act breaks in upper case; Lyrics sit at the dialogue indent in italics. You write a script with the keyboard alone:
 
 | Key | What it does |
 | --- | --- |
-| **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, and General by Action. |
+| **Enter** at the end of a paragraph (or in an empty one) | Starts a new element below it. Its type follows from the current one: Scene heading, Transition, and Shot are followed by Action; Character and Parenthetical by Dialogue; Dialogue, Action, General, and Lyrics by Action; New act by Scene heading; End of act by New act. |
 | **Enter** at the start of a non-empty paragraph | Inserts a new, empty element above it. Its type is the one that follows the previous element, or the paragraph's own type when it is the first in the script. The caret stays at the start of the original text. |
 | **Enter** in the middle of a paragraph, or **Shift+Enter** anywhere | Inserts a line break inside the same element. |
 | **Enter** with text selected inside one paragraph | Replaces the selection with a line break, even when the selection reaches the end of the paragraph. For example, selecting the last two characters of `Hello world` and pressing Enter leaves `Hello wor` followed by a line break. A second Enter then starts a new element and leaves that trailing line break in place. |
-| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. |
+| **Tab** | Changes the current element's type to the next one in the order Scene heading → Action → Character → Dialogue → Parenthetical → Transition → Shot → General, then back to Scene heading. The caret stays where it was in the text. **Shift+Tab** goes the other way. New act, End of act, and Lyrics are not in this cycle: set them from the menus below. Tab from one of them goes to Scene heading, and Shift+Tab to General. |
 | **Backspace** in an empty paragraph | Removes it and moves to the end of the previous paragraph. |
 | **Backspace** at the start of a non-empty paragraph | Does nothing: it doesn't join the paragraph to the previous one. To join two paragraphs, press **Delete** at the end of the first. |
 | **Delete** in an empty paragraph | Removes it and moves to the next paragraph. |
@@ -43,14 +43,14 @@ For example, to write a short exchange: type a scene heading and press Enter (Ac
 
 Two other controls set an element's type:
 
-- **＋ Element** in the toolbar opens a menu of all eight types: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, and General. Choosing one always **appends** a new, empty element of that type at the end of the script, whichever paragraph the caret is in, and puts the caret in it so you can start typing. It is only in Write mode and is disabled while you preview a saved version.
+- **＋ Element** in the toolbar opens a menu of all eleven types: Scene heading, Action, Character, Dialogue, Parenthetical, Transition, Shot, General, New act, End of act, and Lyrics. Choosing one always **appends** a new, empty element of that type at the end of the script, whichever paragraph the caret is in, and puts the caret in it so you can start typing. It is only in Write mode and is disabled while you preview a saved version.
 - The **element-type select** in the left margin, shown when you point at a paragraph, changes that paragraph's type in place. Its text and position are kept, and the change can be undone like any other edit. The select is disabled in Annotate mode and while you preview a saved version.
 
 Character, Scene heading, and Transition text is *displayed* in upper case, but it is stored as you typed it, so changing such a paragraph to another type shows its original letter case again.
 
 ### Copy, cut, and paste
 
-**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, and Dialogue are indented, and Transitions are right-aligned to a 60-column page. In both, Character, Scene heading, and Transition text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
+**Copy** (Cmd/Ctrl+C) puts the selection on the clipboard both as plain text, laid out as on a typed screenplay page, and as styled HTML for pasting into rich-text editors. In the plain text, Character, Parenthetical, Dialogue, and Lyrics are indented, Transitions are right-aligned to a 60-column page, and New act and End of act are centered on it. In both, Character, Scene heading, Transition, New act, and End of act text is in upper case, as the page shows it. The HTML records each element's type and the letter case you typed, so Write can recreate the elements as they were when you paste them into a Write script.
 
 **Paste** (Cmd/Ctrl+V) works only in Write mode. A paste replaces the selection, even one that spans several paragraphs. What happens next depends on where the clipboard came from:
 
@@ -296,7 +296,8 @@ What an import keeps and what it drops:
 
 | Final Draft feature | On import |
 | --- | --- |
-| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action. |
+| Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General, New Act, End of Act, Lyrics | Kept, and exported under the same names. |
+| Other paragraph types, such as Cast List, Outline 1, or a template's Teaser | Edited as Action, but the element-type select shows the original name and **Export Final Draft** writes the paragraph under it again. Choosing any type in the select, Action included, replaces the original name. |
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
 | Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped. |
 | Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side. |
@@ -313,7 +314,7 @@ How the text itself is read:
 - **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
 - **Size.** There is no size limit. A 3,000-paragraph file imports in a little over a second.
 
-**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. A paragraph imported with a type Write doesn't support keeps that type's name. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 

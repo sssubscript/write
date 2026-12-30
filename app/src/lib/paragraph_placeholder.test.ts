@@ -10,5 +10,8 @@ describe("paragraphPlaceholder", () => {
 
   it("keeps screenplay prompts for other element types", () => {
     expect(paragraphPlaceholder("dialogue", true)).toBe("Write dialogue…");
+    expect(paragraphPlaceholder("new-act", true)).toBe("ACT ONE");
+    expect(paragraphPlaceholder("end-of-act", true)).toBe("END OF ACT ONE");
+    expect(paragraphPlaceholder("lyrics", true)).toBe("Sing a line…");
   });
 });

@@ -591,6 +591,33 @@ describe("LocalProject structure changes", () => {
     await project.changeParagraphType("missing", "action");
     expect(project.snapshot().operations).toHaveLength(count);
   });
+
+  it("keeps an imported Final Draft type until the writer changes the paragraph's type", async () => {
+    const project = await openProject([
+      { id: "scene", type: "scene-heading", text: "INT. STAGE - NIGHT" },
+      { id: "cast", type: "action", text: "MARA, a singer", fdxType: "Cast List" },
+      { id: "teaser", type: "action", text: "Cold open.", fdxType: "Teaser" },
+    ]);
+    expect(project.snapshot().paragraphs.slice(1)).toMatchObject([
+      { type: "action", fdxType: "Cast List" },
+      { type: "action", fdxType: "Teaser" },
+    ]);
+
+    await project.changeParagraphType("cast", "lyrics");
+    expect(project.snapshot().paragraphs[1]).toEqual({
+      id: "cast",
+      type: "lyrics",
+      text: "MARA, a singer",
+    });
+    // Choosing Action, the type it is already edited as, makes it plain Action.
+    await project.changeParagraphType("teaser", "action");
+    expect(project.snapshot().paragraphs[2]).not.toHaveProperty("fdxType");
+    await project.flushPendingEdits();
+    expect(lastOperation(project).payload).toMatchObject({ kind: "type", paragraphId: "teaser" });
+
+    expect(project.undo()).toBe(true);
+    expect(project.snapshot().paragraphs[2]).toMatchObject({ fdxType: "Teaser" });
+  });
 });
 
 describe("LocalProject annotations", () => {

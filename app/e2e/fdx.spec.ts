@@ -54,6 +54,47 @@ test("round-trips styled text runs, entities, and every paragraph type", async (
   expect(exported.xml).toContain("Salt &amp; pepper shakers rattle.");
 });
 
+test("round-trips act breaks, lyrics, and Final Draft types Write doesn't support", async ({
+  page,
+}) => {
+  const xml = fdxDocument(`<Paragraph Type="New Act"><Text>act one</Text></Paragraph>
+    <Paragraph Type="Character"><Text>MAYA</Text></Paragraph>
+    <Paragraph Type="Lyrics"><Text>Happy birthday to you</Text></Paragraph>
+    <Paragraph Type="Cast List"><Text>MAYA, a waitress</Text></Paragraph>
+    <Paragraph Type="End of Act"><Text>END OF ACT ONE</Text></Paragraph>`);
+
+  await importFdx(page, "Acts.fdx", xml);
+
+  await expect
+    .poll(() => renderedParagraphs(page))
+    .toEqual([
+      { type: "new-act", text: "act one" },
+      { type: "character", text: "MAYA" },
+      { type: "lyrics", text: "Happy birthday to you" },
+      { type: "action", text: "MAYA, a waitress" },
+      { type: "end-of-act", text: "END OF ACT ONE" },
+    ]);
+  const actBreak = page.locator(".paragraph-new-act .paragraph-editor");
+  await expect(actBreak).toHaveCSS("text-align", "center");
+  await expect(actBreak).toHaveCSS("text-transform", "uppercase");
+  await expect(page.locator(".paragraph-lyrics .paragraph-editor")).toHaveCSS(
+    "font-style",
+    "italic",
+  );
+  await expect(page.locator(".paragraph-action select.element-type-select")).toHaveValue(
+    "fdx-imported",
+  );
+
+  const exported = await exportFdx(page);
+  expect(await readFdxParagraphs(page, exported.xml)).toEqual([
+    { type: "New Act", text: "act one" },
+    { type: "Character", text: "MAYA" },
+    { type: "Lyrics", text: "Happy birthday to you" },
+    { type: "Cast List", text: "MAYA, a waitress" },
+    { type: "End of Act", text: "END OF ACT ONE" },
+  ]);
+});
+
 test("takes the title from the file name and updates the Scenes sidebar", async ({ page }) => {
   await importFdx(
     page,
