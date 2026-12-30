@@ -269,7 +269,12 @@ function serializeLockedPages(paragraphs: ScreenplayParagraph[]) {
   const starts = paragraphStarts(texts);
   const locks = paragraphs.flatMap(({ lockedPage }, index) =>
     lockedPage
-      ? [{ ...lockedPage, position: starts[index] + Math.min(lockedPage.offset, texts[index].length) }]
+      ? [
+          {
+            ...lockedPage,
+            position: starts[index] + Math.min(lockedPage.offset, texts[index].length),
+          },
+        ]
       : [],
   );
   if (!locks.length) return "";
@@ -279,3 +284,9 @@ function serializeLockedPages(paragraphs: ScreenplayParagraph[]) {
   );
   return `  <LockedPages>\n${elements.join("\n")}\n  </LockedPages>\n`;
 }
+
+export const blankParagraph = (): ScreenplayParagraph => ({
+  id: id(),
+  type: "scene-heading",
+  text: "",
+});
