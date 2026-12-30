@@ -12,6 +12,10 @@ export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
 };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
@@ -149,7 +153,7 @@ export type FdxScript = { paragraphs: ScreenplayParagraph[]; notes: FdxNote[] };
 /** A note found in a paragraph: its text and where it sits among the paragraph's text runs. */
 type PlacedNote = { body: string; start: number; end: number };
 
-type ParsedParagraph = ScreenplayParagraph & { notes: PlacedNote[] };
+type ParsedParagraph = { paragraph: ScreenplayParagraph; notes: PlacedNote[] };
 
 const isTextNode = (node: Node) => node.nodeType === 3 || node.nodeType === 4;
 
@@ -192,20 +196,16 @@ function paragraphRuns(element: Element) {
 }
 
 function parseParagraph(element: Element): ParsedParagraph {
+  const type = typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
+  const paragraph: ScreenplayParagraph = { id: id(), type, text: paragraphText(element) };
   const { runs, markers } = paragraphRuns(element);
-  const text =
-    childrenNamed(element, "text")
-      .map((child) => child.textContent || "")
-      .join("") || directText(element);
   const notes = markers.map(({ body, run }) => {
     const marked = runs[Math.min(run, runs.length - 1)];
     // directText() drops whitespace-only text, so a note there has no text to mark yet.
-    return marked && text ? { body, ...marked } : { body, start: 0, end: 0 };
+    return marked && paragraph.text ? { body, ...marked } : { body, start: 0, end: 0 };
   });
   return {
-    id: id(),
-    type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
-    text,
+    paragraph: type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph,
     notes,
   };
 }
@@ -216,6 +216,8 @@ function parseParagraph(element: Element): ParsedParagraph {
  */
 function placeNotes(parsed: ParsedParagraph[], kept: ScreenplayParagraph[]): FdxNote[] {
   const keptIds = new Set(kept.map((paragraph) => paragraph.id));
+  const hasText = (paragraph: ScreenplayParagraph) =>
+    keptIds.has(paragraph.id) && paragraph.text.length > 0;
   const notes: FdxNote[] = [];
   let orphans: string[] = [];
   const mark = (paragraph: ScreenplayParagraph, body: string, start: number, end: number) =>
@@ -226,17 +228,16 @@ function placeNotes(parsed: ParsedParagraph[], kept: ScreenplayParagraph[]): Fdx
       quote: paragraph.text.slice(start, end),
       body,
     });
-  for (const paragraph of parsed) {
-    const usable = keptIds.has(paragraph.id) && paragraph.text.length > 0;
-    if (!usable) {
-      orphans.push(...paragraph.notes.map((note) => note.body));
+  for (const { paragraph, notes: placed } of parsed) {
+    if (!hasText(paragraph)) {
+      orphans.push(...placed.map((note) => note.body));
       continue;
     }
     for (const body of orphans) mark(paragraph, body, 0, paragraph.text.length);
     orphans = [];
-    for (const note of paragraph.notes) mark(paragraph, note.body, note.start, note.end);
+    for (const note of placed) mark(paragraph, note.body, note.start, note.end);
   }
-  const last = parsed.filter((paragraph) => keptIds.has(paragraph.id) && paragraph.text).at(-1);
+  const last = kept.filter(hasText).at(-1);
   if (last) for (const body of orphans) mark(last, body, 0, last.text.length);
   return notes;
 }
@@ -260,13 +261,33 @@ export function parseFdxScript(xml: string): FdxScript {
   // duplicate ids make edits land in the wrong paragraph.
   const parsed = Array.from(content.children).flatMap(contentParagraphs).map(parseParagraph);
   const paragraphs = parsed
-    .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action")
-    .map(({ id, type, text }) => ({ id, type, text }));
+    .map(({ paragraph }) => paragraph)
+    .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
   return { paragraphs, notes: placeNotes(parsed, paragraphs) };
 }
 
 export function parseFdx(xml: string): ScreenplayParagraph[] {
   return parseFdxScript(xml).paragraphs;
+}
+
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return {};
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -288,10 +309,12 @@ const xmlForbidden =
 /**
  * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
  * line break, and form feed, the page break of extracted PDF text, become line breaks; the
- * rest are dropped, since they show as nothing in the editor.
+ * rest are dropped, since they show as nothing in the editor. Carriage returns become line
+ * breaks too: XML parsers read a raw `\r\n` or `\r` back as `\n` (#450), so keeping them would
+ * make an exported file import with different text.
  */
 export const xmlSafeText = (text: string) =>
-  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+  text.replace(/\r\n?|[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
 
 const escapeXml = (value: string) =>
   xmlSafeText(value)
@@ -300,6 +323,22 @@ const escapeXml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
+
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
 
 /** A note to write back as a script note: its text and the range of its paragraph it marks. */
 export type FdxExportNote = Pick<FdxNote, "paragraphId" | "start" | "end" | "body">;
@@ -348,7 +387,7 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[], notes: FdxExport
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${paragraphBody(paragraph.text, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
+        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph.text, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
