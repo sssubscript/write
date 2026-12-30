@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScreenplayParagraph } from "../lib/fdx";
 import type { LocalProject } from "../lib/project";
-import { ParagraphView, type ParagraphViewContext } from "./ParagraphView";
+import { ParagraphView, type ParagraphViewContext, paragraphRevisionSet } from "./ParagraphView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -193,5 +193,53 @@ describe("ParagraphView scene numbers", () => {
   it("prints no number for unnumbered headings or other elements", () => {
     expect(numbers({ id: "s2", type: "scene-heading", text: "INT. NEW - DAY" })).toEqual([]);
     expect(numbers({ id: "a1", type: "action", text: "Moves.", sceneNumber: "3" })).toEqual([]);
+  });
+});
+
+describe("ParagraphView revision marks", () => {
+  const revisionSets = {
+    activeSet: "2",
+    sets: [
+      { id: "1", name: "Pink Rev.", mark: "*", color: "Pink", style: "" },
+      { id: "2", name: "Blue Rev.", mark: "#", color: "Blue", style: "" },
+    ],
+  };
+  const revised: ScreenplayParagraph = {
+    id: "r1",
+    type: "dialogue",
+    text: "Pink blue.",
+    revisions: [
+      { start: 0, end: 5, revision: "2" },
+      { start: 5, end: 10, revision: "1" },
+    ],
+  };
+  const context = (sets: ParagraphViewContext["revisionSets"]): ParagraphViewContext => ({
+    project: null,
+    mode: "write",
+    isHistoryPreview: false,
+    showAnnotations: false,
+    annotations: [],
+    liveParagraphs: [revised],
+    revisionSets: sets,
+    presences: [],
+    activeParagraphId: null,
+    hoveredParagraphId: null,
+    setActiveParagraphId: () => {},
+    selectText: () => {},
+  });
+
+  it("marks a revised paragraph with its latest revision set's mark", () => {
+    act(() => root.render(<ParagraphView paragraph={revised} context={context(revisionSets)} />));
+    const mark = container.querySelector<HTMLElement>(".revision-mark");
+    expect(mark?.textContent).toBe("#");
+    expect(mark?.title).toBe("Blue Rev.");
+    expect(container.querySelector(".paragraph-editor")?.textContent).toBe("Pink blue.");
+  });
+
+  it("marks revised text with an asterisk when its set is unknown, and plain text not at all", () => {
+    expect(paragraphRevisionSet(revised, null)?.mark).toBe("*");
+    expect(paragraphRevisionSet(paragraph, revisionSets)).toBeNull();
+    act(() => root.render(<ParagraphView paragraph={paragraph} context={context(revisionSets)} />));
+    expect(container.querySelector(".revision-mark")).toBeNull();
   });
 });

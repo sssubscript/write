@@ -13,6 +13,9 @@ export type ParagraphType =
   | "end-of-act"
   | "lyrics";
 
+/** Text from `start` up to `end` (character offsets) that belongs to Final Draft revision set `revision`. */
+export type RevisionRun = { start: number; end: number; revision: string };
+
 /**
  * A page Final Draft locked for production (#459): its printed number, such as "12" or "12A",
  * starts at `offset` characters into this paragraph. `level` is Final Draft's lock level.
@@ -56,6 +59,8 @@ export type ScreenplayParagraph = {
    * Kept as written so locked and lettered numbers survive a round trip; absent when unnumbered.
    */
   sceneNumber?: string;
+  /** Revised runs, in order and not overlapping; absent when no text is revised. */
+  revisions?: RevisionRun[];
   /** A scene heading's title, from Final Draft's Scene Properties (#461). */
   sceneTitle?: string;
   /** A scene heading's summary, one line per summary paragraph (#461). */
@@ -63,6 +68,12 @@ export type ScreenplayParagraph = {
   /** Styled ranges of `text`, sorted and non-overlapping; absent when the text is all plain. */
   styles?: StyledRun[];
 };
+
+/** A Final Draft production revision set, such as "Blue Rev." marked `*`. */
+export type RevisionSet = { id: string; name: string; mark: string; color: string; style: string };
+
+/** A script's revision sets and the one new edits belong to in Final Draft. */
+export type RevisionSets = { activeSet: string | null; sets: RevisionSet[] };
 
 const alignmentOf = (value: string | null): ParagraphAlignment | undefined => {
   const alignment = value?.trim().toLowerCase();
@@ -332,7 +343,7 @@ export function decodeFdx(data: ArrayBuffer | Uint8Array): string {
   }
 }
 
-/** A parsed Final Draft file: its paragraphs, plus the title and the rest of its title page. */
+/** A parsed Final Draft file: its paragraphs, the title and the rest of its title page, and its revision sets. */
 export type FdxDocument = {
   paragraphs: ScreenplayParagraph[];
   /** The title the title page names, or null when it has none. */
@@ -341,12 +352,15 @@ export type FdxDocument = {
   titlePage: TitlePageLine[];
   /** Script notes, as Write notes on `paragraphs` (#457). */
   notes: FdxNote[];
+  /** The revision sets the file defines, or null when it has none. */
+  revisions: RevisionSets | null;
 };
 
 export function parseFdx(xml: string): ScreenplayParagraph[] {
   return parseFdxDocument(xml).paragraphs;
 }
 
+/** A Final Draft file's paragraphs, title page and revision sets. */
 export function parseFdxDocument(xml: string): FdxDocument {
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (
@@ -356,12 +370,12 @@ export function parseFdxDocument(xml: string): FdxDocument {
     throw new Error("This file is not a valid Final Draft document.");
   }
 
-  const { title, lines } = readTitlePage(document.documentElement);
-  const content = Array.from(document.documentElement.children).find(
-    (child) => child.localName.toLowerCase() === "content",
-  );
+  const root = document.documentElement;
+  const { title, lines } = readTitlePage(root);
+  const content = childrenNamed(root, "content")[0];
+  const revisions = parseRevisionSets(childrenNamed(root, "revisions")[0]);
   const { paragraphs, notes } = content ? readParagraphs(content) : { paragraphs: [], notes: [] };
-  return { paragraphs, title, titlePage: lines, notes };
+  return { paragraphs, title, titlePage: lines, notes, revisions };
 }
 
 /**
@@ -441,12 +455,14 @@ function styledParagraphText(element: Element) {
 
 function parseParagraph(element: Element): ParsedParagraph {
   const { text, styles } = styledParagraphText(element);
+  const revisions = paragraphRevisions(element);
   const paragraph: ScreenplayParagraph = {
     id: id(),
     ...importedType(element.getAttribute("Type")),
     text,
     ...(styles && { styles }),
     ...paragraphLayout(element),
+    ...(revisions.length ? { revisions } : {}),
   };
   const { runs, markers } = paragraphRuns(element);
   const notes = markers.map(({ body, run }) => {
@@ -555,6 +571,46 @@ function attachLockedPages(paragraphs: ScreenplayParagraph[], locks: LockedPageP
   }
 }
 
+// The revised runs of a paragraph's <Text> children, by their RevisionID.
+function paragraphRevisions(element: Element): RevisionRun[] {
+  return revisionRuns(
+    childrenNamed(element, "text").map((child) => ({
+      text: child.textContent || "",
+      revision: child.getAttribute("RevisionID")?.trim() || "",
+    })),
+  );
+}
+
+// Adjacent runs of the same revision set, such as a bold word inside revised text, merge into one.
+function revisionRuns(runs: { text: string; revision: string }[]) {
+  const revisions: RevisionRun[] = [];
+  let offset = 0;
+  for (const { text, revision } of runs) {
+    const start = offset;
+    offset += text.length;
+    if (!revision || !text) continue;
+    const last = revisions.at(-1);
+    if (last && last.end === start && last.revision === revision) last.end = offset;
+    else revisions.push({ start, end: offset, revision });
+  }
+  return revisions;
+}
+
+function parseRevisionSets(element: Element | undefined): RevisionSets | null {
+  if (!element) return null;
+  const sets = childrenNamed(element, "revision")
+    .map((revision) => ({
+      id: revision.getAttribute("ID")?.trim() || "",
+      name: revision.getAttribute("Name") || "",
+      mark: revision.getAttribute("Mark") || "",
+      color: revision.getAttribute("Color") || "",
+      style: revision.getAttribute("Style") || "",
+    }))
+    .filter((set) => set.id);
+  const activeSet = element.getAttribute("ActiveSet")?.trim() || null;
+  return sets.length || activeSet ? { activeSet, sets } : null;
+}
+
 const paragraphText = (element: Element) =>
   childrenNamed(element, "text")
     .map((child) => child.textContent || "")
@@ -640,6 +696,18 @@ function serializeSceneProperties(paragraph: ScreenplayParagraph) {
   return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
 }
 
+function serializeRevisionSets(revisions: RevisionSets | null | undefined) {
+  if (!revisions || (!revisions.sets.length && !revisions.activeSet)) return "";
+  const active = revisions.activeSet ? ` ActiveSet="${escapeXml(revisions.activeSet)}"` : "";
+  const sets = revisions.sets
+    .map(
+      (set) =>
+        `    <Revision Color="${escapeXml(set.color)}" ID="${escapeXml(set.id)}" Mark="${escapeXml(set.mark)}" Name="${escapeXml(set.name)}" Style="${escapeXml(set.style)}"/>\n`,
+    )
+    .join("");
+  return `  <Revisions${active}>\n${sets}  </Revisions>\n`;
+}
+
 /** The title page an export writes: the script's title, then the rest kept from an import. */
 export type ExportTitlePage = { title: string; lines: TitlePageLine[] };
 
@@ -652,10 +720,13 @@ const scriptNote = (body: string) =>
     .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
     .join("")}</ScriptNote>`;
 
-const textRun = (text: string, styles: readonly TextStyle[] = []) =>
-  styles.length
-    ? `<Text Style="${styles.map((style) => finalDraftStyle[style]).join("+")}">${escapeXml(text)}</Text>`
-    : `<Text>${escapeXml(text)}</Text>`;
+const textRun = (text: string, styles: readonly TextStyle[] = [], revision?: string) => {
+  const style = styles.length
+    ? ` Style="${styles.map((name) => finalDraftStyle[name]).join("+")}"`
+    : "";
+  const revised = revision ? ` RevisionID="${escapeXml(revision)}"` : "";
+  return `<Text${style}${revised}>${escapeXml(text)}</Text>`;
+};
 
 // One <Text> run per styled range, with its `Style`; plain text between them gets plain runs.
 const textRuns = (paragraph: ScreenplayParagraph) =>
@@ -666,11 +737,12 @@ const textRuns = (paragraph: ScreenplayParagraph) =>
 /**
  * A paragraph's <Text> runs with each note's <ScriptNote> just before the text it marks, split
  * so that text is a run of its own. A note that marks nothing comes after the paragraph's text.
- * Runs are also split where the text's styles change, each with its `Style`.
+ * Runs are also split where the text's styles or revision set change, each with its `Style` and
+ * `RevisionID`.
  */
 function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
-  const { text } = paragraph;
-  if (!notes.length) return textRuns(paragraph);
+  const { text, revisions = [] } = paragraph;
+  if (!notes.length && !revisions.length) return textRuns(paragraph);
   const clamp = (value: number) => Math.max(0, Math.min(text.length, value));
   const placed = notes
     .map((note) => ({ ...note, start: clamp(note.start), end: clamp(note.end) }))
@@ -680,27 +752,48 @@ function paragraphBody(paragraph: ScreenplayParagraph, notes: FdxExportNote[]) {
   const styled = normalizeStyledRuns(paragraph.styles, text.length) ?? [];
   const stylesAt = (offset: number) =>
     styled.find((run) => run.start <= offset && offset < run.end)?.styles ?? [];
+  const revised = revisions
+    .map((run) => ({ ...run, start: clamp(run.start), end: clamp(run.end) }))
+    .filter((run) => run.revision && run.end > run.start);
+  const revisionAt = (offset: number) =>
+    revised.find((run) => run.start <= offset && offset < run.end)?.revision;
   const boundaries = [
     ...new Set([
       0,
       text.length,
       ...placed.flatMap((note) => [note.start, note.end]),
       ...styled.flatMap((run) => [run.start, run.end]),
+      ...revised.flatMap((run) => [run.start, run.end]),
     ]),
   ].sort((left, right) => left - right);
   let body = "";
+  // Neighbouring pieces with the same styles and revision stay one run unless a note marks the
+  // boundary between them, so overlapping revised ranges don't split a run in two.
+  let run = { text: "", key: "", styles: [] as readonly TextStyle[], revision: "" };
+  const flush = () => {
+    if (run.text) body += textRun(run.text, run.styles, run.revision || undefined);
+    run = { text: "", key: "", styles: [], revision: "" };
+  };
   for (const [index, start] of boundaries.entries()) {
+    if (placed.some((note) => note.start === start || note.end === start)) flush();
     for (const note of placed) if (note.start === start) body += scriptNote(note.body);
     const end = boundaries[index + 1];
-    if (end !== undefined && end > start) body += textRun(text.slice(start, end), stylesAt(start));
+    if (end === undefined || end <= start) continue;
+    const styles = stylesAt(start);
+    const revision = revisionAt(start) ?? "";
+    const key = `${styles.join("+")}|${revision}`;
+    if (run.text && run.key !== key) flush();
+    run = { text: run.text + text.slice(start, end), key, styles, revision };
   }
-  return body;
+  flush();
+  return body || "<Text></Text>";
 }
 
 export function serializeFdx(
   paragraphs: ScreenplayParagraph[],
   titlePage?: ExportTitlePage,
   notes: FdxExportNote[] = [],
+  revisions?: RevisionSets | null,
 ) {
   const notesByParagraph = new Map<string, FdxExportNote[]>();
   for (const note of notes) {
@@ -716,7 +809,7 @@ export function serializeFdx(
         `    <Paragraph${layoutAttributes(paragraph)}${numberAttribute(paragraph)} Type="${escapeXml(exportedFdxType(paragraph))}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${paragraphBody(paragraph, notesByParagraph.get(paragraph.id) ?? [])}</Paragraph>`,
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}${serializeRevisionSets(revisions)}</FinalDraft>\n`;
 }
 
 // Positions count the text as exported, so edits since import move each lock with its paragraph.

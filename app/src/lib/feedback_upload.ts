@@ -4,7 +4,7 @@ import type { ProjectSnapshot } from "./project";
 
 type FeedbackDocument = Pick<
   ProjectSnapshot,
-  "title" | "logline" | "genres" | "paragraphs" | "titlePage"
+  "title" | "logline" | "genres" | "paragraphs" | "titlePage" | "revisions"
 >;
 
 /** A Get Feedback upload Subscript answered without a page to continue on. */
@@ -27,7 +27,14 @@ const feedbackForm = (document: FeedbackDocument) => {
   body.append(
     "file",
     new Blob(
-      [serializeFdx(document.paragraphs, { title: document.title, lines: document.titlePage })],
+      [
+        serializeFdx(
+          document.paragraphs,
+          { title: document.title, lines: document.titlePage },
+          [],
+          document.revisions,
+        ),
+      ],
       { type: "application/vnd.finaldraft" },
     ),
     exportFilename(document.title, "fdx"),

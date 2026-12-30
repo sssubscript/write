@@ -1,4 +1,4 @@
-import type { ScreenplayParagraph } from "./fdx";
+import type { RevisionSets, ScreenplayParagraph } from "./fdx";
 import type { TitlePageLine } from "./fdx_title_page";
 import type { Signed } from "./identity";
 
@@ -76,6 +76,8 @@ export type ProjectSnapshot = {
   /** Title page text an FDX import kept after its title, written back on export. */
   titlePage: TitlePageLine[];
   paragraphs: ScreenplayParagraph[];
+  /** The Final Draft revision sets the script was imported with, exported back with it. */
+  revisions?: RevisionSets | null;
   annotations: AnnotationEntry[];
   operations: Signed<EditOperation>[];
   checkpoints: Signed<Checkpoint>[];

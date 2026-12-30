@@ -8,6 +8,7 @@ import {
   updateSceneDetails,
   updateYTextStyles,
   writeParagraphLayout,
+  writeRevisionRuns,
 } from "./project_document";
 import { applyReadingOrder, type ParagraphStore } from "./project_paragraph_order";
 
@@ -31,7 +32,10 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
   const text = kept.get("text");
-  if (text instanceof Y.Text) updateYTextStyles(text, paragraph.styles);
+  if (text instanceof Y.Text) {
+    updateYTextStyles(text, paragraph.styles);
+    writeRevisionRuns(text, paragraph.revisions);
+  }
   writeParagraphLayout(kept, paragraph);
   updateSceneDetails(kept, paragraph);
   return kept;

@@ -1,7 +1,13 @@
 import * as Y from "yjs";
 import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
-import type { FdxNote as ImportedNote, ScreenplayParagraph, StyledRun, TextStyle } from "./fdx";
+import type {
+  FdxNote as ImportedNote,
+  RevisionSets,
+  ScreenplayParagraph,
+  StyledRun,
+  TextStyle,
+} from "./fdx";
 import { blankParagraph } from "./fdx";
 import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
@@ -21,10 +27,13 @@ import {
   type DetailChanges,
   hasDetailChanges,
   readDetails,
+  readRevisionSets,
   savedTitle,
   writeDetails,
+  writeRevisionSets,
 } from "./project_details";
 import {
+  carryJoinedRevisions,
   carryJoinedStyles,
   mapParagraph,
   migrateAllParagraphTextToYText,
@@ -106,7 +115,11 @@ const migrationOrigin = Symbol("paragraph-migration");
 const UNDO_CAPTURE_TIMEOUT = 500;
 
 /** What an import keeps besides its paragraphs: title page text and script notes. */
-type ImportedDetails = { titlePage: TitlePageLine[]; notes: ImportedNote[] };
+type ImportedDetails = {
+  titlePage: TitlePageLine[];
+  notes: ImportedNote[];
+  revisions: RevisionSets | null;
+};
 
 /** Optional settings for `LocalProject.open`. */
 export interface OpenOptions {
@@ -118,6 +131,8 @@ export interface OpenOptions {
   initialTitlePage?: TitlePageLine[];
   /** Notes on `initialParagraphs`, such as an imported file's script notes (#457). */
   initialNotes?: ImportedNote[];
+  /** The Final Draft revision sets those paragraphs came with. */
+  initialRevisions?: RevisionSets | null;
   /**
    * Whether an empty project gets a document of its own (default true). A script joining a share
    * room starts empty and takes the room's document, instead of a blank document of its own that
@@ -243,6 +258,7 @@ export class LocalProject {
       initialParagraphs,
       initialTitlePage = [],
       initialNotes = [],
+      initialRevisions,
       seedEmpty = true,
     }: OpenOptions = {},
   ) {
@@ -257,6 +273,7 @@ export class LocalProject {
         await project.seedIfEmpty(initialTitle, initialParagraphs, {
           titlePage: initialTitlePage,
           notes: initialNotes,
+          revisions: initialRevisions ?? null,
         });
       return project;
     });
@@ -332,6 +349,7 @@ export class LocalProject {
       this.snapshotCache = {
         ...readDetails(this.meta),
         paragraphs: this.orderedParagraphs().map(readParagraph),
+        revisions: readRevisionSets(this.meta),
         annotations: uniqueAnnotations(this.annotationStore.toArray()),
         operations: this.operationStore.toArray(),
         checkpoints: this.checkpointStore.toArray(),
@@ -354,7 +372,7 @@ export class LocalProject {
     title: string,
     paragraphs: ScreenplayParagraph[],
     kind: "create" | "import" = "import",
-    { titlePage = [], notes = [] }: Partial<ImportedDetails> = {},
+    { titlePage = [], notes = [], revisions = null }: Partial<ImportedDetails> = {},
   ) {
     const documentId = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -375,6 +393,7 @@ export class LocalProject {
       else this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
+      writeRevisionSets(this.meta, revisions);
       this.paragraphStore.delete(0, this.paragraphStore.length);
       this.annotationStore.delete(0, this.annotationStore.length);
       this.operationStore.delete(0, this.operationStore.length);
@@ -403,6 +422,7 @@ export class LocalProject {
       this.meta.delete("titlePage");
       this.meta.set("owner", this.identity.id);
       this.meta.set("documentId", documentId);
+      writeRevisionSets(this.meta, null);
       this.paragraphStore.delete(0, this.paragraphStore.length);
       this.annotationStore.delete(0, this.annotationStore.length);
       this.operationStore.delete(0, this.operationStore.length);
@@ -486,7 +506,10 @@ export class LocalProject {
     const target = this.paragraphById(id);
     const source = this.paragraphById(join.paragraphId);
     if (!target || !source) return;
-    this.doc.transact(() => carryJoinedStyles(target, source, join), localOrigin);
+    this.doc.transact(() => {
+      carryJoinedStyles(target, source, join);
+      carryJoinedRevisions(target, source, join);
+    }, localOrigin);
   }
 
   /**

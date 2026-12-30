@@ -470,6 +470,103 @@ describe("FDX byte decoding", () => {
   });
 });
 
+const revisedDocument = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Character"><Text>ADA</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>I </Text><Text RevisionID="2">changed</Text><Text RevisionID="2" Style="Bold"> my</Text><Text> mind.</Text><DeletedText RevisionID="2">never</DeletedText></Paragraph>
+    <Paragraph Type="Action"><Text RevisionID="1">Pink </Text><Text RevisionID="2">blue.</Text></Paragraph>
+  </Content>
+  <Revisions ActiveSet="2" RevisionMode="Off">
+    <Revision Color="Pink" ID="1" Mark="*" Name="Pink Rev." Style=""/>
+    <Revision Color="Blue" ID="2" Mark="#" Name="Blue Rev." Style="Bold"/>
+  </Revisions>
+</FinalDraft>`;
+
+describe("FDX revision sets", () => {
+  it("imports revision sets and which text runs belong to each", () => {
+    const { paragraphs, revisions } = parseFdxDocument(revisedDocument);
+
+    expect(revisions).toEqual({
+      activeSet: "2",
+      sets: [
+        { id: "1", name: "Pink Rev.", mark: "*", color: "Pink", style: "" },
+        { id: "2", name: "Blue Rev.", mark: "#", color: "Blue", style: "Bold" },
+      ],
+    });
+    expect(paragraphs.map(({ text, revisions }) => ({ text, revisions }))).toEqual([
+      { text: "ADA", revisions: undefined },
+      { text: "I changed my mind.", revisions: [{ start: 2, end: 12, revision: "2" }] },
+      {
+        text: "Pink blue.",
+        revisions: [
+          { start: 0, end: 5, revision: "1" },
+          { start: 5, end: 10, revision: "2" },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves documents without revisions unchanged", () => {
+    const { paragraphs, revisions } = parseFdxDocument(document);
+    expect(revisions).toBeNull();
+    expect(paragraphs.every((paragraph) => !("revisions" in paragraph))).toBe(true);
+    expect(serializeFdx(paragraphs)).not.toContain("Revision");
+  });
+
+  it("round-trips revision sets and per-run revision ids through export", () => {
+    const imported = parseFdxDocument(revisedDocument);
+    const xml = serializeFdx(imported.paragraphs, undefined, [], imported.revisions);
+
+    expect(xml).toContain(
+      '<Text>I </Text><Text RevisionID="2">changed</Text><Text Style="Bold" RevisionID="2"> my</Text><Text> mind.</Text>',
+    );
+    expect(xml).toContain('<Revisions ActiveSet="2">');
+    const reimported = parseFdxDocument(xml);
+    expect(reimported.revisions).toEqual(imported.revisions);
+    expect(
+      reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
+    ).toEqual(imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })));
+  });
+
+  it("splits revised runs and script notes into runs of their own on export", () => {
+    const paragraph = {
+      id: "p",
+      type: "dialogue" as const,
+      text: "I changed my mind.",
+      revisions: [{ start: 2, end: 18, revision: "2" }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p", start: 10, end: 12, body: "Too blunt?" },
+    ]);
+    expect(xml).toContain(
+      '<Text>I </Text><Text RevisionID="2">changed </Text><ScriptNote><Paragraph><Text>Too blunt?</Text></Paragraph></ScriptNote><Text RevisionID="2">my</Text><Text RevisionID="2"> mind.</Text>',
+    );
+    const reimported = parseFdxDocument(xml);
+    expect(reimported.paragraphs[0].revisions).toEqual(paragraph.revisions);
+    expect(reimported.notes.map(({ start, end, body }) => ({ start, end, body }))).toEqual([
+      { start: 10, end: 12, body: "Too blunt?" },
+    ]);
+  });
+
+  it("exports only the part of a revised run that is still in the text", () => {
+    const xml = serializeFdx([
+      {
+        id: "p",
+        type: "action",
+        text: "Short & sweet",
+        revisions: [
+          { start: 0, end: 5, revision: "3" },
+          { start: 3, end: 40, revision: "4" },
+        ],
+      },
+    ]);
+    expect(xml).toContain(
+      '<Text RevisionID="3">Short</Text><Text RevisionID="4"> &amp; sweet</Text></Paragraph>',
+    );
+  });
+});
+
 describe("FDX locked pages", () => {
   // Positions count every paragraph's text plus one separator: "INT. ROOM - DAY" is 15
   // characters, so the blank action starts at 16, "ADA" at 17, and the speech at 21.

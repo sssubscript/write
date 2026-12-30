@@ -354,3 +354,32 @@ test("editing a paragraph with a duplicated UUID changes only that paragraph (#1
   await expect(page.getByLabel("Screenplay title")).toHaveValue("Dupes");
   await expect.poll(() => renderedParagraphs(page)).toEqual(expected);
 });
+
+test("shows revision marks and exports revision sets back", async ({ page }) => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading"><Text>INT. DINER - NIGHT</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Maya stirs her coffee.</Text></Paragraph>
+    <Paragraph Type="Character"><Text>MAYA</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>I </Text><Text RevisionID="2">changed my mind.</Text></Paragraph>
+    <Paragraph Type="Action"><Text RevisionID="1">She leaves without paying.</Text></Paragraph>
+  </Content>
+  <Revisions ActiveSet="2">
+    <Revision Color="Pink" ID="1" Mark="*" Name="Pink Rev." Style=""/>
+    <Revision Color="Blue" ID="2" Mark="#" Name="Blue Rev." Style=""/>
+  </Revisions>
+</FinalDraft>`;
+
+  await importFdx(page, "Diner.fdx", xml);
+
+  const marks = page.locator(".revision-mark");
+  await expect(marks).toHaveText(["#", "*"]);
+  await expect(marks.first()).toHaveAttribute("title", "Blue Rev.");
+
+  const exported = await exportFdx(page);
+  expect(exported.xml).toContain('<Text>I </Text><Text RevisionID="2">changed my mind.</Text>');
+  expect(exported.xml).toContain('<Text RevisionID="1">She leaves without paying.</Text>');
+  expect(exported.xml).toContain('<Revisions ActiveSet="2">');
+  expect(exported.xml).toContain('Color="Blue" ID="2" Mark="#" Name="Blue Rev."');
+});
