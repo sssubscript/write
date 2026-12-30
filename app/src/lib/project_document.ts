@@ -122,6 +122,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.sceneNumber) map.set("sceneNumber", paragraph.sceneNumber);
   return map;
 };
 
@@ -135,8 +136,13 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
-  id: String(paragraph.get("id") || crypto.randomUUID()),
-  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-  text: paragraphText(paragraph),
-});
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const read: ScreenplayParagraph = {
+    id: String(paragraph.get("id") || crypto.randomUUID()),
+    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+  };
+  const sceneNumber = paragraph.get("sceneNumber");
+  if (typeof sceneNumber === "string" && sceneNumber) read.sceneNumber = sceneNumber;
+  return read;
+};

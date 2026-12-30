@@ -12,6 +12,11 @@ export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /**
+   * A scene heading's own number from an imported Final Draft file (`Number`, such as `12A`).
+   * Kept as written so locked and lettered numbers survive a round trip; absent when unnumbered.
+   */
+  sceneNumber?: string;
 };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
@@ -150,15 +155,22 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
   // duplicate ids make edits land in the wrong paragraph.
   return Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map((element) => ({
-      id: id(),
-      type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
-      text:
-        Array.from(element.children)
-          .filter((child) => child.localName.toLowerCase() === "text")
-          .map((child) => child.textContent || "")
-          .join("") || directText(element),
-    }))
+    .map((element) => {
+      const type =
+        typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
+      const paragraph: ScreenplayParagraph = {
+        id: id(),
+        type,
+        text:
+          Array.from(element.children)
+            .filter((child) => child.localName.toLowerCase() === "text")
+            .map((child) => child.textContent || "")
+            .join("") || directText(element),
+      };
+      const sceneNumber = type === "scene-heading" ? element.getAttribute("Number")?.trim() : "";
+      if (sceneNumber) paragraph.sceneNumber = sceneNumber;
+      return paragraph;
+    })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
 }
 
@@ -194,11 +206,17 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
+/** The `Number` attribute for a numbered scene heading, or nothing. */
+const numberAttribute = (paragraph: ScreenplayParagraph) =>
+  paragraph.type === "scene-heading" && paragraph.sceneNumber
+    ? ` Number="${escapeXml(paragraph.sceneNumber)}"`
+    : "";
+
 export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
+        `    <Paragraph${numberAttribute(paragraph)} Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;
