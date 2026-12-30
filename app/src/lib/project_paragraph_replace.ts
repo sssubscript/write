@@ -3,6 +3,7 @@ import type { ScreenplayParagraph } from "./fdx";
 import {
   mapParagraph,
   migrateParagraphTextToYText,
+  updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
   writeParagraphLayout,
@@ -19,12 +20,13 @@ const paragraphsById = (store: ParagraphStore) => {
   return byId;
 };
 
-/** Gives a kept paragraph map the type, text differences, layout, and scene details of `paragraph`. */
+/** Gives a kept paragraph map the type, locked page, text differences, layout, and scene details of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
   if (!paragraph.fdxType) {
     if (kept.has("fdxType")) kept.delete("fdxType");
   } else if (kept.get("fdxType") !== paragraph.fdxType) kept.set("fdxType", paragraph.fdxType);
+  updateLockedPage(kept, paragraph);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
   writeParagraphLayout(kept, paragraph);
