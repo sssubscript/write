@@ -4,6 +4,7 @@ import {
   cycleParagraphType,
   decodeFdx,
   nextParagraphType,
+  paragraphTypes,
   parseFdx,
   serializeFdx,
 } from "./fdx";
@@ -114,6 +115,62 @@ describe("FDX document model", () => {
       { type: "scene-heading", text: "INT. KITCHEN - DAY" },
       { type: "character", text: "" },
       { type: "action", text: "Bare text continues." },
+    ]);
+  });
+
+  it("imports scene titles and summaries from scene properties", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Scene Heading"><SceneProperties Color="#FFFF00" Title=" Arrival "><SceneArcBeats><CharacterArcBeat Name="MAYA"><Paragraph><Text>Arc beat</Text></Paragraph></CharacterArcBeat></SceneArcBeats><Summary><Paragraph><Text>Maya reaches </Text><Text Style="Bold">the station</Text><Text>.</Text></Paragraph><Paragraph><Text>Nobody waits.</Text></Paragraph></Summary></SceneProperties><Text>INT. STATION - NIGHT</Text></Paragraph>
+<Paragraph Type="Scene Heading"><SceneProperties Title=""><Summary><Paragraph><Text>  </Text></Paragraph></Summary></SceneProperties><Text>EXT. PLATFORM - NIGHT</Text></Paragraph>
+<Paragraph Type="Action"><SceneProperties Title="Not a scene"/><Text>A train.</Text></Paragraph>
+</Content></FinalDraft>`;
+
+    const [arrival, platform, action] = parseFdx(xml);
+    expect(arrival).toMatchObject({
+      type: "scene-heading",
+      text: "INT. STATION - NIGHT",
+      sceneTitle: "Arrival",
+      sceneSummary: "Maya reaches the station.\nNobody waits.",
+    });
+    expect(platform).not.toHaveProperty("sceneTitle");
+    expect(platform).not.toHaveProperty("sceneSummary");
+    expect(action).not.toHaveProperty("sceneTitle");
+  });
+
+  it("exports scene titles and summaries as scene properties that import again", () => {
+    const paragraphs = [
+      {
+        id: "s1",
+        type: "scene-heading" as const,
+        text: "INT. STATION - NIGHT",
+        sceneTitle: 'Arrival & "departure"',
+        sceneSummary: "Maya reaches <the> station.\nNobody waits.",
+      },
+      { id: "s2", type: "scene-heading" as const, text: "EXT. PLATFORM", sceneTitle: "Platform" },
+      { id: "s3", type: "scene-heading" as const, text: "INT. CAB", sceneSummary: "A ride." },
+      { id: "s4", type: "scene-heading" as const, text: "INT. HOME" },
+      { id: "a1", type: "action" as const, text: "Home.", sceneTitle: "Ignored" },
+    ];
+
+    const xml = serializeFdx(paragraphs);
+    expect(xml).toContain(
+      '<SceneProperties Title="Arrival &amp; &quot;departure&quot;"><Summary><Paragraph><Text>Maya reaches &lt;the&gt; station.</Text></Paragraph><Paragraph><Text>Nobody waits.</Text></Paragraph></Summary></SceneProperties><Text>INT. STATION - NIGHT</Text>',
+    );
+    expect(xml).toContain('<SceneProperties Title="Platform"></SceneProperties>');
+    expect(xml).toContain("<SceneProperties><Summary>");
+    expect(xml.match(/<SceneProperties/g)).toHaveLength(3);
+    expect(parseFdx(xml).map(({ id: _, ...rest }) => rest)).toEqual([
+      {
+        type: "scene-heading",
+        text: "INT. STATION - NIGHT",
+        sceneTitle: 'Arrival & "departure"',
+        sceneSummary: "Maya reaches <the> station.\nNobody waits.",
+      },
+      { type: "scene-heading", text: "EXT. PLATFORM", sceneTitle: "Platform" },
+      { type: "scene-heading", text: "INT. CAB", sceneSummary: "A ride." },
+      { type: "scene-heading", text: "INT. HOME" },
+      { type: "action", text: "Home." },
     ]);
   });
 
@@ -237,5 +294,144 @@ describe("FDX byte decoding", () => {
     expect(() =>
       decodeFdx(new TextEncoder().encode(script(`<?xml version="1.0" encoding="x-made-up"?>`))),
     ).toThrow("unsupported text encoding (x-made-up)");
+  });
+});
+
+// Constructs found in the #450 corpus of public Final Draft files, reduced to synthetic fixtures.
+describe("FDX format coverage", () => {
+  const plain = (paragraphs: ReturnType<typeof parseFdx>) =>
+    paragraphs.map(({ type, text }) => ({ type, text }));
+  const fdx = (content: string, sections = "") =>
+    `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<FinalDraft DocumentType="Script" Template="No" Version="5"><Content>${content}</Content>${sections}</FinalDraft>`;
+
+  it("exports every element type under its Final Draft name and imports it back", () => {
+    const paragraphs = paragraphTypes.map(({ value }, index) => ({
+      id: `p${index}`,
+      type: value,
+      text: `Text ${index}`,
+    }));
+    const xml = serializeFdx(paragraphs);
+    const exported = new DOMParser().parseFromString(xml, "application/xml");
+
+    expect(
+      Array.from(exported.querySelectorAll("Content > Paragraph"), (p) => p.getAttribute("Type")),
+    ).toEqual([
+      "Scene Heading",
+      "Action",
+      "Character",
+      "Dialogue",
+      "Parenthetical",
+      "Transition",
+      "Shot",
+      "General",
+    ]);
+    expect(plain(parseFdx(xml))).toEqual(paragraphs.map(({ type, text }) => ({ type, text })));
+  });
+
+  it("reads element type names regardless of case and surrounding spaces", () => {
+    expect(
+      plain(
+        parseFdx(
+          fdx(`<Paragraph Type=" scene HEADING "><Text>INT. HALL - DAY</Text></Paragraph>
+<Paragraph Type="SlugLine"><Text>EXT. YARD - NIGHT</Text></Paragraph>
+<Paragraph Type="CHARACTER"><Text>MAYA</Text></Paragraph>
+<Paragraph Type="dialogue"><Text>Hi.</Text></Paragraph>`),
+        ),
+      ),
+    ).toEqual([
+      { type: "scene-heading", text: "INT. HALL - DAY" },
+      { type: "scene-heading", text: "EXT. YARD - NIGHT" },
+      { type: "character", text: "MAYA" },
+      { type: "dialogue", text: "Hi." },
+    ]);
+  });
+
+  it("imports other Final Draft element types and untyped paragraphs as Action", () => {
+    const types = ["New Act", "End of Act", "Lyrics", "Cast List", "Outline 1", "Outline Body"];
+    const xml = fdx(
+      [...types.map((type) => `<Paragraph Type="${type}"><Text>${type} text</Text></Paragraph>`)]
+        .concat(`<Paragraph><Text>No type</Text></Paragraph>`)
+        .join("\n"),
+    );
+
+    expect(plain(parseFdx(xml))).toEqual(
+      [...types.map((type) => `${type} text`), "No type"].map((text) => ({
+        type: "action",
+        text,
+      })),
+    );
+  });
+
+  it("imports only the script body, not the title page, headers, or other sections", () => {
+    const sections = `<ElementSettings Type="Action"><FontSpec Font="Courier Final Draft"/><ParagraphSpec Alignment="Left"/></ElementSettings>
+<HeaderAndFooter><Header><Paragraph Type="Header"><Text>Header text</Text></Paragraph></Header></HeaderAndFooter>
+<TitlePage><Content><Paragraph Alignment="Center" Type="Text"><Text>The Title</Text></Paragraph><Paragraph Type="Text"><Text>by Someone</Text></Paragraph></Content></TitlePage>
+<SmartType><Characters><Character>MAYA</Character></Characters></SmartType>
+<Revisions ActiveSet="1"><Revision Color="Blue" ID="1" Mark="*" Name="Blue Rev." Style=""/></Revisions>
+<LockedPages><LockedPage PageNumber="1" ParagraphNumber="0"/></LockedPages>
+<ScriptNoteDefinitions><ScriptNoteDefinition Color="#FFFF00" ID="1" Marker="N" Name="Note"/></ScriptNoteDefinitions>
+<DeletedText><DeletedTextLocation><Text>Removed line</Text></DeletedTextLocation></DeletedText>`;
+    const content = `<Paragraph Number="12" StartsNewPage="Yes" Type="Scene Heading"><SceneProperties Length="1 2/8" Page="1" Title="Arrival"/><Text AdornmentStyle="0" Background="#FFFFFFFFFFFF" Color="#000000000000" Font="Courier Final Draft" RevisionID="1" Size="12" Style="AllCaps">INT. STATION - NIGHT</Text></Paragraph>
+<Paragraph Alignment="Center" Type="General"><Text Style="Bold+Underline">PART ONE</Text></Paragraph>
+<Paragraph Type="Character"><Text>MAYA</Text><Text AdornmentStyle="-1"> (CONT'D)</Text></Paragraph>
+<Paragraph Type="Dialogue"><Text RevisionID="1">Still </Text><Text Style="Italic">here</Text><Text>.</Text></Paragraph>`;
+
+    expect(plain(parseFdx(fdx(content, sections)))).toEqual([
+      { type: "scene-heading", text: "INT. STATION - NIGHT" },
+      { type: "general", text: "PART ONE" },
+      { type: "character", text: "MAYA (CONT'D)" },
+      { type: "dialogue", text: "Still here." },
+    ]);
+  });
+
+  it("reads CDATA sections, character references, and lowercase element names", () => {
+    const xml = `<FinalDraft DocumentType="Script" Version="1"><content>
+<paragraph Type="Action"><text><![CDATA[a < b & "c"]]></text></paragraph>
+<Paragraph Type="Action"><Text>caf&#233; &#x1F600; &amp; tab&#9;end</Text></Paragraph>
+</content></FinalDraft>`;
+
+    expect(plain(parseFdx(xml))).toEqual([
+      { type: "action", text: 'a < b & "c"' },
+      { type: "action", text: "café 😀 & tab\tend" },
+    ]);
+  });
+
+  it("returns no paragraphs when the document has no script body", () => {
+    expect(parseFdx(`<FinalDraft DocumentType="Script" Version="5"/>`)).toEqual([]);
+    expect(parseFdx(fdx(""))).toEqual([]);
+    expect(parseFdx(fdx(`<Paragraph Type="Action"><Text>  </Text></Paragraph>`))).toEqual([]);
+  });
+
+  it("exports a well-formed document whose attributes survive escaping", () => {
+    const xml = serializeFdx([{ id: `a"b'c<d>&e`, type: "action", text: "<b>&amp;</b>" }]);
+    const exported = new DOMParser().parseFromString(xml, "application/xml");
+
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n')).toBe(true);
+    expect(exported.querySelector("parsererror")).toBeNull();
+    expect(exported.documentElement.getAttribute("DocumentType")).toBe("Script");
+    expect(exported.documentElement.getAttribute("Version")).toBe("3");
+    const paragraph = exported.querySelector("Content > Paragraph");
+    expect(paragraph?.getAttribute("UUID")).toBe(`a"b'c<d>&e`);
+    expect(paragraph?.textContent).toBe("<b>&amp;</b>");
+  });
+
+  it("exports carriage returns as line breaks so the text imports back unchanged", () => {
+    const xml = serializeFdx([{ id: "a", type: "action", text: "One\r\nTwo\rThree\nFour" }]);
+
+    expect(xml).not.toContain("\r");
+    expect(plain(parseFdx(xml))).toEqual([{ type: "action", text: "One\nTwo\nThree\nFour" }]);
+  });
+
+  it("round-trips a feature-length script without losing or reordering paragraphs", () => {
+    const cycle = ["scene-heading", "action", "character", "parenthetical", "dialogue"] as const;
+    const paragraphs = Array.from({ length: 6000 }, (_, index) => ({
+      id: `p${index}`,
+      type: cycle[index % cycle.length],
+      text: `Line ${index} — “quoted” & <angled>`,
+    }));
+
+    const imported = parseFdx(decodeFdx(new TextEncoder().encode(serializeFdx(paragraphs))));
+
+    expect(plain(imported)).toEqual(paragraphs.map(({ type, text }) => ({ type, text })));
   });
 });

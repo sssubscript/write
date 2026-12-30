@@ -16,6 +16,10 @@ export type ScreenplayParagraph = {
   text: string;
   /** On a character paragraph: its speech stands beside the speech before it (dual dialogue). */
   dual?: boolean;
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
 };
 
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
@@ -166,19 +170,34 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
   // duplicate ids make edits land in the wrong paragraph.
   return Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map(({ element, dual }): ScreenplayParagraph => {
-      const paragraph: ScreenplayParagraph = {
-        id: id(),
-        type: typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action",
-        text:
-          Array.from(element.children)
-            .filter((child) => child.localName.toLowerCase() === "text")
-            .map((child) => child.textContent || "")
-            .join("") || directText(element),
-      };
-      return dual ? { ...paragraph, dual } : paragraph;
+    .map(({ element, dual }) => {
+      const type =
+        typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
+      const paragraph: ScreenplayParagraph = { id: id(), type, text: paragraphText(element) };
+      if (dual) paragraph.dual = true;
+      return type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph;
     })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+}
+
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return {};
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
 }
 
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
@@ -200,10 +219,12 @@ const xmlForbidden =
 /**
  * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
  * line break, and form feed, the page break of extracted PDF text, become line breaks; the
- * rest are dropped, since they show as nothing in the editor.
+ * rest are dropped, since they show as nothing in the editor. Carriage returns become line
+ * breaks too: XML parsers read a raw `\r\n` or `\r` back as `\n` (#450), so keeping them would
+ * make an exported file import with different text.
  */
 export const xmlSafeText = (text: string) =>
-  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+  text.replace(/\r\n?|[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
 
 const escapeXml = (value: string) =>
   xmlSafeText(value)
@@ -213,8 +234,24 @@ const escapeXml = (value: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
+
 const serializeParagraph = (paragraph: ScreenplayParagraph, indent: string) =>
-  `${indent}<Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}"><Text>${escapeXml(paragraph.text)}</Text></Paragraph>`;
+  `${indent}<Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}<Text>${escapeXml(paragraph.text)}</Text></Paragraph>`;
 
 export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
   const body = dualDialogueLayout(paragraphs)

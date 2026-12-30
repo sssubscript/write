@@ -42,15 +42,12 @@ test.describe("FDX import and export edge cases", () => {
     await openFreshDraft(page);
   });
 
-  // #438: control characters are exported raw, so the file is not well-formed XML.
-  // https://github.com/sssubscript/write/issues/438
-  test.fixme("exports pasted control characters as a file Write can re-import", async ({
-    page,
-  }) => {
+  // #438: control characters must not make the exported file malformed XML.
+  test("exports pasted control characters as a file Write can re-import", async ({ page }) => {
     await typeParagraphs(page, ["INT. ROOM"]);
     await writeClipboard(page, { "text/plain": "A\u000BB\u0001C\u000CD" });
     await page.keyboard.press("ControlOrMeta+v");
-    await expect.poll(async () => (await texts(page))[0]).toMatch(/^INT\. ROOMA.*D$/);
+    await expect.poll(async () => (await texts(page))[0]).toBe("INT. ROOMA\nBC\nD");
     const visible = await texts(page);
 
     const exported = await exportFdx(page);
@@ -62,9 +59,8 @@ test.describe("FDX import and export edge cases", () => {
     await expect.poll(() => texts(page)).toEqual(visible);
   });
 
-  // #439: the declared encoding is ignored and the file is decoded as UTF-8.
-  // https://github.com/sssubscript/write/issues/439
-  test.fixme("imports an ISO-8859-1 file in its declared encoding", async ({ page }) => {
+  // #439: the file is decoded in the encoding its XML declaration names.
+  test("imports an ISO-8859-1 file in its declared encoding", async ({ page }) => {
     await importFdxBytes(
       page,
       "Latin1.fdx",
@@ -93,9 +89,8 @@ test.describe("FDX import and export edge cases", () => {
     await expect.poll(() => texts(page)).toEqual(["Café crème"]);
   });
 
-  // #440: an empty paragraph falls back to the text of its nested Final Draft metadata.
-  // https://github.com/sssubscript/write/issues/440
-  test.fixme("ignores scene summaries, arc beats, and script notes in empty paragraphs", async ({
+  // #440: nested Final Draft metadata must not fill an empty paragraph.
+  test("ignores scene summaries, arc beats, and script notes in empty paragraphs", async ({
     page,
   }) => {
     await importFdx(
@@ -116,12 +111,11 @@ test.describe("FDX import and export edge cases", () => {
     await page.getByRole("tab", { name: /Scenes/ }).click();
     const scenes = page.getByRole("navigation", { name: "Scenes" });
     await expect(scenes).toContainText("INT. KITCHEN - DAY");
-    for (const metadata of [
-      "Maya learns the truth",
-      "Scene summary here",
-      "Second summary",
-      "Private note",
-    ]) {
+    // Scene summaries are scene details shown in the Scenes panel (#461), never script text.
+    const script = page.locator(".page-wrap");
+    for (const summary of ["Scene summary here", "Second summary"])
+      await expect(script).not.toContainText(summary);
+    for (const metadata of ["Maya learns the truth", "Private note"]) {
       await expect(page.locator("body")).not.toContainText(metadata);
     }
   });
