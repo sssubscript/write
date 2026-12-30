@@ -3,7 +3,14 @@ import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
 import { downloadBlob } from "../lib/download";
 import { exportFilename } from "../lib/export_filename";
-import { decodeFdx, parseFdxDocument, type ScreenplayParagraph, serializeFdx } from "../lib/fdx";
+import {
+  decodeFdx,
+  type FdxNote,
+  parseFdxDocument,
+  type ScreenplayParagraph,
+  serializeFdx,
+} from "../lib/fdx";
+import { scriptNotes } from "../lib/fdx_notes";
 import type { TitlePageLine } from "../lib/fdx_title_page";
 import type { DeviceIdentity } from "../lib/identity";
 import type { LocalProject, ProjectSnapshot } from "../lib/project";
@@ -27,6 +34,7 @@ export function useDocumentTransfer(options: {
     title: string,
     paragraphs: ScreenplayParagraph[],
     titlePage: TitlePageLine[],
+    notes: FdxNote[],
   ) => void;
 }) {
   const { project, snapshot, analytics } = options;
@@ -36,10 +44,12 @@ export function useDocumentTransfer(options: {
   // Import into a new script so the open draft, its notes, and its saved versions are kept.
   const importFile = async (file: File) => {
     if (!project) return;
-    const { paragraphs, title, titlePage } = parseFdxDocument(decodeFdx(await file.arrayBuffer()));
+    const { paragraphs, title, titlePage, notes } = parseFdxDocument(
+      decodeFdx(await file.arrayBuffer()),
+    );
     if (!paragraphs.length)
       throw new Error("The Final Draft file contains no screenplay paragraphs.");
-    options.openImportedScript(title || importTitle(file), paragraphs, titlePage);
+    options.openImportedScript(title || importTitle(file), paragraphs, titlePage, notes);
   };
 
   const startImport = (file: File) => {
@@ -49,7 +59,13 @@ export function useDocumentTransfer(options: {
 
   const exportFile = () => {
     const blob = new Blob(
-      [serializeFdx(snapshot.paragraphs, { title: snapshot.title, lines: snapshot.titlePage })],
+      [
+        serializeFdx(
+          snapshot.paragraphs,
+          { title: snapshot.title, lines: snapshot.titlePage },
+          scriptNotes(snapshot.annotations),
+        ),
+      ],
       { type: "application/xml" },
     );
     downloadBlob(blob, exportFilename(snapshot.title, "fdx"));
