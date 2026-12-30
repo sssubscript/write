@@ -153,11 +153,43 @@ export const updateYTextStyles = (text: Y.Text, runs: StyledRun[] | undefined) =
     text.format(run.start, run.end - run.start, styleAttributes(run.styles));
 };
 
+/**
+ * Gives the text a join moved into `target` at `offset`, the text of `source` from `keptFrom` on,
+ * the styles it had in `source`, rather than those of the text it now follows.
+ */
+export const carryJoinedStyles = (
+  target: Y.Map<unknown>,
+  source: Y.Map<unknown>,
+  join: { keptFrom: number; offset: number },
+) => {
+  const targetText = target.get("text");
+  const sourceText = source.get("text");
+  if (!(targetText instanceof Y.Text) || !(sourceText instanceof Y.Text)) return;
+  const length = Math.min(targetText.length - join.offset, sourceText.length - join.keptFrom);
+  if (length <= 0) return;
+  targetText.format(join.offset, length, styleAttributes([]));
+  for (const run of yTextStyles(sourceText) ?? []) {
+    const start = Math.max(run.start, join.keptFrom);
+    const end = Math.min(run.end, join.keptFrom + length);
+    if (end > start)
+      targetText.format(
+        join.offset + start - join.keptFrom,
+        end - start,
+        styleAttributes(run.styles),
+      );
+  }
+};
+
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
-  for (const segment of styledSegments(paragraph.text, paragraph.styles))
-    text.insert(text.length, segment.text, styleAttributes(segment.styles));
+  // A new Y.Text queues its edits until it joins a document and reports a length of 0 until then.
+  let offset = 0;
+  for (const segment of styledSegments(paragraph.text, paragraph.styles)) {
+    if (segment.styles.length) text.insert(offset, segment.text, styleAttributes(segment.styles));
+    else if (segment.text) text.insert(offset, segment.text, styleAttributes([]));
+    offset += segment.text.length;
+  }
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);

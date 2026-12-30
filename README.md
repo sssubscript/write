@@ -283,7 +283,7 @@ After a reload, the two tabs' changes combine like this:
 
 ## Importing and exporting
 
-Write reads and writes Final Draft `.fdx` files, but only the screenplay text and paragraph types make the trip. Check these limits before you rely on FDX to move a script in or out.
+Write reads and writes Final Draft `.fdx` files, but only the screenplay text, paragraph types, and inline text styles make the trip. Check these limits before you rely on FDX to move a script in or out.
 
 **Import FDX opens the file as a new script.** The new script takes its title from the file name. The script you had open isn't changed: it stays in the **Scripts** list with its notes and saved signed versions, and you can switch back to it at any time.
 
@@ -298,7 +298,8 @@ What an import keeps and what it drops:
 | --- | --- |
 | Paragraph types: Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, General | Kept. Other types, such as Cast List or New Act, become Action. |
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
-| Styled text runs (bold, italic, underline, fonts) | The text is kept and the styling is dropped. |
+| Styled text runs: `Style` values Bold, Italic, Underline, Strikeout, and AllCaps, alone or combined (such as `Bold+Underline`) | Kept, and shown in the editor. Other `Style` values are dropped, and the text is kept. |
+| Run fonts and colors: the `Font`, `Size`, `Color`, and `Background` attributes of a `<Text>` run | Dropped. The text is kept, in the script's own font. |
 | Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side. |
 | Title page | Dropped. |
 | Scene numbers | Dropped. |
@@ -311,9 +312,10 @@ How the text itself is read:
 - **Whitespace.** Leading and trailing spaces inside a paragraph's `<Text>` are kept as they are in the file.
 - **Adornments.** Text that Final Draft keeps in a separate run next to a character name, such as ` (V.O.)`, is joined onto the Character paragraph's text.
 - **Blank lines.** Because empty Action paragraphs are dropped, blank Action lines in Write don't survive an export and re-import.
+- **Styled text while you write.** Text you type or paste inside a paragraph takes the styles of the character before it, so typing at the end of a bold word continues in bold, and deleting a styled range removes its styles. Joining two paragraphs with **Delete** keeps the styles of the text that moves. Write has no commands to add or remove styles, so only an import brings them in, and copying text puts only plain text on the clipboard. Saved versions and shared drafts keep the styles.
 - **Size.** There is no size limit. A 3,000-paragraph file imports in a little over a second.
 
-**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and plain text. It has no title page, no metadata (logline, genres, authorship), no formatting or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
+**Export Final Draft writes a minimal FDX file.** The export is a Version 3 FDX file that holds only the script's paragraphs, each with its type and text. Each styled range of the text is written as its own `<Text>` run with a matching `Style` attribute, such as `<Text Style="Bold+Underline">`, and the rest as plain `<Text>` runs; a paragraph with no styles is one plain run. It has no title page, no metadata (logline, genres, authorship), no fonts, colors, or page layout, no scene numbers, and no notes or signed history. Formatting comes from whatever defaults the app that opens it uses. To save a copy that includes notes and the signed history, use **Export signed archive** instead, but note that Write can't import that file back (see [Signed archive](#signed-archive)).
 
 **Exporting during a History preview.** **Export Final Draft** and **Export signed archive** save the script's current text, not the version on screen, and the file name doesn't name a version. This matches **Get Feedback** (see [Get Feedback](#get-feedback)). To export an older version, restore it with **Edit from here** first, then export.
 
