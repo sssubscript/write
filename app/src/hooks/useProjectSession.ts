@@ -2,7 +2,7 @@ import { type MutableRefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Analytics } from "../lib/analytics";
 import type { WriteConfig } from "../lib/config";
-import type { ScreenplayParagraph } from "../lib/fdx";
+import type { FdxNote, ScreenplayParagraph } from "../lib/fdx";
 import type { TitlePageLine } from "../lib/fdx_title_page";
 import { type DeviceIdentity, insecureContextMessage, openIdentity } from "../lib/identity";
 import { LocalProject, type ProjectSnapshot } from "../lib/project";
@@ -23,6 +23,7 @@ type PendingImport = {
   projectId: string;
   paragraphs: ScreenplayParagraph[];
   titlePage: TitlePageLine[];
+  notes: FdxNote[];
 };
 
 type SessionGuard = { active: boolean; opened: LocalProject | null };
@@ -65,6 +66,7 @@ async function openSession(
     initialTitle: options.title,
     initialParagraphs: importedParagraphs(options),
     initialTitlePage: pendingImportFor(options)?.titlePage,
+    initialNotes: pendingImportFor(options)?.notes,
     seedEmpty: seedsEmptyScript(options),
   });
   guard.opened = project;
@@ -244,9 +246,10 @@ export function useProjectSession(
     title: string,
     paragraphs: ScreenplayParagraph[],
     titlePage: TitlePageLine[] = [],
+    notes: FdxNote[] = [],
   ) => {
     const nextProjectId = crypto.randomUUID();
-    pendingImport.current = { projectId: nextProjectId, paragraphs, titlePage };
+    pendingImport.current = { projectId: nextProjectId, paragraphs, titlePage, notes };
     openNewScript(nextProjectId, title);
   };
 

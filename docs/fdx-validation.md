@@ -62,7 +62,7 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
 | `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
 | Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
-| `<ScriptNote>` | Kept out of the text, not imported as a note | [#457](https://github.com/sssubscript/write/issues/457) |
+| `<ScriptNote>` | Imported as a Comment note on the text run after it, kept out of the text; Write notes are exported as `<ScriptNote>` before the text they mark | Supported ([#457](https://github.com/sssubscript/write/issues/457)) |
 | `<Revisions>`, run `RevisionID`, `<DeletedText>` | Dropped; only current text is imported | [#458](https://github.com/sssubscript/write/issues/458) |
 | `<LockedPages>` | Each lock is kept on the paragraph its `Position` falls in. Pages start at their locks and show the locked numbers, with A-pages for overflow. Exported with recomputed positions (#459) | Supported |
 | `StartsNewPage`, `Alignment`, spacing and indents | Dropped | [#460](https://github.com/sssubscript/write/issues/460) |
