@@ -21,11 +21,13 @@ async function sceneListNumbers(page: Page) {
 }
 
 const marginNumbers = (page: Page) =>
-  page.locator(".paragraph-scene-heading").evaluateAll((headings) =>
-    headings.map((heading) =>
-      Array.from(heading.querySelectorAll(".scene-number"), (node) => node.textContent),
-    ),
-  );
+  page
+    .locator(".paragraph-scene-heading")
+    .evaluateAll((headings) =>
+      headings.map((heading) =>
+        Array.from(heading.querySelectorAll(".scene-number"), (node) => node.textContent),
+      ),
+    );
 
 /** Every exported paragraph's `Number` attribute, or null, in order. */
 const exportedNumbers = (page: Page, xml: string) =>
@@ -45,11 +47,13 @@ test.describe("FDX scene numbers", () => {
   test("round-trips imported scene numbers and leaves new scenes unnumbered", async ({ page }) => {
     await importFdx(page, "Numbered.fdx", numberedScript);
     await expect.poll(() => sceneListNumbers(page)).toEqual(["12", "12A", "13"]);
-    await expect.poll(() => marginNumbers(page)).toEqual([
-      ["12", "12"],
-      ["12A", "12A"],
-      ["13", "13"],
-    ]);
+    await expect
+      .poll(() => marginNumbers(page))
+      .toEqual([
+        ["12", "12"],
+        ["12A", "12A"],
+        ["13", "13"],
+      ]);
     await expect(page.locator(".scene-number--right").first()).toBeVisible();
 
     // A scene added in Write between 12 and 12A does not renumber the imported ones.

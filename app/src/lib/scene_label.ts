@@ -12,8 +12,5 @@ export const sceneLabel = (paragraph: ScreenplayParagraph, index: number) =>
  * number, a scene added in Write shows none instead of a position that could repeat or renumber
  * an imported one.
  */
-export const sceneListNumber = (
-  paragraph: ScreenplayParagraph,
-  index: number,
-  numbered: boolean,
-) => paragraph.sceneNumber || (numbered ? "" : String(index + 1).padStart(2, "0"));
+export const sceneListNumber = (paragraph: ScreenplayParagraph, index: number, numbered: boolean) =>
+  paragraph.sceneNumber || (numbered ? "" : String(index + 1).padStart(2, "0"));

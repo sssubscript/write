@@ -29,7 +29,10 @@ export function SceneList({
   const numbered = scenes.some((scene) => scene.sceneNumber);
 
   return (
-    <nav className="scene-list" aria-label="Scenes">
+    <nav
+      className={numbered ? "scene-list scene-list--numbered" : "scene-list"}
+      aria-label="Scenes"
+    >
       {scenes.map((scene, index) => (
         <div className="scene-list-item" key={scene.id}>
           {drag.showsIndicatorBefore(scene.id) && <DropIndicator />}
