@@ -111,9 +111,12 @@ test.describe("FDX import and export edge cases", () => {
     await page.getByRole("tab", { name: /Scenes/ }).click();
     const scenes = page.getByRole("navigation", { name: "Scenes" });
     await expect(scenes).toContainText("INT. KITCHEN - DAY");
-    for (const metadata of ["Maya learns the truth", "Scene summary here", "Second summary"]) {
-      await expect(page.locator("body")).not.toContainText(metadata);
-    }
+    // Summaries belong to the scene list (#461) and the script note becomes a Write note on the
+    // last text (#457); neither fills a paragraph, as checked above. Arc beats are not imported.
+    await expect(scenes).toContainText("Scene summary here");
+    await expect(scenes).toContainText("Second summary");
+    await expect(page.locator(".note-card")).toContainText("Private note");
+    await expect(page.locator("body")).not.toContainText("Maya learns the truth");
   });
 
   // #457: script notes become Write notes on import and script notes again on export.
