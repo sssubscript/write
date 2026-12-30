@@ -4,6 +4,7 @@ import {
   mapParagraph,
   migrateParagraphTextToYText,
   setParagraphDual,
+  updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
   writeParagraphLayout,
@@ -20,11 +21,12 @@ const paragraphsById = (store: ParagraphStore) => {
   return byId;
 };
 
-/** Gives a kept paragraph map the type, dual mark, text differences, layout, and scene details of `paragraph`. */
+/** Gives a kept paragraph map the type, dual mark, locked page, text differences, layout, and scene details of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
   if ((kept.get("dual") === true) !== Boolean(paragraph.dual))
     setParagraphDual(kept, Boolean(paragraph.dual));
+  updateLockedPage(kept, paragraph);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
   writeParagraphLayout(kept, paragraph);

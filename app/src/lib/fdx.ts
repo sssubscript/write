@@ -11,6 +11,12 @@ export type ParagraphType =
   | "shot"
   | "general";
 
+/**
+ * A page Final Draft locked for production (#459): its printed number, such as "12" or "12A",
+ * starts at `offset` characters into this paragraph. `level` is Final Draft's lock level.
+ */
+export type LockedPage = { page: string; offset: number; level?: number };
+
 /** A paragraph's horizontal alignment when it overrides its element's default (#460). */
 export type ParagraphAlignment = "left" | "center" | "right" | "full";
 
@@ -27,6 +33,8 @@ export type ScreenplayParagraph = {
   text: string;
   /** On a character paragraph: its speech stands beside the speech before it (dual dialogue). */
   dual?: boolean;
+  /** The locked page that starts in this paragraph, from an imported Final Draft file. */
+  lockedPage?: LockedPage;
   /** Final Draft's `StartsNewPage`: the paragraph always begins a new page. */
   startsNewPage?: boolean;
   /** Final Draft's `Alignment`, kept when the file sets it. */
@@ -231,7 +239,7 @@ export function parseFdxDocument(xml: string): FdxDocument {
 function readParagraphs(content: Element): ScreenplayParagraph[] {
   // File UUIDs are ignored: hand-edited or merged files often repeat them, and
   // duplicate ids make edits land in the wrong paragraph.
-  return Array.from(content.children)
+  const paragraphs: ScreenplayParagraph[] = Array.from(content.children)
     .flatMap(contentParagraphs)
     .map(({ element, dual }) => {
       const type =
@@ -244,8 +252,59 @@ function readParagraphs(content: Element): ScreenplayParagraph[] {
       };
       if (dual) paragraph.dual = true;
       return type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph;
+    });
+  attachLockedPages(paragraphs, lockedPageElements(content.ownerDocument.documentElement));
+  return paragraphs.filter((paragraph, index) => {
+    if (paragraph.text.trim() || paragraph.type !== "action") return true;
+    // A dropped blank paragraph hands its locked page to the next paragraph.
+    const next = paragraphs[index + 1];
+    if (paragraph.lockedPage && next && !next.lockedPage)
+      next.lockedPage = { ...paragraph.lockedPage, offset: 0 };
+    return false;
+  });
+}
+
+type LockedPagePosition = LockedPage & { position: number };
+
+// <LockedPages> holds each locked page's number and where it starts, as a character position in
+// the script: every paragraph's text followed by one separator character.
+function lockedPageElements(root: Element): LockedPagePosition[] {
+  const list = Array.from(root.children).find(
+    (child) => child.localName.toLowerCase() === "lockedpages",
+  );
+  if (!list) return [];
+  return childrenNamed(list, "lockedpage")
+    .flatMap((element) => {
+      const page = (element.getAttribute("PageNumber") || "").trim();
+      const position = Number(element.getAttribute("Position"));
+      const level = Number(element.getAttribute("LockLevel") || 0);
+      if (!page || !Number.isInteger(position) || position < 0) return [];
+      return [{ page, offset: 0, position, ...(level > 0 ? { level } : {}) }];
     })
-    .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
+    .sort((a, b) => a.position - b.position);
+}
+
+const paragraphStarts = (texts: string[]) => {
+  let position = 0;
+  return texts.map((text) => {
+    const start = position;
+    position += text.length + 1;
+    return start;
+  });
+};
+
+// Gives each locked page to the paragraph it starts in. Write breaks pages between paragraphs
+// only, so a second lock in the same paragraph, or one past the end of the script, is dropped.
+function attachLockedPages(paragraphs: ScreenplayParagraph[], locks: LockedPagePosition[]) {
+  const starts = paragraphStarts(paragraphs.map(({ text }) => text));
+  let index = 0;
+  for (const { position, ...lock } of locks) {
+    while (index + 1 < starts.length && starts[index + 1] <= position) index += 1;
+    const paragraph = paragraphs[index];
+    const offset = position - starts[index];
+    if (!paragraph || paragraph.lockedPage || offset > paragraph.text.length) continue;
+    paragraph.lockedPage = { ...lock, offset };
+  }
 }
 
 const paragraphText = (element: Element) =>
@@ -355,7 +414,29 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[], titlePage?: Expo
           ].join("\n"),
     )
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}</FinalDraft>\n`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n${titlePage ? serializeTitlePage(titlePage.title, titlePage.lines, escapeXml) : ""}${serializeLockedPages(paragraphs)}</FinalDraft>\n`;
+}
+
+// Positions count the text as exported, so edits since import move each lock with its paragraph.
+function serializeLockedPages(paragraphs: ScreenplayParagraph[]) {
+  const texts = paragraphs.map(({ text }) => xmlSafeText(text));
+  const starts = paragraphStarts(texts);
+  const locks = paragraphs.flatMap(({ lockedPage }, index) =>
+    lockedPage
+      ? [
+          {
+            ...lockedPage,
+            position: starts[index] + Math.min(lockedPage.offset, texts[index].length),
+          },
+        ]
+      : [],
+  );
+  if (!locks.length) return "";
+  const elements = locks.map(
+    (lock, index) =>
+      `    <LockedPage LevelIndex="${index}" LockLevel="${lock.level ?? 0}" PageNumber="${escapeXml(lock.page)}" Position="${lock.position}"/>`,
+  );
+  return `  <LockedPages>\n${elements.join("\n")}\n  </LockedPages>\n`;
 }
 
 export const blankParagraph = (): ScreenplayParagraph => ({

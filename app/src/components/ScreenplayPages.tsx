@@ -3,7 +3,7 @@ import { extendAnnotationSelection } from "../lib/annotation_keyboard";
 import { dualDialogueLayout } from "../lib/dual_dialogue";
 import { type EditorMode, editorModes } from "../lib/editor_mode";
 import type { ScreenplayParagraph } from "../lib/fdx";
-import { dialogueContinuations } from "../lib/pagination";
+import { dialogueContinuations, pageNumbers } from "../lib/pagination";
 import type { LocalProject } from "../lib/project";
 import { ParagraphView, type ParagraphViewContext } from "./ParagraphView";
 import { RemotePointers } from "./RemotePresence";
@@ -164,6 +164,7 @@ export function ScreenplayPages({
   const addAfterId = editable ? context.liveParagraphs.at(-1)?.id : undefined;
   const paragraphContext = { ...context, hoveredParagraphId };
   const continuations = singlePageMode ? [] : dialogueContinuations(pages);
+  const numbers = pageNumbers(pages);
 
   const updateHoveredParagraph = (event: React.MouseEvent<HTMLElement>) => {
     const nextParagraphId = paragraphAtPointer(event)?.dataset.paragraphId || null;
@@ -192,8 +193,8 @@ export function ScreenplayPages({
         return (
           <section
             className={pageClassName(mode, isHistoryPreview)}
-            aria-label={`Editable screenplay page ${pageIndex + 1}`}
-            data-page-number={pageIndex + 1}
+            aria-label={`Editable screenplay page ${numbers[pageIndex]}`}
+            data-page-number={numbers[pageIndex]}
             key={`page-${page.map((paragraph) => paragraph.id).join("-")}`}
             onPointerMove={sharedPointer.publishPointer(pageIndex)}
             onMouseMove={editable ? updateHoveredParagraph : undefined}
@@ -202,7 +203,7 @@ export function ScreenplayPages({
           >
             <span className="page-chrome" contentEditable={false}>
               <RemotePointers presences={context.presences} pageIndex={pageIndex} />
-              <span className="page-number">{pageIndex + 1}.</span>
+              <span className="page-number">{numbers[pageIndex]}.</span>
             </span>
             {continuation?.continuedCharacter && (
               <p className="dialogue-continued" contentEditable={false}>
