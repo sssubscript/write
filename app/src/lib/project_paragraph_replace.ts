@@ -1,4 +1,4 @@
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
 import {
   mapParagraph,
@@ -6,6 +6,7 @@ import {
   updateLockedPage,
   updateParagraphText,
   updateSceneDetails,
+  updateYTextStyles,
   writeParagraphLayout,
 } from "./project_document";
 import { applyReadingOrder, type ParagraphStore } from "./project_paragraph_order";
@@ -26,6 +27,8 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   updateLockedPage(kept, paragraph);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
+  const text = kept.get("text");
+  if (text instanceof Y.Text) updateYTextStyles(text, paragraph.styles);
   writeParagraphLayout(kept, paragraph);
   updateSceneDetails(kept, paragraph);
   return kept;

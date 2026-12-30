@@ -4,11 +4,14 @@ import {
   cycleParagraphType,
   decodeFdx,
   nextParagraphType,
+  normalizeStyledRuns,
   paragraphTypes,
   parseFdx,
   parseFdxDocument,
+  parseStyleAttribute,
   type ScreenplayParagraph,
   serializeFdx,
+  type TextStyle,
 } from "./fdx";
 
 const document = `<?xml version="1.0" encoding="UTF-8"?>
@@ -663,5 +666,142 @@ describe("FDX format coverage", () => {
     const imported = parseFdx(decodeFdx(new TextEncoder().encode(serializeFdx(paragraphs))));
 
     expect(plain(imported)).toEqual(paragraphs.map(({ type, text }) => ({ type, text })));
+  });
+});
+
+const styledScript = (runs: string) =>
+  `<FinalDraft DocumentType="Script" Version="5"><Content><Paragraph Type="Action">${runs}</Paragraph></Content></FinalDraft>`;
+
+const withoutId = ({ id: _id, ...paragraph }: ScreenplayParagraph) => paragraph;
+
+describe("FDX styled text runs", () => {
+  it.each<[string, TextStyle]>([
+    ["Bold", "bold"],
+    ["Italic", "italic"],
+    ["Underline", "underline"],
+    ["Strikeout", "strikeout"],
+    ["AllCaps", "allcaps"],
+  ])("imports and exports a %s run", (value, style) => {
+    const [paragraph] = parseFdx(
+      styledScript(`<Text>She is </Text><Text Style="${value}">not</Text><Text> alone.</Text>`),
+    );
+    expect(withoutId(paragraph)).toEqual({
+      type: "action",
+      text: "She is not alone.",
+      styles: [{ start: 7, end: 10, styles: [style] }],
+    });
+    const xml = serializeFdx([paragraph]);
+    expect(xml).toContain(
+      `<Text>She is </Text><Text Style="${value}">not</Text><Text> alone.</Text>`,
+    );
+    expect(withoutId(parseFdx(xml)[0])).toEqual(withoutId(paragraph));
+  });
+
+  it("imports and exports combined styles, written in Final Draft's order", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text>She is </Text><Text Style="Italic">not</Text><Text> </Text><Text Style="Underline+Bold">alone</Text><Text>.</Text>`,
+      ),
+    );
+    expect(paragraph.styles).toEqual([
+      { start: 7, end: 10, styles: ["italic"] },
+      { start: 11, end: 16, styles: ["bold", "underline"] },
+    ]);
+    const xml = serializeFdx([paragraph]);
+    expect(xml).toContain(
+      `<Text>She is </Text><Text Style="Italic">not</Text><Text> </Text><Text Style="Bold+Underline">alone</Text><Text>.</Text>`,
+    );
+    const again = parseFdx(xml)[0];
+    expect(withoutId(again)).toEqual(withoutId(paragraph));
+    expect(serializeFdx([{ ...again, id: paragraph.id }])).toBe(xml);
+  });
+
+  it("round-trips every style at once and styled text at the paragraph's edges", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text Style="Bold+Italic+Underline+Strikeout+AllCaps">all</Text><Text> mid </Text><Text Style="Bold">end</Text>`,
+      ),
+    );
+    expect(paragraph.styles).toEqual([
+      { start: 0, end: 3, styles: ["bold", "italic", "underline", "strikeout", "allcaps"] },
+      { start: 8, end: 11, styles: ["bold"] },
+    ]);
+    expect(withoutId(parseFdx(serializeFdx([paragraph]))[0])).toEqual(withoutId(paragraph));
+  });
+
+  it("merges neighbouring runs with the same styles and skips empty or plain styled runs", () => {
+    const [paragraph] = parseFdx(
+      styledScript(
+        `<Text Style="Bold">ca</Text><Text Style="bold">reful</Text><Text Style="Bold"></Text><Text Style="">,</Text><Text Style="Font"> now</Text>`,
+      ),
+    );
+    expect(paragraph.text).toBe("careful, now");
+    expect(paragraph.styles).toEqual([{ start: 0, end: 7, styles: ["bold"] }]);
+    expect(serializeFdx([paragraph])).toContain(
+      `"><Text Style="Bold">careful</Text><Text>, now</Text></Paragraph>`,
+    );
+  });
+
+  it("leaves unstyled paragraphs without styles and exports them as one plain run", () => {
+    const [paragraph] = parseFdx(styledScript(`<Text>One </Text><Text>cut.</Text>`));
+    expect(paragraph).not.toHaveProperty("styles");
+    expect(serializeFdx([paragraph])).toContain(`"><Text>One cut.</Text></Paragraph>`);
+  });
+
+  it("escapes styled text and drops control characters inside styled runs", () => {
+    const xml = serializeFdx([
+      {
+        id: "p1",
+        type: "action",
+        text: "a <b> & \u0001c",
+        styles: [{ start: 2, end: 10, styles: ["italic"] }],
+      },
+    ]);
+    expect(xml).toContain(`<Text>a </Text><Text Style="Italic">&lt;b&gt; &amp; c</Text>`);
+    expect(parseFdx(xml)[0].text).toBe("a <b> & c");
+  });
+
+  it("splits styled runs where script notes start and end, keeping each run's style", () => {
+    const paragraph: ScreenplayParagraph = {
+      id: "p1",
+      type: "action",
+      text: "She is not alone.",
+      styles: [{ start: 7, end: 16, styles: ["bold"] }],
+    };
+    const xml = serializeFdx([paragraph], undefined, [
+      { paragraphId: "p1", start: 4, end: 10, body: "Why?" },
+    ]);
+    expect(xml).toContain(
+      `"><Text>She </Text><ScriptNote><Paragraph><Text>Why?</Text></Paragraph></ScriptNote><Text>is </Text><Text Style="Bold">not</Text><Text Style="Bold"> alone</Text><Text>.</Text></Paragraph>`,
+    );
+    const { paragraphs, notes } = parseFdxDocument(xml);
+    expect(withoutId(paragraphs[0])).toEqual(withoutId(paragraph));
+    expect(notes.map(({ start, end, body }) => ({ start, end, body }))).toEqual([
+      { start: 4, end: 7, body: "Why?" },
+    ]);
+  });
+
+  it("parses Style attributes case-insensitively and ignores unknown names", () => {
+    expect(parseStyleAttribute("underline + BOLD+Hidden")).toEqual(["bold", "underline"]);
+    expect(parseStyleAttribute(null)).toEqual([]);
+  });
+
+  it("normalizes runs: clipped, sorted, merged, with later runs winning where they overlap", () => {
+    expect(
+      normalizeStyledRuns(
+        [
+          { start: 6, end: 20, styles: ["italic"] },
+          { start: -2, end: 3, styles: ["bold"] },
+          { start: 3, end: 5, styles: ["bold"] },
+          { start: 4, end: 7, styles: [] },
+        ],
+        10,
+      ),
+    ).toEqual([
+      { start: 0, end: 4, styles: ["bold"] },
+      { start: 7, end: 10, styles: ["italic"] },
+    ]);
+    expect(normalizeStyledRuns([{ start: 0, end: 3, styles: [] }], 3)).toBeUndefined();
+    expect(normalizeStyledRuns(undefined, 3)).toBeUndefined();
   });
 });
