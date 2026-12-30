@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
-import { paragraphText, updateParagraphText } from "./project_document";
+import { paragraphText, readParagraph, updateParagraphText } from "./project_document";
 import { orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
 import type { AnnotationEntry, Checkpoint } from "./project_types";
 import {
@@ -79,6 +79,25 @@ describe("restoreVersion", () => {
     restore(alice, "v0");
     expect(read(alice)).toEqual(v0);
     expect(storesOf(alice).meta.get("currentVersionId")).toBe("v0");
+  });
+
+  it("gives kept and restored paragraphs the version's revised runs", () => {
+    const doc = new Y.Doc();
+    storesOf(doc).paragraphStore.push(
+      withOrderKeys([
+        { id: "a1", type: "action", text: "Ann waits.", revisions: [{ start: 0, end: 3, revision: "1" }] },
+      ]),
+    );
+    const version: ScreenplayParagraph[] = [
+      { id: "a1", type: "action", text: "Ann waits.", revisions: [{ start: 4, end: 9, revision: "2" }] },
+      { id: "a2", type: "action", text: "Rain.", revisions: [{ start: 0, end: 5, revision: "2" }] },
+    ];
+    saveVersion(doc, "revised", version);
+    restore(doc, "revised");
+    const restored = orderedParagraphs(storesOf(doc).paragraphStore).map(readParagraph);
+    expect(restored.map(({ id, revisions }) => ({ id, revisions }))).toEqual(
+      version.map(({ id, revisions }) => ({ id, revisions })),
+    );
   });
 
   it("keeps each kept paragraph's map and shared text", () => {

@@ -60,6 +60,58 @@ describe("LocalProject.open", () => {
   });
 });
 
+describe("LocalProject revision sets", () => {
+  it("keeps an imported script's revision sets and revised runs through edits and reopening", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `import-revisions-${crypto.randomUUID()}`;
+    const revisions = {
+      activeSet: "2",
+      sets: [{ id: "2", name: "Blue Rev.", mark: "*", color: "Blue", style: "" }],
+    };
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId,
+      initialTitle: "Pilot",
+      initialParagraphs: [
+        {
+          id: "line",
+          type: "dialogue",
+          text: "I changed my mind.",
+          revisions: [{ start: 2, end: 9, revision: "2" }],
+        },
+        { id: "plain", type: "action", text: "Wind." },
+      ],
+      initialRevisions: revisions,
+    });
+    try {
+      project.updateParagraph("line", "Now I changed my mind.");
+      const snapshot = project.snapshot();
+      expect(snapshot.revisions).toEqual(revisions);
+      expect(snapshot.paragraphs).toEqual([
+        {
+          id: "line",
+          type: "dialogue",
+          text: "Now I changed my mind.",
+          revisions: [{ start: 6, end: 13, revision: "2" }],
+        },
+        { id: "plain", type: "action", text: "Wind." },
+      ]);
+    } finally {
+      project.destroy();
+    }
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
+    try {
+      expect(reopened.snapshot().revisions).toEqual(revisions);
+      expect(reopened.snapshot().paragraphs[0].revisions).toEqual([
+        { start: 6, end: 13, revision: "2" },
+      ]);
+      reopened.createDocument("Fresh");
+      expect(reopened.snapshot().revisions).toBeNull();
+    } finally {
+      reopened.destroy();
+    }
+  });
+});
+
 describe("LocalProject.deleteParagraph", () => {
   const paragraphs = [
     { id: "scene-1", type: "scene-heading" as const, text: "INT. KITCHEN - NIGHT" },

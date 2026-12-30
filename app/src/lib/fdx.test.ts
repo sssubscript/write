@@ -5,6 +5,7 @@ import {
   decodeFdx,
   nextParagraphType,
   parseFdx,
+  parseFdxDocument,
   serializeFdx,
 } from "./fdx";
 
@@ -198,5 +199,82 @@ describe("FDX byte decoding", () => {
     expect(() =>
       decodeFdx(new TextEncoder().encode(script(`<?xml version="1.0" encoding="x-made-up"?>`))),
     ).toThrow("unsupported text encoding (x-made-up)");
+  });
+});
+
+const revisedDocument = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Character"><Text>ADA</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>I </Text><Text RevisionID="2">changed</Text><Text RevisionID="2" Style="Bold"> my</Text><Text> mind.</Text><DeletedText RevisionID="2">never</DeletedText></Paragraph>
+    <Paragraph Type="Action"><Text RevisionID="1">Pink </Text><Text RevisionID="2">blue.</Text></Paragraph>
+  </Content>
+  <Revisions ActiveSet="2" RevisionMode="Off">
+    <Revision Color="Pink" ID="1" Mark="*" Name="Pink Rev." Style=""/>
+    <Revision Color="Blue" ID="2" Mark="#" Name="Blue Rev." Style="Bold"/>
+  </Revisions>
+</FinalDraft>`;
+
+describe("FDX revision sets", () => {
+  it("imports revision sets and which text runs belong to each", () => {
+    const { paragraphs, revisions } = parseFdxDocument(revisedDocument);
+
+    expect(revisions).toEqual({
+      activeSet: "2",
+      sets: [
+        { id: "1", name: "Pink Rev.", mark: "*", color: "Pink", style: "" },
+        { id: "2", name: "Blue Rev.", mark: "#", color: "Blue", style: "Bold" },
+      ],
+    });
+    expect(paragraphs.map(({ text, revisions }) => ({ text, revisions }))).toEqual([
+      { text: "ADA", revisions: undefined },
+      { text: "I changed my mind.", revisions: [{ start: 2, end: 12, revision: "2" }] },
+      {
+        text: "Pink blue.",
+        revisions: [
+          { start: 0, end: 5, revision: "1" },
+          { start: 5, end: 10, revision: "2" },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves documents without revisions unchanged", () => {
+    const { paragraphs, revisions } = parseFdxDocument(document);
+    expect(revisions).toBeNull();
+    expect(paragraphs.every((paragraph) => !("revisions" in paragraph))).toBe(true);
+    expect(serializeFdx(paragraphs)).not.toContain("Revision");
+  });
+
+  it("round-trips revision sets and per-run revision ids through export", () => {
+    const imported = parseFdxDocument(revisedDocument);
+    const xml = serializeFdx(imported.paragraphs, imported.revisions);
+
+    expect(xml).toContain(
+      '<Text>I </Text><Text RevisionID="2">changed my</Text><Text> mind.</Text>',
+    );
+    expect(xml).toContain('<Revisions ActiveSet="2">');
+    const reimported = parseFdxDocument(xml);
+    expect(reimported.revisions).toEqual(imported.revisions);
+    expect(reimported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions }))).toEqual(
+      imported.paragraphs.map(({ type, text, revisions }) => ({ type, text, revisions })),
+    );
+  });
+
+  it("exports only the part of a revised run that is still in the text", () => {
+    const xml = serializeFdx([
+      {
+        id: "p",
+        type: "action",
+        text: "Short & sweet",
+        revisions: [
+          { start: 0, end: 5, revision: "3" },
+          { start: 3, end: 40, revision: "4" },
+        ],
+      },
+    ]);
+    expect(xml).toContain(
+      '<Text RevisionID="3">Short</Text><Text RevisionID="4"> &amp; sweet</Text></Paragraph>',
+    );
   });
 });

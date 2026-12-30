@@ -135,12 +135,12 @@ export const readRevisionRuns = (text: Y.Text): RevisionRun[] => {
 };
 
 /**
- * Formats `text` so exactly `runs` carry their revision set. Text typed inside or right after a
- * revised run takes that run's revision, as Yjs carries formatting into inserted text.
+ * Formats `text`, `length` characters long, so exactly `runs` carry their revision set. Pass the
+ * length for a `Y.Text` not yet in a document, which reads as empty until it is. Text typed inside
+ * or right after a revised run takes that run's revision, as Yjs carries formatting into it.
  */
-export const writeRevisionRuns = (text: Y.Text, runs: RevisionRun[] = []) => {
-  const length = text.length;
-  if (readRevisionRuns(text).length) text.format(0, length, { revision: null });
+export const writeRevisionRuns = (text: Y.Text, runs: RevisionRun[] = [], length = text.length) => {
+  if (text.doc && readRevisionRuns(text).length) text.format(0, length, { revision: null });
   for (const { start, end, revision } of runs) {
     const from = Math.max(0, start);
     const to = Math.min(end, length);
@@ -152,7 +152,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
   if (paragraph.text) text.insert(0, paragraph.text);
-  writeRevisionRuns(text, paragraph.revisions);
+  writeRevisionRuns(text, paragraph.revisions, paragraph.text.length);
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
