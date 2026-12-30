@@ -115,7 +115,8 @@ export const updateParagraphText = (
   return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
-/** Where a scene heading's map keeps its Final Draft scene title and summary (#461). */
+/** Where a scene heading's map keeps its Final Draft scene number (#455), title and summary (#461). */
+export const SCENE_NUMBER_FIELD = "sceneNumber";
 export const SCENE_TITLE_FIELD = "sceneTitle";
 export const SCENE_SUMMARY_FIELD = "sceneSummary";
 
@@ -160,14 +161,16 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.sceneNumber) map.set(SCENE_NUMBER_FIELD, paragraph.sceneNumber);
   if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
   if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
   return map;
 };
 
-/** Gives a paragraph map `paragraph`'s scene title and summary, removing ones it lacks. */
+/** Gives a paragraph map `paragraph`'s scene number, title and summary, removing ones it lacks. */
 export const updateSceneDetails = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   for (const [field, value] of [
+    [SCENE_NUMBER_FIELD, paragraph.sceneNumber],
     [SCENE_TITLE_FIELD, paragraph.sceneTitle],
     [SCENE_SUMMARY_FIELD, paragraph.sceneSummary],
   ] as const) {
@@ -183,9 +186,14 @@ const optionalString = (map: Y.Map<unknown>, field: string) => {
 };
 
 const sceneDetails = (paragraph: Y.Map<unknown>) => {
+  const sceneNumber = optionalString(paragraph, SCENE_NUMBER_FIELD);
   const sceneTitle = optionalString(paragraph, SCENE_TITLE_FIELD);
   const sceneSummary = optionalString(paragraph, SCENE_SUMMARY_FIELD);
-  return { ...(sceneTitle && { sceneTitle }), ...(sceneSummary && { sceneSummary }) };
+  return {
+    ...(sceneNumber && { sceneNumber }),
+    ...(sceneTitle && { sceneTitle }),
+    ...(sceneSummary && { sceneSummary }),
+  };
 };
 
 /** The pending edit to sign, or null when nothing changed since the paragraph was last committed. */
