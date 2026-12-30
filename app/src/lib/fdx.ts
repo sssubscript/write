@@ -321,7 +321,9 @@ function paragraphBody(text: string, notes: FdxExportNote[]) {
   const clamp = (value: number) => Math.max(0, Math.min(text.length, value));
   const placed = notes
     .map((note) => ({ ...note, start: clamp(note.start), end: clamp(note.end) }))
-    .map((note) => (note.end > note.start ? note : { ...note, start: text.length }));
+    .map((note) =>
+      note.end > note.start ? note : { ...note, start: text.length, end: text.length },
+    );
   const boundaries = [
     ...new Set([0, text.length, ...placed.flatMap((note) => [note.start, note.end])]),
   ].sort((left, right) => left - right);
