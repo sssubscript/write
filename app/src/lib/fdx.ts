@@ -202,7 +202,8 @@ function parseParagraph(element: Element): ScreenplayParagraph {
   const paragraph: ScreenplayParagraph = { id: id(), type, text: text || directText(element) };
   const revisions = text ? revisionRuns(runs) : [];
   if (revisions.length) paragraph.revisions = revisions;
-  if (deletions.length) paragraph.deletions = text ? deletions : deletions.map((run) => ({ ...run, at: 0 }));
+  if (deletions.length)
+    paragraph.deletions = text ? deletions : deletions.map((run) => ({ ...run, at: 0 }));
   return paragraph;
 }
 

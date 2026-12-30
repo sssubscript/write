@@ -112,6 +112,66 @@ describe("LocalProject revision sets", () => {
   });
 });
 
+describe("LocalProject deleted revision text", () => {
+  it("keeps an imported script's deleted runs anchored through edits and reopening", async () => {
+    const identity = await loadIdentity(defaultConfig);
+    const projectId = `import-deletions-${crypto.randomUUID()}`;
+    const project = await LocalProject.open(identity, defaultConfig, {
+      projectId,
+      initialTitle: "Pilot",
+      initialParagraphs: [
+        {
+          id: "line",
+          type: "dialogue",
+          text: "I changed my mind.",
+          deletions: [
+            { at: 2, text: "really ", revision: "1" },
+            { at: 18, text: "never", revision: "2" },
+          ],
+        },
+        { id: "plain", type: "action", text: "Wind." },
+      ],
+    });
+    try {
+      expect(project.snapshot().paragraphs[0].deletions).toEqual([
+        { at: 2, text: "really ", revision: "1" },
+        { at: 18, text: "never", revision: "2" },
+      ]);
+      project.updateParagraph("line", "Now I changed my mind.");
+      expect(project.snapshot().paragraphs).toEqual([
+        {
+          id: "line",
+          type: "dialogue",
+          text: "Now I changed my mind.",
+          deletions: [
+            { at: 6, text: "really ", revision: "1" },
+            { at: 22, text: "never", revision: "2" },
+          ],
+        },
+        { id: "plain", type: "action", text: "Wind." },
+      ]);
+      project.updateParagraph("line", "Now I my mind.");
+      expect(project.snapshot().paragraphs[0].deletions).toEqual([
+        { at: 6, text: "really ", revision: "1" },
+        { at: 14, text: "never", revision: "2" },
+      ]);
+    } finally {
+      project.destroy();
+    }
+    const reopened = await LocalProject.open(identity, defaultConfig, { projectId });
+    try {
+      expect(reopened.snapshot().paragraphs[0].deletions).toEqual([
+        { at: 6, text: "really ", revision: "1" },
+        { at: 14, text: "never", revision: "2" },
+      ]);
+      reopened.createDocument("Fresh");
+      expect(reopened.snapshot().paragraphs[0].deletions).toBeUndefined();
+    } finally {
+      reopened.destroy();
+    }
+  });
+});
+
 describe("LocalProject.deleteParagraph", () => {
   const paragraphs = [
     { id: "scene-1", type: "scene-heading" as const, text: "INT. KITCHEN - NIGHT" },

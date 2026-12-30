@@ -6,6 +6,7 @@ import {
   nextParagraphType,
   parseFdx,
   parseFdxDocument,
+  type ScreenplayParagraph,
   serializeFdx,
 } from "./fdx";
 
@@ -276,5 +277,83 @@ describe("FDX revision sets", () => {
     expect(xml).toContain(
       '<Text RevisionID="3">Short</Text><Text RevisionID="4"> &amp; sweet</Text></Paragraph>',
     );
+  });
+});
+
+describe("FDX deleted revision text", () => {
+  const deletedDocument = `<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Dialogue"><Text>I </Text><DeletedText RevisionID="1">really </DeletedText><Text RevisionID="2">changed my mind.</Text><DeletedText RevisionID="2">never</DeletedText></Paragraph>
+    <Paragraph Type="Action"><DeletedText>Gone </DeletedText><Text>Rain.</Text></Paragraph>
+  </Content>
+  <Revisions ActiveSet="2">
+    <Revision Color="Pink" ID="1" Mark="*" Name="Pink Rev." Style=""/>
+    <Revision Color="Blue" ID="2" Mark="*" Name="Blue Rev." Style=""/>
+  </Revisions>
+</FinalDraft>`;
+
+  it("imports deleted runs at their positions without adding them to the text", () => {
+    const { paragraphs } = parseFdxDocument(deletedDocument);
+    expect(
+      paragraphs.map(({ text, revisions, deletions }) => ({ text, revisions, deletions })),
+    ).toEqual([
+      {
+        text: "I changed my mind.",
+        revisions: [{ start: 2, end: 18, revision: "2" }],
+        deletions: [
+          { at: 2, text: "really ", revision: "1" },
+          { at: 18, text: "never", revision: "2" },
+        ],
+      },
+      { text: "Rain.", revisions: undefined, deletions: [{ at: 0, text: "Gone ", revision: "" }] },
+    ]);
+  });
+
+  it("round-trips deleted runs in place through export and re-import", () => {
+    const imported = parseFdxDocument(deletedDocument);
+    const xml = serializeFdx(imported.paragraphs, imported.revisions);
+
+    expect(xml).toContain(
+      '<Text>I </Text><DeletedText RevisionID="1">really </DeletedText><Text RevisionID="2">changed my mind.</Text><DeletedText RevisionID="2">never</DeletedText></Paragraph>',
+    );
+    expect(xml).toContain("<DeletedText>Gone </DeletedText><Text>Rain.</Text>");
+    const reimported = parseFdxDocument(xml);
+    const shape = ({ type, text, revisions, deletions }: ScreenplayParagraph) => ({
+      type,
+      text,
+      revisions,
+      deletions,
+    });
+    expect(reimported.paragraphs.map(shape)).toEqual(imported.paragraphs.map(shape));
+  });
+
+  it("splits a text run where a deleted run sits inside it", () => {
+    const xml = serializeFdx([
+      {
+        id: "p",
+        type: "action",
+        text: "Ann waits.",
+        revisions: [{ start: 0, end: 10, revision: "2" }],
+        deletions: [
+          { at: 40, text: "!", revision: "2" },
+          { at: 4, text: "still ", revision: "2" },
+        ],
+      },
+    ]);
+    expect(xml).toContain(
+      '<Text RevisionID="2">Ann </Text><DeletedText RevisionID="2">still </DeletedText><Text RevisionID="2">waits.</Text><DeletedText RevisionID="2">!</DeletedText></Paragraph>',
+    );
+  });
+
+  it("keeps deleted text of a paragraph whose remaining text is empty", () => {
+    const xml = serializeFdx([
+      { id: "p", type: "dialogue", text: "", deletions: [{ at: 0, text: "Cut.", revision: "1" }] },
+    ]);
+    expect(xml).toContain('<Text></Text><DeletedText RevisionID="1">Cut.</DeletedText>');
+    expect(parseFdx(xml)[0]).toMatchObject({
+      text: "",
+      deletions: [{ at: 0, text: "Cut.", revision: "1" }],
+    });
   });
 });
