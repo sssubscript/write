@@ -1,6 +1,16 @@
-import { type ParagraphType, paragraphTypes, xmlSafeText } from "./fdx";
+import {
+  normalizeStyledRuns,
+  type ParagraphType,
+  paragraphTypes,
+  type StyledRun,
+  styledSegments,
+  type TextStyle,
+  textStyles,
+  xmlSafeText,
+} from "./fdx";
 
-export type ClipboardParagraph = { type: ParagraphType; text: string };
+/** A copied paragraph; `styles` are its styled ranges, when some of its text is styled. */
+export type ClipboardParagraph = { type: ParagraphType; text: string; styles?: StyledRun[] };
 
 const indentation: Partial<Record<ParagraphType, string>> = {
   character: "                    ",
@@ -72,32 +82,97 @@ const escapeHtml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+// Inline CSS for a styled run, so other apps that paste HTML show its emphasis too.
+const styledRunCss = (styles: readonly TextStyle[]) => {
+  const decorations = [
+    styles.includes("underline") && "underline",
+    styles.includes("strikeout") && "line-through",
+  ].filter(Boolean);
+  return [
+    styles.includes("bold") && "font-weight:bold",
+    styles.includes("italic") && "font-style:italic",
+    styles.includes("allcaps") && "text-transform:uppercase",
+    decorations.length && `text-decoration:${decorations.join(" ")}`,
+  ]
+    .filter(Boolean)
+    .join(";");
+};
+
+// The visible text, with styled ranges in spans that show their styles in other apps.
+const visibleHtml = (paragraph: ClipboardParagraph) =>
+  styledSegments(displayedText(paragraph), paragraph.styles)
+    .map(({ text, styles }) =>
+      styles.length
+        ? `<span style="${styledRunCss(styles)}">${escapeHtml(text)}</span>`
+        : escapeHtml(text),
+    )
+    .join("");
+
+const stylesAttribute = (paragraph: ClipboardParagraph) => {
+  const styles = normalizeStyledRuns(paragraph.styles, paragraph.text.length);
+  return styles ? ` data-screenplay-styles="${escapeHtml(JSON.stringify(styles))}"` : "";
+};
+
 /**
  * The visible text is upper-cased where the page shows it so, since many paste targets drop
- * `text-transform`; `data-screenplay-text` keeps the typed text so pasting into Write keeps it.
+ * `text-transform`; `data-screenplay-text` keeps the typed text so pasting into Write keeps it,
+ * and `data-screenplay-styles` its styled ranges.
  */
 
 export const formatScreenplayClipboardHtml = (paragraphs: ClipboardParagraph[]) =>
   paragraphs
     .map(
       (paragraph) =>
-        `<div data-screenplay-type="${paragraph.type}" data-screenplay-text="${escapeHtml(paragraph.text)}" style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${escapeHtml(displayedText(paragraph))}</div>`,
+        `<div data-screenplay-type="${paragraph.type}" data-screenplay-text="${escapeHtml(paragraph.text)}"${stylesAttribute(paragraph)} style="font:16px/1.25 'Courier New',monospace;white-space:pre-wrap;margin-bottom:16px;${htmlStyles[paragraph.type] || ""}">${visibleHtml(paragraph)}</div>`,
     )
     .join("");
 
-/** A pasted paragraph; `type` is only known when the clipboard came from Write itself. */
-export type PastedParagraph = { type?: ParagraphType; text: string };
+/**
+ * A pasted paragraph. `type` and `styles` are only known when the clipboard came from Write
+ * itself; `styles` is then left out when the copied text was plain.
+ */
+export type PastedParagraph = { type?: ParagraphType; text: string; styles?: StyledRun[] };
 
 const isParagraphType = (value: string | null): value is ParagraphType =>
   paragraphTypes.some((type) => type.value === value);
 
+const isStyledRun = (value: unknown): value is StyledRun => {
+  const run = value as Partial<StyledRun> | null;
+  return (
+    typeof run?.start === "number" &&
+    typeof run.end === "number" &&
+    Array.isArray(run.styles) &&
+    run.styles.every((style) => textStyles.includes(style))
+  );
+};
+
+// The styled ranges in a `data-screenplay-styles` attribute; ones that are not well formed are
+// dropped, so a hand-made clipboard cannot style text it does not cover.
+const parseStyles = (value: string | null, text: string) => {
+  if (!value) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return normalizeStyledRuns(
+      Array.isArray(parsed) ? parsed.filter(isStyledRun) : [],
+      text.length,
+    );
+  } catch {
+    return undefined;
+  }
+};
+
 /** The typed paragraphs in HTML copied from Write, or an empty list for any other HTML. */
 export const parseScreenplayClipboardHtml = (html: string): ClipboardParagraph[] =>
   [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("[data-screenplay-type]")]
-    .map((element) => ({
-      type: element.getAttribute("data-screenplay-type"),
-      text: element.getAttribute("data-screenplay-text") ?? element.textContent ?? "",
-    }))
+    .map((element) => {
+      const text = element.getAttribute("data-screenplay-text") ?? element.textContent ?? "";
+      const styles = parseStyles(element.getAttribute("data-screenplay-styles"), text);
+      return {
+        type: element.getAttribute("data-screenplay-type"),
+        text,
+        ...(styles && { styles }),
+      };
+    })
     .filter((paragraph): paragraph is ClipboardParagraph => isParagraphType(paragraph.type));
 
 /**

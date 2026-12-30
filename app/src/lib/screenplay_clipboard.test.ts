@@ -142,6 +142,63 @@ describe("pastedParagraphs", () => {
     expect(pastedParagraphs({ html, text: "" })).toEqual([{ type: "action", text: "AB" }]);
   });
 
+  it("reads the styled ranges of Write's own copied paragraphs back", () => {
+    const styled = [
+      {
+        type: "action" as const,
+        text: "She is not alone.",
+        styles: [
+          { start: 7, end: 10, styles: ["italic" as const] },
+          { start: 11, end: 16, styles: ["bold" as const, "underline" as const] },
+        ],
+      },
+      {
+        type: "character" as const,
+        text: "mara",
+        styles: [{ start: 0, end: 4, styles: ["strikeout" as const, "allcaps" as const] }],
+      },
+      { type: "dialogue" as const, text: "Plain." },
+    ];
+    const html = formatScreenplayClipboardHtml(styled);
+    expect(pastedParagraphs({ html, text: formatScreenplayClipboardText(styled) })).toEqual(styled);
+  });
+
+  it("shows copied styles to other apps as inline CSS", () => {
+    const html = formatScreenplayClipboardHtml([
+      {
+        type: "action",
+        text: "A <b> c",
+        styles: [
+          { start: 0, end: 1, styles: ["bold", "italic"] },
+          { start: 2, end: 5, styles: ["underline", "strikeout"] },
+        ],
+      },
+    ]);
+    const element = new DOMParser().parseFromString(html, "text/html").body.firstElementChild!;
+    expect(element.textContent).toBe("A <b> c");
+    expect([...element.querySelectorAll("span")].map((span) => span.getAttribute("style"))).toEqual(
+      ["font-weight:bold;font-style:italic", "text-decoration:underline line-through"],
+    );
+  });
+
+  it("drops malformed styled ranges from a pasted clipboard", () => {
+    const html = `<div data-screenplay-type="action" data-screenplay-text="Rain falls." data-screenplay-styles='[{"start":0,"end":4,"styles":["bold"]},{"start":5,"end":99,"styles":["italic"]},{"start":0,"end":2,"styles":["blink"]},"x"]'>Rain falls.</div>`;
+    expect(pastedParagraphs({ html, text: "" })).toEqual([
+      {
+        type: "action",
+        text: "Rain falls.",
+        styles: [
+          { start: 0, end: 4, styles: ["bold"] },
+          { start: 5, end: 11, styles: ["italic"] },
+        ],
+      },
+    ]);
+    const broken = html.replace(/data-screenplay-styles='[^']*'/, "data-screenplay-styles='{'");
+    expect(pastedParagraphs({ html: broken, text: "" })).toEqual([
+      { type: "action", text: "Rain falls." },
+    ]);
+  });
+
   it("pastes nothing for an empty clipboard", () => {
     expect(pastedParagraphs({ html: "", text: "" })).toEqual([]);
   });

@@ -1,7 +1,13 @@
 import * as Y from "yjs";
 import { removeAnnotationCopies, uniqueAnnotations } from "./annotation_duplicates";
 import type { WriteConfig } from "./config";
-import type { FdxNote as ImportedNote, RevisionSets, ScreenplayParagraph } from "./fdx";
+import type {
+  FdxNote as ImportedNote,
+  RevisionSets,
+  ScreenplayParagraph,
+  StyledRun,
+  TextStyle,
+} from "./fdx";
 import { blankParagraph } from "./fdx";
 import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
@@ -35,8 +41,11 @@ import {
   paragraphText,
   type ReplacedRange,
   readParagraph,
+  restyleYTextRange,
   setParagraphDual,
+  setYTextStyle,
   updateParagraphText,
+  yTextRangeHasStyle,
 } from "./project_document";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
@@ -133,6 +142,9 @@ export interface OpenOptions {
    */
   seedEmpty?: boolean;
 }
+
+/** A range of one paragraph's text that a style command applies to. */
+export type StyleRange = { paragraphId: string; start: number; end: number };
 
 export class LocalProject {
   readonly doc = new Y.Doc();
@@ -502,6 +514,40 @@ export class LocalProject {
       carryJoinedStyles(target, source, join);
       carryJoinedRevisions(target, source, join);
     }, localOrigin);
+  }
+
+  /**
+   * Toggles `style` over text ranges of paragraphs, such as a selection spanning several: removes
+   * it when every selected character already has it, and adds it to all of them otherwise. The
+   * change is its own undo step and reaches collaborators as one update. Returns whether the
+   * style is now on, or null when the ranges hold no text.
+   */
+  toggleStyle(ranges: readonly StyleRange[], style: TextStyle) {
+    const targets = ranges.flatMap(({ paragraphId, start, end }) => {
+      const text = this.paragraphById(paragraphId)?.get("text");
+      return text instanceof Y.Text && end > start ? [{ text, start, end }] : [];
+    });
+    if (!targets.length) return null;
+    const on = !targets.every(({ text, start, end }) =>
+      yTextRangeHasStyle(text, start, end, style),
+    );
+    this.undoSteps.end();
+    this.doc.transact(() => {
+      for (const { text, start, end } of targets) setYTextStyle(text, start, end, style, on);
+    }, localOrigin);
+    this.undoSteps.end();
+    this.markActivity();
+    return on;
+  }
+
+  /**
+   * Gives `start`..`end` of paragraph `id` exactly the styles of `runs`, counted from `start`,
+   * as when pasting text copied from Write over the styles it would otherwise inherit.
+   */
+  restyleParagraphRange(id: string, start: number, end: number, runs?: readonly StyledRun[]) {
+    const text = this.paragraphById(id)?.get("text");
+    if (!(text instanceof Y.Text)) return;
+    this.doc.transact(() => restyleYTextRange(text, start, end, runs), localOrigin);
   }
 
   /**

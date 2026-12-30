@@ -7,7 +7,11 @@ import { LocalProject } from "./project";
 import { readParagraph } from "./project_document";
 import { orderedParagraphs } from "./project_paragraph_order";
 import { formatScreenplayClipboardHtml } from "./screenplay_clipboard";
-import { cutAcrossParagraphs, pasteClipboard, replaceAcrossParagraphs } from "./screenplay_editing";
+import {
+  cutScreenplaySelection,
+  pasteClipboard,
+  replaceAcrossParagraphs,
+} from "./screenplay_editing";
 
 const opened: LocalProject[] = [];
 
@@ -196,7 +200,7 @@ describe("syncing a paste over a selection that spans paragraphs (#338)", () => 
     const target = selectAcrossThree();
     const event = clipboardEvent(target);
 
-    cutAcrossParagraphs(event, editingOf(project));
+    cutScreenplaySelection(event, editingOf(project));
     await project.flushPendingEdits();
 
     expect(event.preventDefault).toHaveBeenCalled();

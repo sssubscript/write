@@ -178,6 +178,17 @@ export const styledSegments = (text: string, runs: readonly StyledRun[] | undefi
   return segments;
 };
 
+/** The styled ranges of `start`..`end` of a text, counted from `start`; undefined when plain. */
+export const sliceStyledRuns = (
+  runs: readonly StyledRun[] | undefined,
+  start: number,
+  end: number,
+): StyledRun[] | undefined =>
+  normalizeStyledRuns(
+    runs?.map((run) => ({ ...run, start: run.start - start, end: run.end - start })),
+    Math.max(0, end - start),
+  );
+
 export const paragraphTypes: { value: ParagraphType; label: string }[] = [
   { value: "scene-heading", label: "Scene heading" },
   { value: "action", label: "Action" },

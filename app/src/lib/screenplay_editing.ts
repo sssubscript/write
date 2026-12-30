@@ -9,7 +9,7 @@ import {
   selectionEndOffsetWithin,
   selectionOffsetsWithin,
 } from "./dom_selection";
-import type { ScreenplayParagraph } from "./fdx";
+import { type ScreenplayParagraph, sliceStyledRuns } from "./fdx";
 import type { LocalProject } from "./project";
 import {
   formatScreenplayClipboardHtml,
@@ -145,31 +145,54 @@ export const syncEditedParagraph = (
   project.updateParagraph(paragraphId, paragraphElement.textContent || "");
 };
 
-// Copies the selected screenplay text with its layout, as plain text and as styled HTML.
+// Copies the selected screenplay text with its layout and inline styles, as plain text and as
+// styled HTML. Returns whether there was a selection to copy.
 export const copyScreenplaySelection = (
   event: React.ClipboardEvent<HTMLDivElement>,
   paragraphs: ScreenplayParagraph[],
 ) => {
   const selected = selectedParagraphRanges(paragraphEditorSelector, paragraphs).map(
-    ({ paragraph, start, end }) => ({
-      type: paragraph.type,
-      text: paragraph.text.slice(start, end),
-    }),
+    ({ paragraph, start, end }) => {
+      const styles = sliceStyledRuns(paragraph.styles, start, end);
+      return {
+        type: paragraph.type,
+        text: paragraph.text.slice(start, end),
+        ...(styles && { styles }),
+      };
+    },
   );
-  if (!selected.length) return;
+  if (!selected.length) return false;
   event.preventDefault();
   event.clipboardData.setData("text/plain", formatScreenplayClipboardText(selected));
   event.clipboardData.setData("text/html", formatScreenplayClipboardHtml(selected));
+  return true;
 };
 
-// Cutting a selection that spans paragraphs copies it like Copy, then removes it from the
-// document. A cut within one paragraph is left to the browser and synced as input.
-export const cutAcrossParagraphs = (
+// Removes the selection inside one paragraph from the document, leaving the caret where it was.
+const deleteWithinParagraph = (
+  event: React.ClipboardEvent<HTMLDivElement>,
+  { project, pendingCaret }: ParagraphEditing,
+) => {
+  const element = editedParagraphElement(event.target);
+  const paragraphId = element?.dataset.paragraphId;
+  if (!element || !paragraphId) return;
+  const { start, end } = selectionOffsetsWithin(element);
+  if (start === end) return;
+  const text = element.textContent || "";
+  pendingCaret.current = { paragraphId, offset: start };
+  project.updateParagraph(paragraphId, `${text.slice(0, start)}${text.slice(end)}`, { start, end });
+};
+
+// Cut copies the selection like Copy, with its element types and styles, then removes it from
+// the document: a selection that spans paragraphs joins them, one within a paragraph is deleted.
+export const cutScreenplaySelection = (
   event: React.ClipboardEvent<HTMLDivElement>,
   editing: ParagraphEditing,
 ) => {
-  if (!crossParagraphSelection(editing.paragraphs)) return;
-  copyScreenplaySelection(event, editing.paragraphs);
-  event.preventDefault();
-  void replaceAcrossParagraphs(editing, "");
+  const across = Boolean(crossParagraphSelection(editing.paragraphs));
+  const copied = copyScreenplaySelection(event, editing.paragraphs);
+  if (across) {
+    event.preventDefault();
+    void replaceAcrossParagraphs(editing, "");
+  } else if (copied) deleteWithinParagraph(event, editing);
 };

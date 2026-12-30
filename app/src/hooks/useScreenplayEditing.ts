@@ -5,7 +5,7 @@ import { guardNativeEdit, revertNativeHistoryInput } from "../lib/native_edits";
 import type { LocalProject } from "../lib/project";
 import {
   copyScreenplaySelection,
-  cutAcrossParagraphs,
+  cutScreenplaySelection,
   pasteClipboard,
   type ScreenplayEditing,
   syncEditedParagraph,
@@ -53,7 +53,7 @@ export function useScreenplayEditing(options: {
       if (writing) void pasteClipboard(event, writing);
     },
     cutFormattedSelection: (event: React.ClipboardEvent<HTMLDivElement>) => {
-      if (writing) cutAcrossParagraphs(event, writing);
+      if (writing) cutScreenplaySelection(event, writing);
     },
   };
 }

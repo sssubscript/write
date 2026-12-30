@@ -218,6 +218,50 @@ export const updateYTextStyles = (text: Y.Text, runs: StyledRun[] | undefined) =
     text.format(run.start, run.end - run.start, styleAttributes(run.styles));
 };
 
+/** Whether every character of `start`..`end` of a shared text has `style`; false for an empty range. */
+export const yTextRangeHasStyle = (text: Y.Text, start: number, end: number, style: TextStyle) => {
+  if (end <= start) return false;
+  let index = 0;
+  for (const op of text.toDelta() as { insert?: unknown; attributes?: Record<string, unknown> }[]) {
+    const length = typeof op.insert === "string" ? op.insert.length : 0;
+    const overlaps = index < end && index + length > start;
+    if (overlaps && op.attributes?.[style] !== true) return false;
+    index += length;
+  }
+  return index >= end;
+};
+
+/** Adds `style` to, or with `on` false removes it from, `start`..`end` of a shared text. */
+export const setYTextStyle = (
+  text: Y.Text,
+  start: number,
+  end: number,
+  style: TextStyle,
+  on: boolean,
+) => {
+  const from = Math.max(0, start);
+  const to = Math.min(text.length, end);
+  if (to > from) text.format(from, to - from, { [style]: on ? true : null });
+};
+
+/**
+ * Gives `start`..`end` of a shared text exactly the styles of `runs`, whose offsets count from
+ * `start`, clearing every other style in that range, as when pasting text copied from Write.
+ */
+export const restyleYTextRange = (
+  text: Y.Text,
+  start: number,
+  end: number,
+  runs: readonly StyledRun[] | undefined,
+) => {
+  const from = Math.max(0, start);
+  const to = Math.min(text.length, end);
+  if (to <= from) return;
+  text.format(from, to - from, styleAttributes([]));
+  for (const run of normalizeStyledRuns(runs, to - from) ?? [])
+    text.format(from + run.start, run.end - run.start, styleAttributes(run.styles));
+};
+
 /**
  * Gives the text a join moved into `target` at `offset`, the text of `source` from `keptFrom` on,
  * the styles it had in `source`, rather than those of the text it now follows.
