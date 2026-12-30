@@ -11,6 +11,9 @@ const charactersPerLine: Record<ScreenplayParagraph["type"], number> = {
   transition: 60,
   shot: 60,
   general: 60,
+  "new-act": 60,
+  "end-of-act": 60,
+  lyrics: 38,
 };
 
 const verticalSpace: Record<ScreenplayParagraph["type"], number> = {
@@ -22,6 +25,9 @@ const verticalSpace: Record<ScreenplayParagraph["type"], number> = {
   transition: 48,
   shot: 16,
   general: 16,
+  "new-act": 48,
+  "end-of-act": 48,
+  lyrics: 16,
 };
 
 const lineCount = (text: string, width: number) =>

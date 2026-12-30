@@ -16,6 +16,9 @@ const paragraphsById = (store: ParagraphStore) => {
 /** Gives a kept paragraph map the type and the text differences of `paragraph`. */
 const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
+  if (!paragraph.fdxType) {
+    if (kept.has("fdxType")) kept.delete("fdxType");
+  } else if (kept.get("fdxType") !== paragraph.fdxType) kept.set("fdxType", paragraph.fdxType);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
   return kept;

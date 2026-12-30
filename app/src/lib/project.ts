@@ -668,7 +668,8 @@ export class LocalProject {
 
   async changeParagraphType(id: string, type: ScreenplayParagraph["type"]) {
     const paragraph = this.paragraphById(id);
-    if (!paragraph || paragraph.get("type") === type) return;
+    // Choosing Action for an imported Final Draft type Write doesn't support makes it plain Action.
+    if (!paragraph || (paragraph.get("type") === type && !paragraph.has("fdxType"))) return;
     const createdAt = new Date().toISOString();
     this.logWhenSigned(
       Promise.all([digest(paragraph.get("type")), digest(type)]).then(

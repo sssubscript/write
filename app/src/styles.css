@@ -227,8 +227,9 @@
 .annotation-strikethrough { text-decoration: line-through 2px #c95d54; text-decoration-skip-ink: none; }
 .annotation-comment { border-bottom: 2px dotted #4d9f92; }
 .annotation-replace { background: #ed9c8a55; text-decoration: line-through 2px #ce6d60; text-decoration-skip-ink: none; }
-.paragraph-scene-heading .annotation-backdrop, .paragraph-character .annotation-backdrop, .paragraph-transition .annotation-backdrop { text-transform: uppercase; }
+.paragraph-scene-heading .annotation-backdrop, .paragraph-character .annotation-backdrop, .paragraph-transition .annotation-backdrop, .paragraph-new-act .annotation-backdrop, .paragraph-end-of-act .annotation-backdrop { text-transform: uppercase; }
 .paragraph-transition .annotation-backdrop { text-align: right; }
+.paragraph-new-act .annotation-backdrop, .paragraph-end-of-act .annotation-backdrop { text-align: center; text-decoration: underline; }
 .paragraph textarea::placeholder { color: #9d9c97; opacity: .55; }
 .paragraph textarea[readonly] { cursor: text; }
 .screenplay-page--history-preview::before { content: "HISTORY PREVIEW · READ ONLY"; position: absolute; z-index: 4; top: 14px; left: 50%; transform: translateX(-50%); padding: 4px 7px; border: 1px solid #d79b45; background: #fff7e6; color: #8b591d; font: 8px ui-monospace, monospace; letter-spacing: .1em; }
@@ -237,8 +238,9 @@
 .version-diff__added { background: #d7efe8; color: #194e45; }
 .screenplay-page--annotate .paragraph textarea, .screenplay-page--annotate .annotation-backdrop { color: transparent; caret-color: transparent; pointer-events: none; }
 .annotation-selectable { position: absolute; z-index: 2; inset: 0; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; white-space: pre-wrap; overflow-wrap: break-word; cursor: text; user-select: text; }
-.paragraph-scene-heading .annotation-selectable, .paragraph-character .annotation-selectable, .paragraph-transition .annotation-selectable { text-transform: uppercase; }
+.paragraph-scene-heading .annotation-selectable, .paragraph-character .annotation-selectable, .paragraph-transition .annotation-selectable, .paragraph-new-act .annotation-selectable, .paragraph-end-of-act .annotation-selectable { text-transform: uppercase; }
 .paragraph-transition .annotation-selectable { text-align: right; }
+.paragraph-new-act .annotation-selectable, .paragraph-end-of-act .annotation-selectable { text-align: center; text-decoration: underline; }
 .element-type-placeholder { position: absolute; top: 4px; left: calc(-126px - var(--element-gutter-offset, 0px)); color: #9d9c97; opacity: 0; font: 400 13px ui-monospace, monospace; text-transform: uppercase; pointer-events: none; user-select: none; -webkit-user-select: none; transition: opacity 120ms ease; }
 .element-type-select:disabled { cursor: default; pointer-events: none; }
 .element-type-select { position: absolute; top: -2px; left: calc(-126px - var(--element-gutter-offset, 0px)); width: 112px; height: 24px; padding: 0 18px 0 6px; border: 1px solid #9ca3af; border-radius: 4px; background: #e5e7eb; color: #4b5563; opacity: 0; font: 700 13px ui-monospace, monospace; text-transform: uppercase; cursor: pointer; user-select: none; -webkit-user-select: none; transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease; }
@@ -260,6 +262,12 @@
 .paragraph-transition { width: 100%; margin: 24px 0; text-align: right; }
 .paragraph-transition textarea { text-align: right; }
 .paragraph-transition .paragraph-editor { text-align: right; }
+/* Act breaks are centered, upper-case, and underlined, as Final Draft's defaults set them. */
+.paragraph-new-act, .paragraph-end-of-act { width: 100%; margin: 24px 0; text-align: center; }
+.paragraph-new-act textarea, .paragraph-end-of-act textarea, .paragraph-new-act .paragraph-editor, .paragraph-end-of-act .paragraph-editor { text-align: center; text-transform: uppercase; text-decoration: underline; }
+/* Lyrics sit at the dialogue indent, in italics. */
+.paragraph-lyrics { --element-gutter-offset: 100px; width: 360px; margin: 0 0 16px 100px; }
+.paragraph-lyrics textarea, .paragraph-lyrics .paragraph-editor, .paragraph-lyrics .annotation-backdrop, .paragraph-lyrics .annotation-selectable { font-style: italic; }
 .signed-mark { position: absolute; left: -28px; top: 1px; color: #dc866f; font: 12px ui-monospace, monospace; }
 .remote-caret { position: absolute; z-index: 5; width: 2px; height: 20px; pointer-events: none; animation: remote-caret-pulse 1.1s steps(2, jump-none) infinite; }
 .remote-caret > span { position: absolute; bottom: 100%; left: 0; max-width: 150px; padding: 2px 5px; border-radius: 3px 3px 3px 0; color: #101720; font: 8px/1.4 ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
