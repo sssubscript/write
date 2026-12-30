@@ -17,6 +17,7 @@ describe("readDetails", () => {
       title: "Untitled screenplay",
       logline: "",
       genres: [],
+      titlePage: [],
     });
   });
 
@@ -25,10 +26,12 @@ describe("readDetails", () => {
     meta.set("title", "Quiet");
     meta.set("logline", "A cook hides a secret.");
     meta.set("genres", JSON.stringify(["Drama"]));
+    meta.set("titlePage", JSON.stringify([{ text: "by", alignment: "Center" }]));
     expect(readDetails(meta)).toEqual({
       title: "Quiet",
       logline: "A cook hides a secret.",
       genres: ["Drama"],
+      titlePage: [{ text: "by", alignment: "Center" }],
     });
   });
 });
