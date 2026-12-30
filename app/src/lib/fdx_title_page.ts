@@ -1,3 +1,6 @@
+/** The title a script has until it is named, which a title page leaves out. */
+export const untitledScreenplay = "Untitled screenplay";
+
 /** One paragraph of a Final Draft title page, with its `Alignment` when the file gives one. */
 export type TitlePageLine = { text: string; alignment?: string };
 
@@ -81,7 +84,9 @@ export const storedTitlePage = (lines: TitlePageLine[]) => JSON.stringify(lines)
 
 /**
  * A Final Draft `<TitlePage>` with `title` centered on top, followed by the rest of the
- * title page kept from an import. `escape` makes text safe for XML.
+ * title page kept from an import. An unnamed script's placeholder title is left out, so
+ * importing the file names the script after the file instead; with nothing left, there is no
+ * title page. `escape` makes text safe for XML.
  */
 export function serializeTitlePage(
   title: string,
@@ -90,6 +95,11 @@ export function serializeTitlePage(
 ) {
   const paragraph = ({ text, alignment }: TitlePageLine) =>
     `      <Paragraph${alignment ? ` Alignment="${escape(alignment)}"` : ""} Type="Text"><Text>${escape(text)}</Text></Paragraph>`;
-  const body = [{ text: title, alignment: "Center" }, ...lines].map(paragraph).join("\n");
+  const heading =
+    title.trim() && title.trim() !== untitledScreenplay
+      ? [{ text: title, alignment: "Center" }]
+      : [];
+  if (!heading.length && !lines.length) return "";
+  const body = [...heading, ...lines].map(paragraph).join("\n");
   return `  <TitlePage>\n    <Content>\n${body}\n    </Content>\n  </TitlePage>\n`;
 }

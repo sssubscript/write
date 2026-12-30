@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import { parseStoredTitlePage } from "./fdx_title_page";
+import { parseStoredTitlePage, untitledScreenplay } from "./fdx_title_page";
 import { parseStoredGenres } from "./project_document";
 
 /** Changes to a script's details; a field left undefined keeps its stored value. */
@@ -8,7 +8,7 @@ export interface DetailChanges {
   genres?: string[];
 }
 
-const defaultTitle = "Untitled screenplay";
+const defaultTitle = untitledScreenplay;
 
 /** The title a script saves: `title` trimmed, or the default when that leaves it blank. */
 export const savedTitle = (title: string) => title.trim() || defaultTitle;

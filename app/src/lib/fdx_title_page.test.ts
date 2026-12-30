@@ -91,6 +91,22 @@ describe("FDX title page export", () => {
     ]);
   });
 
+  it("leaves out an unnamed script's placeholder title", () => {
+    const paragraphs = [{ id: "a", type: "action" as const, text: "Rain." }];
+    expect(serializeFdx(paragraphs, { title: "Untitled screenplay", lines: [] })).not.toContain(
+      "TitlePage",
+    );
+    const exported = serializeFdx(paragraphs, {
+      title: "Untitled screenplay",
+      lines: [{ text: "by Ana", alignment: "Center" }],
+    });
+    expect(exported).not.toContain("Untitled screenplay");
+    expect(parseFdxDocument(exported)).toMatchObject({
+      title: null,
+      titlePage: [{ text: "by Ana", alignment: "Center" }],
+    });
+  });
+
   it("writes no title page when none is asked for", () => {
     expect(serializeFdx([{ id: "a", type: "action", text: "Rain." }])).not.toContain("TitlePage");
   });
