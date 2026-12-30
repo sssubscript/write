@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { ScreenplayParagraph } from "./fdx";
+import { type ParagraphAlignment, paragraphAlignments, type ScreenplayParagraph } from "./fdx";
 import type { Signed } from "./identity";
 import type { Annotation, TextDelta } from "./project_types";
 
@@ -122,7 +122,30 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  writeParagraphLayout(map, paragraph);
   return map;
+};
+
+/** Stores `paragraph`'s forced page break and alignment on `map`, clearing what it lacks (#460). */
+export const writeParagraphLayout = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  const startsNewPage = paragraph.startsNewPage === true;
+  if (startsNewPage && map.get("startsNewPage") !== true) map.set("startsNewPage", true);
+  if (!startsNewPage && map.has("startsNewPage")) map.delete("startsNewPage");
+  if (paragraph.alignment && map.get("alignment") !== paragraph.alignment)
+    map.set("alignment", paragraph.alignment);
+  if (!paragraph.alignment && map.has("alignment")) map.delete("alignment");
+};
+
+const storedAlignment = (value: unknown) =>
+  paragraphAlignments.find((alignment): alignment is ParagraphAlignment => alignment === value);
+
+/** The forced page break and alignment stored on `map`, set only when present. */
+export const readParagraphLayout = (map: Y.Map<unknown>): Partial<ScreenplayParagraph> => {
+  const layout: Partial<ScreenplayParagraph> = {};
+  if (map.get("startsNewPage") === true) layout.startsNewPage = true;
+  const alignment = storedAlignment(map.get("alignment"));
+  if (alignment) layout.alignment = alignment;
+  return layout;
 };
 
 /** The pending edit to sign, or null when nothing changed since the paragraph was last committed. */
@@ -139,4 +162,5 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
   id: String(paragraph.get("id") || crypto.randomUUID()),
   type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
   text: paragraphText(paragraph),
+  ...readParagraphLayout(paragraph),
 });
