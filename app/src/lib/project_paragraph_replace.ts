@@ -1,6 +1,11 @@
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
-import { mapParagraph, migrateParagraphTextToYText, updateParagraphText } from "./project_document";
+import {
+  mapParagraph,
+  migrateParagraphTextToYText,
+  updateParagraphText,
+  updateYTextStyles,
+} from "./project_document";
 import { applyReadingOrder, type ParagraphStore } from "./project_paragraph_order";
 
 /** The store's paragraph maps by id; when an id repeats, the first copy wins. */
@@ -18,6 +23,8 @@ const reuseParagraph = (kept: Y.Map<unknown>, paragraph: ScreenplayParagraph) =>
   if (kept.get("type") !== paragraph.type) kept.set("type", paragraph.type);
   migrateParagraphTextToYText(kept);
   updateParagraphText(kept, paragraph.text);
+  const text = kept.get("text");
+  if (text instanceof Y.Text) updateYTextStyles(text, paragraph.styles);
   return kept;
 };
 

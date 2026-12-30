@@ -1,11 +1,18 @@
 import { useLayoutEffect, useRef } from "react";
 import { annotationSegments } from "../lib/annotation_ranges";
 import type { EditorMode } from "../lib/editor_mode";
-import { type ParagraphType, paragraphTypes, type ScreenplayParagraph } from "../lib/fdx";
+import {
+  type ParagraphType,
+  paragraphTypes,
+  type ScreenplayParagraph,
+  type StyledRun,
+  styledSegments,
+} from "../lib/fdx";
 import { syncLineBreakPlaceholder } from "../lib/line_break_placeholder";
 import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
 import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
 import { anchoredAnnotation } from "../lib/project_annotations";
+import { syncStyledText, textStyleCss } from "../lib/styled_text_dom";
 import { diffSegments } from "../lib/version_diff";
 import { RemoteCaret } from "./RemotePresence";
 
@@ -25,15 +32,57 @@ export type ParagraphViewContext = {
   selectText: (paragraph: ScreenplayParagraph, target: HTMLTextAreaElement) => void;
 };
 
-function AnnotationSegments({ text, marks }: { text: string; marks: SignedAnnotation[] }) {
-  return annotationSegments(text, marks.map(anchoredAnnotation)).map((segment, index) => (
-    <span
-      className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
-      key={`${index}-${segment.text}`}
-    >
-      {segment.text}
-    </span>
-  ));
+/** `text`, which starts at `offset` in its paragraph, with the paragraph's styled ranges shown. */
+function StyledText({
+  text,
+  styles,
+  offset = 0,
+}: {
+  text: string;
+  styles: StyledRun[] | undefined;
+  offset?: number;
+}) {
+  if (!styles?.length) return text;
+  const shifted = styles.map((run) => ({
+    ...run,
+    start: run.start - offset,
+    end: run.end - offset,
+  }));
+  return styledSegments(text, shifted).map((segment, index) =>
+    segment.styles.length ? (
+      <span
+        data-text-style={segment.styles.join(" ")}
+        style={textStyleCss(segment.styles)}
+        key={`${index}-${segment.text}`}
+      >
+        {segment.text}
+      </span>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
+function AnnotationSegments({
+  paragraph,
+  marks,
+}: {
+  paragraph: ScreenplayParagraph;
+  marks: SignedAnnotation[];
+}) {
+  let offset = 0;
+  return annotationSegments(paragraph.text, marks.map(anchoredAnnotation)).map((segment, index) => {
+    const start = offset;
+    offset += segment.text.length;
+    return (
+      <span
+        className={segment.kinds.map((kind) => `annotation-${kind}`).join(" ")}
+        key={`${index}-${segment.text}`}
+      >
+        <StyledText text={segment.text} styles={paragraph.styles} offset={start} />
+      </span>
+    );
+  });
 }
 
 function VersionDiff({ live, historic }: { live: string; historic: string }) {
@@ -90,7 +139,9 @@ function ParagraphEditor({
   const editor = useRef<HTMLDivElement>(null);
   // Runs after every render, since React may replace the editor's children on any update.
   useLayoutEffect(() => {
-    if (editor.current) syncLineBreakPlaceholder(editor.current);
+    if (!editor.current) return;
+    syncStyledText(editor.current, paragraph.text, paragraph.styles);
+    syncLineBreakPlaceholder(editor.current);
   });
   return (
     <div
@@ -185,7 +236,7 @@ export function ParagraphView({
       <ElementTypeSelect paragraph={paragraph} context={context} />
       {hasMarks && (
         <div className="annotation-backdrop" contentEditable={false} aria-hidden="true">
-          <AnnotationSegments text={paragraph.text} marks={marks} />
+          <AnnotationSegments paragraph={paragraph} marks={marks} />
         </div>
       )}
       <ParagraphBody paragraph={paragraph} context={context} hasMarks={hasMarks} />
@@ -195,7 +246,11 @@ export function ParagraphView({
           data-paragraph-id={paragraph.id}
           aria-label={`${paragraph.type} paragraph`}
         >
-          {hasMarks ? <AnnotationSegments text={paragraph.text} marks={marks} /> : paragraph.text}
+          {hasMarks ? (
+            <AnnotationSegments paragraph={paragraph} marks={marks} />
+          ) : (
+            <StyledText text={paragraph.text} styles={paragraph.styles} />
+          )}
         </div>
       )}
       {context.presences.map(

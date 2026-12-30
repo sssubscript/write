@@ -1,5 +1,12 @@
 import * as Y from "yjs";
-import type { ScreenplayParagraph } from "./fdx";
+import {
+  normalizeStyledRuns,
+  type ScreenplayParagraph,
+  type StyledRun,
+  styledSegments,
+  type TextStyle,
+  textStyles,
+} from "./fdx";
 import type { Signed } from "./identity";
 import type { Annotation, TextDelta } from "./project_types";
 
@@ -115,10 +122,42 @@ export const updateParagraphText = (
   return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
+/**
+ * The styled ranges of a shared text, read from its formatting attributes (`bold: true` and so on).
+ * Text typed into a styled range takes its styles, as Yjs inserts inherit the preceding formatting.
+ */
+export const yTextStyles = (text: Y.Text): StyledRun[] | undefined => {
+  const runs: StyledRun[] = [];
+  let index = 0;
+  for (const op of text.toDelta() as { insert?: unknown; attributes?: Record<string, unknown> }[]) {
+    const length = typeof op.insert === "string" ? op.insert.length : 0;
+    const styles = textStyles.filter((style) => op.attributes?.[style] === true);
+    if (styles.length && length) runs.push({ start: index, end: index + length, styles });
+    index += length;
+  }
+  return normalizeStyledRuns(runs, index);
+};
+
+const sameRuns = (a: StyledRun[] | undefined, b: StyledRun[] | undefined) =>
+  JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
+const styleAttributes = (styles: TextStyle[]) =>
+  Object.fromEntries(textStyles.map((style) => [style, styles.includes(style) ? true : null]));
+
+/** Formats a shared text with `runs`, clearing styles elsewhere; no change when they match. */
+export const updateYTextStyles = (text: Y.Text, runs: StyledRun[] | undefined) => {
+  const wanted = normalizeStyledRuns(runs, text.length);
+  if (sameRuns(yTextStyles(text), wanted)) return;
+  text.format(0, text.length, styleAttributes([]));
+  for (const run of wanted ?? [])
+    text.format(run.start, run.end - run.start, styleAttributes(run.styles));
+};
+
 export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   const map = new Y.Map<unknown>();
   const text = new Y.Text();
-  if (paragraph.text) text.insert(0, paragraph.text);
+  for (const segment of styledSegments(paragraph.text, paragraph.styles))
+    text.insert(text.length, segment.text, styleAttributes(segment.styles));
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
@@ -135,8 +174,14 @@ export const committableEdit = (
   return before === after ? null : { before, after, changes };
 };
 
-export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => ({
-  id: String(paragraph.get("id") || crypto.randomUUID()),
-  type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
-  text: paragraphText(paragraph),
-});
+/** A paragraph as read from the store; `styles` is only present when some text is styled. */
+export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const value = paragraph.get("text");
+  const styles = value instanceof Y.Text ? yTextStyles(value) : undefined;
+  const read: ScreenplayParagraph = {
+    id: String(paragraph.get("id") || crypto.randomUUID()),
+    type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
+    text: paragraphText(paragraph),
+  };
+  return styles ? { ...read, styles } : read;
+};
