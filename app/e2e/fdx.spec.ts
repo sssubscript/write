@@ -77,6 +77,46 @@ test("takes the title from the file name and updates the Scenes sidebar", async 
   await expect(page.getByRole("tab", { name: /Scenes/ })).toContainText("2");
 });
 
+test("shows imported scene titles and summaries in the Scenes sidebar and exports them", async ({
+  page,
+}) => {
+  await importFdx(
+    page,
+    "Station.fdx",
+    fdxDocument(`<Paragraph Type="Scene Heading"><SceneProperties Color="#FFFF00" Title="Arrival"><Summary><Paragraph><Text>Maya reaches the station.</Text></Paragraph></Summary></SceneProperties><Text>INT. STATION - NIGHT</Text></Paragraph>
+    <Paragraph Type="Action"><Text>A train pulls in.</Text></Paragraph>
+    <Paragraph Type="Scene Heading"><Text>EXT. PLATFORM - NIGHT</Text></Paragraph>`),
+  );
+
+  await page.getByRole("tab", { name: /Scenes/ }).click();
+  const scenes = page.getByRole("navigation", { name: "Scenes" });
+  const arrival = scenes.getByRole("button", { name: /INT\. STATION - NIGHT/ });
+  await expect(arrival.locator(".scene-list-title")).toHaveText("Arrival");
+  await expect(arrival.locator(".scene-list-summary")).toHaveText("Maya reaches the station.");
+  const platform = scenes.getByRole("button", { name: /EXT\. PLATFORM - NIGHT/ });
+  await expect(platform.locator(".scene-list-title, .scene-list-summary")).toHaveCount(0);
+  await expect(page.locator(".screenplay-page").getByText("Maya reaches the station.")).toHaveCount(
+    0,
+  );
+
+  const exported = await exportFdx(page);
+  const properties = await page.evaluate((source) => {
+    const document = new DOMParser().parseFromString(source, "application/xml");
+    return Array.from(document.querySelectorAll("Content > Paragraph")).map((element) => {
+      const scene = element.querySelector(":scope > SceneProperties");
+      return {
+        title: scene?.getAttribute("Title") ?? null,
+        summary: scene?.querySelector(":scope > Summary")?.textContent ?? null,
+      };
+    });
+  }, exported.xml);
+  expect(properties).toEqual([
+    { title: "Arrival", summary: "Maya reaches the station." },
+    { title: null, summary: null },
+    { title: null, summary: null },
+  ]);
+});
+
 for (const { title, filename } of [
   { title: "Amélie à Paris", filename: "Amélie-à-Paris.fdx" },
   { title: "東京物語", filename: "東京物語.fdx" },

@@ -122,6 +122,10 @@ export const updateParagraphText = (
   return sharedText instanceof Y.Text ? updateYText(sharedText, next, replaced) : null;
 };
 
+/** Where a scene heading's map keeps its Final Draft scene title and summary (#461). */
+export const SCENE_TITLE_FIELD = "sceneTitle";
+export const SCENE_SUMMARY_FIELD = "sceneSummary";
+
 /**
  * The styled ranges of a shared text, read from its formatting attributes (`bold: true` and so on).
  * Text typed into a styled range takes its styles, as Yjs inserts inherit the preceding formatting.
@@ -193,7 +197,32 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
   map.set("text", text);
+  if (paragraph.sceneTitle) map.set(SCENE_TITLE_FIELD, paragraph.sceneTitle);
+  if (paragraph.sceneSummary) map.set(SCENE_SUMMARY_FIELD, paragraph.sceneSummary);
   return map;
+};
+
+/** Gives a paragraph map `paragraph`'s scene title and summary, removing ones it lacks. */
+export const updateSceneDetails = (map: Y.Map<unknown>, paragraph: ScreenplayParagraph) => {
+  for (const [field, value] of [
+    [SCENE_TITLE_FIELD, paragraph.sceneTitle],
+    [SCENE_SUMMARY_FIELD, paragraph.sceneSummary],
+  ] as const) {
+    if (value) {
+      if (map.get(field) !== value) map.set(field, value);
+    } else if (map.has(field)) map.delete(field);
+  }
+};
+
+const optionalString = (map: Y.Map<unknown>, field: string) => {
+  const value = map.get(field);
+  return typeof value === "string" && value ? value : undefined;
+};
+
+const sceneDetails = (paragraph: Y.Map<unknown>) => {
+  const sceneTitle = optionalString(paragraph, SCENE_TITLE_FIELD);
+  const sceneSummary = optionalString(paragraph, SCENE_SUMMARY_FIELD);
+  return { ...(sceneTitle && { sceneTitle }), ...(sceneSummary && { sceneSummary }) };
 };
 
 /** The pending edit to sign, or null when nothing changed since the paragraph was last committed. */
@@ -214,6 +243,7 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
     id: String(paragraph.get("id") || crypto.randomUUID()),
     type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
     text: paragraphText(paragraph),
+    ...sceneDetails(paragraph),
   };
   return styles ? { ...read, styles } : read;
 };

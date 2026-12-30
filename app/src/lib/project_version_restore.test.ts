@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { ScreenplayParagraph } from "./fdx";
-import { paragraphText, updateParagraphText } from "./project_document";
+import { paragraphText, readParagraph, updateParagraphText } from "./project_document";
 import { orderedParagraphs, withOrderKeys } from "./project_paragraph_order";
 import type { AnnotationEntry, Checkpoint } from "./project_types";
 import {
@@ -141,5 +141,24 @@ describe("restoreVersion", () => {
     restore(doc, "v");
     expect(read(doc)).toEqual(duplicated);
     expect(store.length).toBe(3);
+  });
+});
+
+describe("scene details in versions", () => {
+  it("restores a version's scene titles and summaries onto the kept scene headings", () => {
+    const doc = new Y.Doc();
+    const titled: ScreenplayParagraph[] = [
+      { ...v0[0], sceneTitle: "Waiting", sceneSummary: "Ann waits.\nShe stays." },
+      v0[1],
+    ];
+    storesOf(doc).paragraphStore.push(withOrderKeys(titled));
+    saveVersion(doc, "titled", titled);
+    saveVersion(doc, "plain", v0);
+
+    restore(doc, "plain");
+    expect(readParagraph(byId(doc, "h1"))).toEqual(v0[0]);
+
+    restore(doc, "titled");
+    expect(readParagraph(byId(doc, "h1"))).toEqual(titled[0]);
   });
 });

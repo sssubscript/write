@@ -18,6 +18,10 @@ export type ScreenplayParagraph = {
   id: string;
   type: ParagraphType;
   text: string;
+  /** A scene heading's title, from Final Draft's Scene Properties (#461). */
+  sceneTitle?: string;
+  /** A scene heading's summary, one line per summary paragraph (#461). */
+  sceneSummary?: string;
   /** Styled ranges of `text`, sorted and non-overlapping; absent when the text is all plain. */
   styles?: StyledRun[];
 };
@@ -223,11 +227,14 @@ export function parseFdx(xml: string): ScreenplayParagraph[] {
   // duplicate ids make edits land in the wrong paragraph.
   return Array.from(content.children)
     .flatMap(contentParagraphs)
-    .map((element): ScreenplayParagraph => {
+    .map((element) => {
       const type =
         typeMap[(element.getAttribute("Type") || "Action").trim().toLowerCase()] || "action";
       const { text, styles } = paragraphRuns(element);
-      return styles ? { id: id(), type, text, styles } : { id: id(), type, text };
+      const paragraph: ScreenplayParagraph = styles
+        ? { id: id(), type, text, styles }
+        : { id: id(), type, text };
+      return type === "scene-heading" ? { ...paragraph, ...sceneProperties(element) } : paragraph;
     })
     .filter((paragraph) => paragraph.text.trim() || paragraph.type !== "action");
 }
@@ -250,6 +257,26 @@ function paragraphRuns(element: Element) {
   return { text, styles: normalizeStyledRuns(styled, text.length) };
 }
 
+const paragraphText = (element: Element) =>
+  childrenNamed(element, "text")
+    .map((child) => child.textContent || "")
+    .join("") || directText(element);
+
+/** The title and summary in a scene heading's <SceneProperties>, leaving out empty ones. */
+function sceneProperties(
+  heading: Element,
+): Pick<ScreenplayParagraph, "sceneTitle" | "sceneSummary"> {
+  const [properties] = childrenNamed(heading, "sceneproperties");
+  if (!properties) return {};
+  const title = properties.getAttribute("Title")?.trim();
+  const summary = childrenNamed(properties, "summary")
+    .flatMap((block) => childrenNamed(block, "paragraph"))
+    .map(paragraphText)
+    .join("\n")
+    .trim();
+  return { ...(title && { sceneTitle: title }), ...(summary && { sceneSummary: summary }) };
+}
+
 // Paragraphs nest Final Draft metadata (scene summaries, arc beats, script
 // notes) in child elements, so a paragraph without <Text> falls back to its
 // own text nodes only. Whitespace between elements is formatting, not text.
@@ -269,10 +296,12 @@ const xmlForbidden =
 /**
  * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
  * line break, and form feed, the page break of extracted PDF text, become line breaks; the
- * rest are dropped, since they show as nothing in the editor.
+ * rest are dropped, since they show as nothing in the editor. Carriage returns become line
+ * breaks too: XML parsers read a raw `\r\n` or `\r` back as `\n` (#450), so keeping them would
+ * make an exported file import with different text.
  */
 export const xmlSafeText = (text: string) =>
-  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+  text.replace(/\r\n?|[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
 
 const escapeXml = (value: string) =>
   xmlSafeText(value)
@@ -281,6 +310,22 @@ const escapeXml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
+
+/** A scene heading's <SceneProperties>, or nothing when it has no title or summary. */
+function serializeSceneProperties(paragraph: ScreenplayParagraph) {
+  if (paragraph.type !== "scene-heading") return "";
+  const title = paragraph.sceneTitle?.trim();
+  const summary = paragraph.sceneSummary?.trim();
+  if (!title && !summary) return "";
+  const titleAttribute = title ? ` Title="${escapeXml(title)}"` : "";
+  const summaryElement = summary
+    ? `<Summary>${summary
+        .split("\n")
+        .map((line) => `<Paragraph><Text>${escapeXml(line)}</Text></Paragraph>`)
+        .join("")}</Summary>`
+    : "";
+  return `<SceneProperties${titleAttribute}>${summaryElement}</SceneProperties>`;
+}
 
 // One <Text> run per styled range, with its `Style`; plain text between them gets plain runs.
 const textRuns = (paragraph: ScreenplayParagraph) =>
@@ -296,7 +341,7 @@ export function serializeFdx(paragraphs: ScreenplayParagraph[]) {
   const body = paragraphs
     .map(
       (paragraph) =>
-        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${textRuns(paragraph)}</Paragraph>`,
+        `    <Paragraph Type="${finalDraftType[paragraph.type]}" UUID="${escapeXml(paragraph.id)}">${serializeSceneProperties(paragraph)}${textRuns(paragraph)}</Paragraph>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<FinalDraft DocumentType="Script" Version="3">\n  <Content>\n${body}\n  </Content>\n</FinalDraft>\n`;

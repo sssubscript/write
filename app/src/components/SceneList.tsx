@@ -55,6 +55,10 @@ export function SceneList({
           >
             <span>{String(index + 1).padStart(2, "0")}</span>
             {sceneLabel(scene, index)}
+            {scene.sceneTitle && <small className="scene-list-title">{scene.sceneTitle}</small>}
+            {scene.sceneSummary && (
+              <small className="scene-list-summary">{scene.sceneSummary}</small>
+            )}
           </button>
         </div>
       ))}
