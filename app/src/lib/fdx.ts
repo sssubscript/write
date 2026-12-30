@@ -193,10 +193,12 @@ const xmlForbidden =
 /**
  * `text` without the characters an XML file cannot hold (#438). Vertical tab, Word's manual
  * line break, and form feed, the page break of extracted PDF text, become line breaks; the
- * rest are dropped, since they show as nothing in the editor.
+ * rest are dropped, since they show as nothing in the editor. Carriage returns become line
+ * breaks too: XML parsers read a raw `\r\n` or `\r` back as `\n` (#450), so keeping them would
+ * make an exported file import with different text.
  */
 export const xmlSafeText = (text: string) =>
-  text.replace(/[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
+  text.replace(/\r\n?|[\u000B\u000C]/g, "\n").replace(xmlForbidden, "");
 
 const escapeXml = (value: string) =>
   xmlSafeText(value)
