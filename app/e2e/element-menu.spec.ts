@@ -18,6 +18,9 @@ const elementTypes = [
   { label: "Transition", type: "transition" },
   { label: "Shot", type: "shot" },
   { label: "General", type: "general" },
+  { label: "New act", type: "new-act" },
+  { label: "End of act", type: "end-of-act" },
+  { label: "Lyrics", type: "lyrics" },
 ];
 
 const opening = [

@@ -3,6 +3,7 @@ import { annotationSegments } from "../lib/annotation_ranges";
 import type { EditorMode } from "../lib/editor_mode";
 import {
   type ParagraphType,
+  paragraphTypeLabel,
   paragraphTypes,
   type ScreenplayParagraph,
   type StyledRun,
@@ -97,6 +98,9 @@ function VersionDiff({ live, historic }: { live: string; historic: string }) {
   );
 }
 
+/** The element-type select's value for a paragraph that keeps an imported Final Draft type. */
+const importedTypeOption = "fdx-imported";
+
 function ElementTypeSelect({
   paragraph,
   context,
@@ -104,12 +108,14 @@ function ElementTypeSelect({
   paragraph: ScreenplayParagraph;
   context: ParagraphViewContext;
 }) {
+  // An imported Final Draft type Write doesn't support shows under its own name until changed.
+  const importedName = paragraph.type === "action" ? paragraph.fdxType : undefined;
   return (
     <select
       className="element-type-select"
       contentEditable={false}
       aria-label={`Element type for ${paragraph.type} paragraph`}
-      value={paragraph.type}
+      value={importedName ? importedTypeOption : paragraph.type}
       disabled={context.mode === "annotate" || context.isHistoryPreview}
       onChange={(event) => {
         void context.project?.changeParagraphType(
@@ -118,6 +124,11 @@ function ElementTypeSelect({
         );
       }}
     >
+      {importedName && (
+        <option value={importedTypeOption} disabled>
+          {importedName}
+        </option>
+      )}
       {paragraphTypes.map((item) => (
         <option value={item.value} key={item.value}>
           {item.label}
@@ -247,7 +258,7 @@ export function ParagraphView({
       id={`paragraph-${paragraph.id}`}
     >
       <span className="element-type-placeholder" contentEditable={false} aria-hidden="true">
-        {paragraphTypes.find((item) => item.value === paragraph.type)?.label}
+        {paragraphTypeLabel(paragraph)}
       </span>
       {paragraph.type === "scene-heading" && paragraph.sceneNumber && (
         <SceneNumbers number={paragraph.sceneNumber} />

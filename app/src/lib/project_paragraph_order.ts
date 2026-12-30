@@ -179,5 +179,7 @@ export const setParagraphType = (
   repairParagraphOrder(store);
   const ordered = orderedParagraphs(store);
   paragraph.set("type", type);
+  // A Final Draft type Write doesn't support only lasts until the writer picks another type.
+  if (paragraph.has("fdxType")) paragraph.delete("fdxType");
   applyReadingOrder(ordered);
 };

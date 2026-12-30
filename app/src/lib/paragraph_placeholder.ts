@@ -9,6 +9,9 @@ const placeholders: Record<ParagraphType, string> = {
   transition: "CUT TO:",
   shot: "CLOSE ON:",
   general: "Write…",
+  "new-act": "ACT ONE",
+  "end-of-act": "END OF ACT ONE",
+  lyrics: "Sing a line…",
 };
 
 export const paragraphPlaceholder = (type: ParagraphType, isActive: boolean) =>

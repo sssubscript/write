@@ -200,6 +200,7 @@ export const mapParagraph = (paragraph: ScreenplayParagraph) => {
   }
   map.set("id", paragraph.id);
   map.set("type", paragraph.type);
+  if (paragraph.fdxType) map.set("fdxType", paragraph.fdxType);
   map.set("text", text);
   if (paragraph.lockedPage) map.set("lockedPage", { ...paragraph.lockedPage });
   // A new map is not in a document yet, so it is only written to, never read.
@@ -294,6 +295,7 @@ export const committableEdit = (
 
 /** A paragraph as read from the store; `styles` is only present when some text is styled. */
 export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph => {
+  const fdxType = optionalString(paragraph, "fdxType");
   const value = paragraph.get("text");
   const styles = value instanceof Y.Text ? yTextStyles(value) : undefined;
   const lockedPage = storedLockedPage(paragraph);
@@ -302,6 +304,7 @@ export const readParagraph = (paragraph: Y.Map<unknown>): ScreenplayParagraph =>
     type: String(paragraph.get("type") || "action") as ScreenplayParagraph["type"],
     text: paragraphText(paragraph),
     ...(paragraph.get("dual") === true ? { dual: true } : {}),
+    ...(fdxType && { fdxType }),
     ...readParagraphLayout(paragraph),
     ...sceneDetails(paragraph),
     ...(lockedPage ? { lockedPage } : {}),

@@ -3,8 +3,10 @@ import {
   blankParagraph,
   cycleParagraphType,
   decodeFdx,
+  exportedFdxType,
   nextParagraphType,
   normalizeStyledRuns,
+  paragraphTypeLabel,
   paragraphTypes,
   parseFdx,
   parseFdxDocument,
@@ -186,6 +188,60 @@ describe("FDX document model", () => {
     expect(withoutIds(parseFdx(serializeFdx(paragraphs)))).toEqual(withoutIds(paragraphs));
   });
 
+  it("imports and exports New Act, End of Act, and Lyrics under their Final Draft names", () => {
+    const xml = `<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="New Act"><Text>ACT ONE</Text></Paragraph>
+<Paragraph Type="Character"><Text>MARA</Text></Paragraph>
+<Paragraph Type="Lyrics"><Text>Happy birthday to you</Text></Paragraph>
+<Paragraph Type="end  of act"><Text>END OF ACT ONE</Text></Paragraph>
+</Content></FinalDraft>`;
+    const paragraphs = parseFdx(xml);
+
+    expect(paragraphs.map(({ type, text }) => ({ type, text }))).toEqual([
+      { type: "new-act", text: "ACT ONE" },
+      { type: "character", text: "MARA" },
+      { type: "lyrics", text: "Happy birthday to you" },
+      { type: "end-of-act", text: "END OF ACT ONE" },
+    ]);
+    const exported = serializeFdx(paragraphs);
+    expect(exported).toContain('<Paragraph Type="New Act"');
+    expect(exported).toContain('<Paragraph Type="Lyrics"');
+    expect(exported).toContain('<Paragraph Type="End of Act"');
+    expect(parseFdx(exported).map(({ type }) => type)).toEqual(paragraphs.map(({ type }) => type));
+  });
+
+  it("keeps an unknown element type's name through import and export", () => {
+    const xml = `<FinalDraft DocumentType="Script" Version="5"><Content>
+<Paragraph Type="Cast List"><Text>MARA, a singer</Text></Paragraph>
+<Paragraph Type=" Outline 1 "><Text>Act structure</Text></Paragraph>
+<Paragraph Type="Q&amp;A &lt;Center&gt;"><Text>Centered.</Text></Paragraph>
+<Paragraph><Text>No type at all.</Text></Paragraph>
+</Content></FinalDraft>`;
+    const paragraphs = parseFdx(xml);
+
+    expect(paragraphs.map(({ type, fdxType, text }) => ({ type, fdxType, text }))).toEqual([
+      { type: "action", fdxType: "Cast List", text: "MARA, a singer" },
+      { type: "action", fdxType: "Outline 1", text: "Act structure" },
+      { type: "action", fdxType: "Q&A <Center>", text: "Centered." },
+      { type: "action", fdxType: undefined, text: "No type at all." },
+    ]);
+    const exported = serializeFdx(paragraphs);
+    expect(exported).toContain('<Paragraph Type="Cast List"');
+    expect(exported).toContain('<Paragraph Type="Q&amp;A &lt;Center&gt;"');
+    expect(parseFdx(exported).map(({ fdxType }) => fdxType)).toEqual(
+      paragraphs.map(({ fdxType }) => fdxType),
+    );
+  });
+
+  it("exports an imported type name only while the paragraph is still Action", () => {
+    expect(exportedFdxType({ type: "action", fdxType: "Teaser" })).toBe("Teaser");
+    expect(exportedFdxType({ type: "dialogue", fdxType: "Teaser" })).toBe("Dialogue");
+    expect(exportedFdxType({ type: "action" })).toBe("Action");
+    expect(paragraphTypeLabel({ type: "action", fdxType: "Teaser" })).toBe("Teaser");
+    expect(paragraphTypeLabel({ type: "lyrics", fdxType: "Teaser" })).toBe("Lyrics");
+    expect(paragraphTypeLabel({ type: "new-act" })).toBe("New act");
+  });
+
   it("imports forced page breaks and paragraph alignment (#460)", () => {
     const paragraphs = parseFdx(`<FinalDraft DocumentType="Script" Version="3"><Content>
       <Paragraph Type="Action"><Text>Segment 1 ends.</Text></Paragraph>
@@ -278,6 +334,13 @@ describe("FDX document model", () => {
     expect(cycleParagraphType("general")).toBe("scene-heading");
     expect(cycleParagraphType("character", -1)).toBe("action");
     expect(cycleParagraphType("scene-heading", -1)).toBe("general");
+    expect(nextParagraphType("new-act")).toBe("scene-heading");
+    expect(nextParagraphType("end-of-act")).toBe("new-act");
+    expect(nextParagraphType("lyrics")).toBe("action");
+    // Act breaks and lyrics are outside the Tab cycle, which steps from them to its ends.
+    expect(cycleParagraphType("general")).toBe("scene-heading");
+    expect(cycleParagraphType("lyrics")).toBe("scene-heading");
+    expect(cycleParagraphType("new-act", -1)).toBe("general");
   });
 
   it("creates an empty screenplay element without an imported document", () => {
@@ -596,6 +659,9 @@ describe("FDX format coverage", () => {
       "Transition",
       "Shot",
       "General",
+      "New Act",
+      "End of Act",
+      "Lyrics",
     ]);
     expect(plain(parseFdx(xml))).toEqual(paragraphs.map(({ type, text }) => ({ type, text })));
   });
@@ -618,20 +684,18 @@ describe("FDX format coverage", () => {
     ]);
   });
 
-  it("imports other Final Draft element types and untyped paragraphs as Action", () => {
-    const types = ["New Act", "End of Act", "Lyrics", "Cast List", "Outline 1", "Outline Body"];
+  it("imports other Final Draft element types as Action that keeps the type's name", () => {
+    const types = ["Cast List", "Outline 1", "Outline Body", "Teaser", "Center"];
     const xml = fdx(
       [...types.map((type) => `<Paragraph Type="${type}"><Text>${type} text</Text></Paragraph>`)]
         .concat(`<Paragraph><Text>No type</Text></Paragraph>`)
         .join("\n"),
     );
 
-    expect(plain(parseFdx(xml))).toEqual(
-      [...types.map((type) => `${type} text`), "No type"].map((text) => ({
-        type: "action",
-        text,
-      })),
-    );
+    expect(parseFdx(xml).map(({ type, fdxType, text }) => ({ type, fdxType, text }))).toEqual([
+      ...types.map((type) => ({ type: "action", fdxType: type, text: `${type} text` })),
+      { type: "action", fdxType: undefined, text: "No type" },
+    ]);
   });
 
   it("imports only the script body, not the title page, headers, or other sections", () => {
