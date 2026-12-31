@@ -58,3 +58,28 @@ describe("replaceParagraphs", () => {
     ]);
   });
 });
+
+describe("replaceParagraphs dual dialogue", () => {
+  it("marks and unmarks a kept paragraph as dual dialogue", () => {
+    const { doc, store } = storeWith([
+      { id: "a", type: "character", text: "ANNA" },
+      { id: "b", type: "character", text: "BEN", dual: true },
+    ]);
+    const kept = store.toArray();
+
+    doc.transact(() =>
+      replaceParagraphs(store, [
+        { id: "a", type: "character", text: "ANNA", dual: true },
+        { id: "b", type: "character", text: "BEN" },
+      ]),
+    );
+
+    expect(store.toArray()).toEqual(kept);
+    expect(store.toArray().map(readParagraph)).toEqual([
+      { id: "a", type: "character", text: "ANNA", dual: true },
+      { id: "b", type: "character", text: "BEN" },
+    ]);
+    expect(kept[0].get("dual")).toBe(true);
+    expect(kept[1].has("dual")).toBe(false);
+  });
+});
