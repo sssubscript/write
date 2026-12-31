@@ -243,3 +243,105 @@ describe("ParagraphView revision marks", () => {
     expect(container.querySelector(".revision-mark")).toBeNull();
   });
 });
+
+describe("ParagraphView styled text in annotate mode", () => {
+  const styled: ScreenplayParagraph = {
+    id: "st1",
+    type: "action",
+    text: "Bold and slanted.",
+    styles: [
+      { start: 0, end: 4, styles: ["bold"] },
+      { start: 9, end: 16, styles: ["italic", "underline"] },
+    ],
+  };
+  const note = (start: number, end: number) =>
+    ({
+      payload: {
+        id: "n1",
+        paragraphId: "st1",
+        kind: "highlight",
+        start,
+        end,
+        quote: styled.text.slice(start, end),
+        body: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      author: {},
+      signature: "",
+      algorithm: "Ed25519",
+    }) as unknown as ParagraphViewContext["annotations"][number];
+  const render = (annotations: ParagraphViewContext["annotations"]) => {
+    const context: ParagraphViewContext = {
+      project: null,
+      mode: "annotate",
+      isHistoryPreview: false,
+      showAnnotations: true,
+      annotations,
+      liveParagraphs: [styled],
+      presences: [],
+      activeParagraphId: null,
+      hoveredParagraphId: null,
+      setActiveParagraphId: () => {},
+      selectText: () => {},
+    };
+    act(() => root.render(<ParagraphView paragraph={styled} context={context} />));
+  };
+  const spans = (selector: string) =>
+    Array.from(container.querySelectorAll<HTMLElement>(`${selector} [data-text-style]`)).map(
+      (span) => ({
+        text: span.textContent,
+        style: span.dataset.textStyle,
+        weight: span.style.fontWeight,
+        fontStyle: span.style.fontStyle,
+        decoration: span.style.textDecorationLine,
+      }),
+    );
+
+  it("shows the paragraph's styled runs in the selectable text", () => {
+    render([]);
+    const selectable = container.querySelector(".annotation-selectable");
+    expect(selectable?.textContent).toBe("Bold and slanted.");
+    expect(spans(".annotation-selectable")).toEqual([
+      { text: "Bold", style: "bold", weight: "bold", fontStyle: "", decoration: "" },
+      {
+        text: "slanted",
+        style: "italic underline",
+        weight: "",
+        fontStyle: "italic",
+        decoration: "underline",
+      },
+    ]);
+  });
+
+  it("keeps styled runs aligned with the text inside annotation segments", () => {
+    render([note(2, 11)]);
+    const segments = Array.from(
+      container.querySelectorAll(".annotation-selectable > span"),
+      (span) => ({ className: span.className, text: span.textContent }),
+    );
+    expect(segments).toEqual([
+      { className: "", text: "Bo" },
+      { className: "annotation-highlight", text: "ld and sl" },
+      { className: "", text: "anted." },
+    ]);
+    expect(spans(".annotation-selectable")).toEqual([
+      { text: "Bo", style: "bold", weight: "bold", fontStyle: "", decoration: "" },
+      { text: "ld", style: "bold", weight: "bold", fontStyle: "", decoration: "" },
+      {
+        text: "sl",
+        style: "italic underline",
+        weight: "",
+        fontStyle: "italic",
+        decoration: "underline",
+      },
+      {
+        text: "anted",
+        style: "italic underline",
+        weight: "",
+        fontStyle: "italic",
+        decoration: "underline",
+      },
+    ]);
+    expect(container.querySelector(".annotation-backdrop")?.textContent).toBe(styled.text);
+  });
+});
