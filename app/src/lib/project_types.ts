@@ -1,4 +1,4 @@
-import type { RevisionSets, ScreenplayParagraph } from "./fdx";
+import type { RevisionSets, ScreenplayParagraph, TextStyle } from "./fdx";
 import type { TitlePageLine } from "./fdx_title_page";
 import type { Signed } from "./identity";
 
@@ -44,14 +44,19 @@ export type EditOperation = {
     | "move"
     | "type"
     | "dual"
+    | "style"
     | "annotate"
     | "resolve";
   paragraphId?: string;
   before?: string;
   after: string;
   changes?: TextDelta[];
+  /** For a `style` operation, the range of the paragraph's text and the style turned on or off. */
+  style?: StyleChange;
   createdAt: string;
 };
+
+export type StyleChange = { start: number; end: number; style: TextStyle; on: boolean };
 
 export type TextDelta = { index: number; deleteCount: number; insert: string };
 
