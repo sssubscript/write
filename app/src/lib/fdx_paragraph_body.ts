@@ -21,8 +21,10 @@ type BodyParts = {
 
 const clampTo = (length: number) => (value: number) => Math.max(0, Math.min(length, value));
 
-const coveringRun = <T extends { start: number; end: number }>(runs: readonly T[], offset: number) =>
-  runs.find((run) => run.start <= offset && offset < run.end);
+const coveringRun = <T extends { start: number; end: number }>(
+  runs: readonly T[],
+  offset: number,
+) => runs.find((run) => run.start <= offset && offset < run.end);
 
 // A note that marks no text is placed after the paragraph's text.
 const placedNote = (note: FdxExportNote, clamp: (value: number) => number, length: number) => {

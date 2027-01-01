@@ -1,10 +1,6 @@
 import { dualDialogueLayout } from "./dual_dialogue";
 import { layoutAttributes, paragraphLayout } from "./fdx_layout";
-import {
-  attachLockedPages,
-  lockedPageElements,
-  serializeLockedPages,
-} from "./fdx_locked_pages";
+import { attachLockedPages, lockedPageElements, serializeLockedPages } from "./fdx_locked_pages";
 import { paragraphBody } from "./fdx_paragraph_body";
 import { exportedFdxType, importedType } from "./fdx_paragraph_types";
 import {
