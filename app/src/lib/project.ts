@@ -179,6 +179,7 @@ export class LocalProject {
     transact: (edit) => this.doc.transact(edit, localOrigin),
     endUndoStep: () => this.undoSteps.end(),
     markActivity: () => this.markActivity(),
+    log: (operations) => this.logWhenSigned(operations),
   });
   private listeners = new Set<() => void>();
   private readonly collaboration: ProjectCollaboration;
