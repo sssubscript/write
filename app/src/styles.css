@@ -241,6 +241,7 @@
 .version-diff { position: relative; z-index: 2; min-height: 19px; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; white-space: pre-wrap; overflow-wrap: break-word; }
 .version-diff__removed { color: #9b554d; text-decoration: line-through 2px #c95d54; text-decoration-skip-ink: none; }
 .version-diff__added { background: #d7efe8; color: #194e45; }
+.version-diff__restyled { background: #f6ead0; color: #5c4515; box-shadow: inset 0 -2px #c9a227; }
 .screenplay-page--annotate .paragraph textarea, .screenplay-page--annotate .annotation-backdrop { color: transparent; caret-color: transparent; pointer-events: none; }
 .annotation-selectable { position: absolute; z-index: 2; inset: 0; color: #191919; font: 16px/1.25 "Courier Prime", "Courier New", monospace; white-space: pre-wrap; overflow-wrap: break-word; cursor: text; user-select: text; }
 .paragraph-scene-heading .annotation-selectable, .paragraph-character .annotation-selectable, .paragraph-transition .annotation-selectable, .paragraph-new-act .annotation-selectable, .paragraph-end-of-act .annotation-selectable { text-transform: uppercase; }
