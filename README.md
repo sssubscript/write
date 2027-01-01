@@ -239,7 +239,7 @@ In a shared draft, every writer's saves share one numbering, and the next number
 
 ### Previewing and restoring a version
 
-Click a version's card to preview it. If you have unsaved edits, they are saved as a version first, so nothing is lost. The script then shows that version read-only, with each paragraph's differences from the current text highlighted.
+Click a version's card to preview it. If you have unsaved edits, they are saved as a version first, so nothing is lost. The script then shows that version read-only, in its own bold, italic, and underline, with each paragraph's differences from the current text highlighted. Text whose styling differs from the current text is highlighted too, so a style-only change is visible before you restore.
 
 While previewing, the toolbar shows which version you're viewing and two buttons:
 

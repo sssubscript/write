@@ -83,8 +83,7 @@ export const styledDiffSegments = (live: StyledText, historic: StyledText): Styl
         continue;
       }
       const styles = historicStyles[historicIndex] ?? [];
-      const restyled =
-        segment.type === "same" && !sameStyles(styles, liveStyles[liveIndex] ?? []);
+      const restyled = segment.type === "same" && !sameStyles(styles, liveStyles[liveIndex] ?? []);
       push(restyled ? "restyled" : segment.type, character, styles);
       historicIndex += width;
       if (segment.type === "same") liveIndex += width;

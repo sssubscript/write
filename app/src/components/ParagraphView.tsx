@@ -107,7 +107,9 @@ function VersionDiff({
           className={`version-diff__${segment.type}`}
           data-text-style={segment.styles.length ? segment.styles.join(" ") : undefined}
           style={segment.styles.length ? textStyleCss(segment.styles) : undefined}
-          title={segment.type === "restyled" ? "Styled differently from the current text" : undefined}
+          title={
+            segment.type === "restyled" ? "Styled differently from the current text" : undefined
+          }
           key={`${index}-${segment.text}`}
         >
           {segment.text}
