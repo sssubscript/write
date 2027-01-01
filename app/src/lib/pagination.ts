@@ -1,15 +1,15 @@
 import type { ScreenplayParagraph } from "./fdx";
 import { dualSplitIndex, estimatedHeight, unitsFor } from "./pagination_units";
 
+export { dialogueContinuations, type PageContinuation } from "./pagination_continuations";
+export { pageNumbers } from "./pagination_page_numbers";
+
 const PAGE_CONTENT_HEIGHT = 860;
 
 /** Height of the "(MORE)" line closing a page whose dialogue continues on the next page. */
 const MORE_HEIGHT = 20;
 /** Height of the "CHARACTER (CONT'D)" line opening a page that continues a dialogue block. */
 const CONTINUED_HEIGHT = 45;
-
-const continuesDialogue = (paragraph?: ScreenplayParagraph) =>
-  paragraph?.type === "dialogue" || paragraph?.type === "parenthetical";
 
 type Layout = {
   pages: ScreenplayParagraph[][];
@@ -117,70 +117,3 @@ const lockedUnits = (units: ScreenplayParagraph[][]) =>
     }
     return pieces;
   });
-
-// "A", "B", … "Z", "AA", … for the pages that overflow a locked page.
-const suffix = (index: number): string =>
-  (index >= 26 ? suffix(Math.floor(index / 26) - 1) : "") + String.fromCharCode(65 + (index % 26));
-
-const leadingNumber = (label: string) => Number.parseInt(label, 10) || 0;
-
-/**
- * The printed page number of each page. Without locked pages they count from 1. A page that
- * starts at a locked page shows the number Final Draft locked; pages that overflow it before the
- * next locked page are A-pages (12A, 12B), and pages after the last locked page count on.
- */
-export const pageNumbers = (pages: ScreenplayParagraph[][]) => {
-  const lockedAt = pages.map((page) => page[0]?.lockedPage?.page);
-  let lastLocked = -1;
-  for (let index = lockedAt.length - 1; index >= 0 && lastLocked < 0; index -= 1)
-    if (lockedAt[index]) lastLocked = index;
-
-  const labels: string[] = [];
-  let locked: string | null = null;
-  let overflow = 0;
-  lockedAt.forEach((page, index) => {
-    if (page) {
-      locked = page;
-      overflow = 0;
-      labels.push(page);
-    } else if (locked !== null && index < lastLocked) {
-      labels.push(`${locked}${suffix(overflow)}`);
-      overflow += 1;
-    } else {
-      labels.push(String(leadingNumber(labels.at(-1) || "0") + 1));
-    }
-  });
-  return labels;
-};
-
-export type PageContinuation = {
-  /** The page ends partway through a dialogue block, so it closes with "(MORE)". */
-  more: boolean;
-  /** The speaker whose dialogue continues at the top of this page, labeled "(CONT'D)". */
-  continuedCharacter: string | null;
-};
-
-const speakerBefore = (pages: ScreenplayParagraph[][], pageIndex: number) => {
-  for (let index = pageIndex; index >= 0; index -= 1) {
-    const character = [...pages[index]].reverse().find(({ type }) => type === "character");
-    if (character) return character.text.replace(/\s*\(CONT'D\)\s*$/i, "");
-  }
-  return "";
-};
-
-/** Finds the pages where a dialogue block split by `paginateScreenplay` ends or resumes. */
-export const dialogueContinuations = (pages: ScreenplayParagraph[][]): PageContinuation[] => {
-  const resumes = pages.map((page, index) => {
-    const previous = pages[index - 1]?.at(-1);
-    return (
-      index > 0 &&
-      continuesDialogue(page[0]) &&
-      (previous?.type === "character" || continuesDialogue(previous))
-    );
-  });
-
-  return pages.map((_, index) => ({
-    more: resumes[index + 1] ?? false,
-    continuedCharacter: resumes[index] ? `${speakerBefore(pages, index - 1)} (CONT'D)` : null,
-  }));
-};
