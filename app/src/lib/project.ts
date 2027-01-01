@@ -9,7 +9,7 @@ import type {
   TextStyle,
 } from "./fdx";
 import { blankParagraph } from "./fdx";
-import { storedTitlePage, type TitlePageLine } from "./fdx_title_page";
+import type { TitlePageLine } from "./fdx_title_page";
 import type { DeviceIdentity, Signed } from "./identity";
 import { digest, sign as signPayload } from "./identity";
 import { prepareDatabase, ResilientIndexeddbPersistence } from "./persistence";
@@ -30,25 +30,26 @@ import {
   readRevisionSets,
   savedTitle,
   writeDetails,
-  writeRevisionSets,
 } from "./project_details";
 import {
   anchorDeletedRuns,
-  carryJoinedRevisions,
-  carryJoinedStyles,
   mapParagraph,
   migrateAllParagraphTextToYText,
   paragraphText,
   type ReplacedRange,
   readParagraph,
-  restyleYTextRange,
   setParagraphDual,
-  setYTextStyle,
   updateParagraphText,
-  yTextRangeHasStyle,
 } from "./project_document";
+import { type DocumentStores, pushSignedNotes, resetDocument } from "./project_document_reset";
 import { HistoryCarets, type HistoryCaretTracking } from "./project_history_caret";
 import { openSerially } from "./project_opening";
+import {
+  changesDual,
+  changesType,
+  isRemoteChangeTo,
+  paragraphChange,
+} from "./project_paragraph_changes";
 import { paragraphDeletion } from "./project_paragraph_deletion";
 import { insertionIndex, insertOperations, withNewIds } from "./project_paragraph_insertion";
 import { changesParagraphText, notesAfterCommit, textIfParagraph } from "./project_paragraph_join";
@@ -68,6 +69,7 @@ import {
 } from "./project_paragraph_order";
 import { type ParagraphJoin, PendingEdits } from "./project_pending_edits";
 import { collaboratorRestoredVersion } from "./project_remote_restore";
+import { ProjectTextStyles, type StyleRange } from "./project_text_styles";
 import type {
   Annotation,
   AnnotationEntry,
@@ -143,8 +145,7 @@ export interface OpenOptions {
   seedEmpty?: boolean;
 }
 
-/** A range of one paragraph's text that a style command applies to. */
-export type StyleRange = { paragraphId: string; start: number; end: number };
+export type { StyleRange } from "./project_text_styles";
 
 export class LocalProject {
   readonly doc = new Y.Doc();
@@ -160,6 +161,10 @@ export class LocalProject {
     annotationStore: this.annotationStore,
     checkpointStore: this.checkpointStore,
   };
+  private readonly documentStores: DocumentStores = {
+    ...this.versionStores,
+    operationStore: this.operationStore,
+  };
   private readonly undoManager = new Y.UndoManager([this.paragraphStore, this.annotationStore], {
     trackedOrigins: new Set([localOrigin]),
     captureTimeout: UNDO_CAPTURE_TIMEOUT,
@@ -169,6 +174,12 @@ export class LocalProject {
     this.undoManager,
     (paragraphId) => textIfParagraph(this.paragraphById(paragraphId))?.length ?? null,
   );
+  private readonly textStyles = new ProjectTextStyles({
+    paragraphById: (id) => this.paragraphById(id),
+    transact: (edit) => this.doc.transact(edit, localOrigin),
+    endUndoStep: () => this.undoSteps.end(),
+    markActivity: () => this.markActivity(),
+  });
   private listeners = new Set<() => void>();
   private readonly collaboration: ProjectCollaboration;
   private readonly annotationRepair: AnnotationRepair;
@@ -299,8 +310,7 @@ export class LocalProject {
   };
 
   private countRemoteParagraphChange = (transaction: Y.Transaction) => {
-    if (!transaction.local && transaction.changedParentTypes.has(this.paragraphStore))
-      this.remoteParagraphChanges++;
+    if (isRemoteChangeTo(transaction, this.paragraphStore)) this.remoteParagraphChanges++;
   };
 
   // A collaborator's checkout replaced the script, so this writer's undo history no longer applies.
@@ -388,28 +398,18 @@ export class LocalProject {
       notes.map((note) => this.signedNote({ ...note, kind: "comment" }, createdAt)),
     );
     this.doc.transact(() => {
-      this.meta.set("title", title);
-      this.meta.delete("logline");
-      this.meta.delete("genres");
-      if (titlePage.length) this.meta.set("titlePage", storedTitlePage(titlePage));
-      else this.meta.delete("titlePage");
-      this.meta.set("owner", this.identity.id);
-      this.meta.set("documentId", documentId);
-      writeRevisionSets(this.meta, revisions);
-      this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.annotationStore.delete(0, this.annotationStore.length);
-      this.operationStore.delete(0, this.operationStore.length);
-      this.checkpointStore.delete(0, this.checkpointStore.length);
-      this.meta.delete("currentVersionId");
-      this.meta.delete("headCommitId");
+      resetDocument(this.documentStores, {
+        title,
+        owner: this.identity.id,
+        documentId,
+        titlePage,
+        revisions,
+      });
       const maps = withOrderKeys(paragraphs);
       this.paragraphStore.push(maps);
       anchorDeletedRuns(maps);
       this.operationStore.push([operation]);
-      if (annotations.length) {
-        this.annotationStore.push(annotations.map((note) => note.annotation));
-        this.operationStore.push(annotations.map((note) => note.operation));
-      }
+      pushSignedNotes(this.documentStores, annotations);
     }, localOrigin);
     this.undoManager.clear();
     this.markActivity();
@@ -420,19 +420,13 @@ export class LocalProject {
     const paragraphs = [paragraph];
     const documentId = crypto.randomUUID();
     this.doc.transact(() => {
-      this.meta.set("title", savedTitle(title));
-      this.meta.delete("logline");
-      this.meta.delete("genres");
-      this.meta.delete("titlePage");
-      this.meta.set("owner", this.identity.id);
-      this.meta.set("documentId", documentId);
-      writeRevisionSets(this.meta, null);
-      this.paragraphStore.delete(0, this.paragraphStore.length);
-      this.annotationStore.delete(0, this.annotationStore.length);
-      this.operationStore.delete(0, this.operationStore.length);
-      this.checkpointStore.delete(0, this.checkpointStore.length);
-      this.meta.delete("currentVersionId");
-      this.meta.delete("headCommitId");
+      resetDocument(this.documentStores, {
+        title: savedTitle(title),
+        owner: this.identity.id,
+        documentId,
+        titlePage: [],
+        revisions: null,
+      });
       this.paragraphStore.push(withOrderKeys(paragraphs));
     }, localOrigin);
     this.undoManager.clear();
@@ -497,23 +491,13 @@ export class LocalProject {
     if (!changesParagraphText(this.paragraphById(id), text))
       return this.deleteParagraph(join.paragraphId);
     this.updateParagraph(id, text, replaced);
-    this.carryJoinedStyles(id, join);
+    this.textStyles.carryJoined(id, join);
     this.pendingEdits.join(id, join);
     const [previous] = await Promise.all([
       this.deleteParagraph(join.paragraphId, { keepAnnotations: true }),
       this.commitParagraph(id),
     ]);
     return previous;
-  }
-
-  private carryJoinedStyles(id: string, join: ParagraphJoin) {
-    const target = this.paragraphById(id);
-    const source = this.paragraphById(join.paragraphId);
-    if (!target || !source) return;
-    this.doc.transact(() => {
-      carryJoinedStyles(target, source, join);
-      carryJoinedRevisions(target, source, join);
-    }, localOrigin);
   }
 
   /**
@@ -523,21 +507,7 @@ export class LocalProject {
    * style is now on, or null when the ranges hold no text.
    */
   toggleStyle(ranges: readonly StyleRange[], style: TextStyle) {
-    const targets = ranges.flatMap(({ paragraphId, start, end }) => {
-      const text = this.paragraphById(paragraphId)?.get("text");
-      return text instanceof Y.Text && end > start ? [{ text, start, end }] : [];
-    });
-    if (!targets.length) return null;
-    const on = !targets.every(({ text, start, end }) =>
-      yTextRangeHasStyle(text, start, end, style),
-    );
-    this.undoSteps.end();
-    this.doc.transact(() => {
-      for (const { text, start, end } of targets) setYTextStyle(text, start, end, style, on);
-    }, localOrigin);
-    this.undoSteps.end();
-    this.markActivity();
-    return on;
+    return this.textStyles.toggle(ranges, style);
   }
 
   /**
@@ -545,9 +515,7 @@ export class LocalProject {
    * as when pasting text copied from Write over the styles it would otherwise inherit.
    */
   restyleParagraphRange(id: string, start: number, end: number, runs?: readonly StyledRun[]) {
-    const text = this.paragraphById(id)?.get("text");
-    if (!(text instanceof Y.Text)) return;
-    this.doc.transact(() => restyleYTextRange(text, start, end, runs), localOrigin);
+    this.textStyles.restyleRange(id, start, end, runs);
   }
 
   /**
@@ -749,18 +717,7 @@ export class LocalProject {
     if (!deletion) return null;
     const { target, previous, deleted } = deletion;
     const createdAt = new Date().toISOString();
-    this.logWhenSigned(
-      Promise.all([digest(deleted), digest(null)]).then(
-        ([before, after]): EditOperation => ({
-          id: crypto.randomUUID(),
-          kind: "delete",
-          paragraphId: id,
-          before,
-          after,
-          createdAt,
-        }),
-      ),
-    );
+    this.logWhenSigned(paragraphChange("delete", id, { before: deleted, after: null }, createdAt));
     this.doc.transact(() => {
       removeParagraph(this.paragraphStore, target);
       // Notes anchored to the deleted paragraph have nothing left to point at,
@@ -774,21 +731,8 @@ export class LocalProject {
 
   async changeParagraphType(id: string, type: ScreenplayParagraph["type"]) {
     const paragraph = this.paragraphById(id);
-    // Choosing Action for an imported Final Draft type Write doesn't support makes it plain Action.
-    if (!paragraph || (paragraph.get("type") === type && !paragraph.has("fdxType"))) return;
-    const createdAt = new Date().toISOString();
-    this.logWhenSigned(
-      Promise.all([digest(paragraph.get("type")), digest(type)]).then(
-        ([before, after]): EditOperation => ({
-          id: crypto.randomUUID(),
-          kind: "type",
-          paragraphId: id,
-          before,
-          after,
-          createdAt,
-        }),
-      ),
-    );
+    if (!changesType(paragraph, type)) return;
+    this.logWhenSigned(paragraphChange("type", id, { before: paragraph.get("type"), after: type }));
     this.doc.transact(() => {
       setParagraphType(this.paragraphStore, paragraph, type);
     }, localOrigin);
@@ -802,20 +746,8 @@ export class LocalProject {
    */
   async setDualDialogue(id: string, dual: boolean) {
     const paragraph = this.paragraphById(id);
-    if (!paragraph || (paragraph.get("dual") === true) === dual) return;
-    const createdAt = new Date().toISOString();
-    this.logWhenSigned(
-      Promise.all([digest(!dual), digest(dual)]).then(
-        ([before, after]): EditOperation => ({
-          id: crypto.randomUUID(),
-          kind: "dual",
-          paragraphId: id,
-          before,
-          after,
-          createdAt,
-        }),
-      ),
-    );
+    if (!changesDual(paragraph, dual)) return;
+    this.logWhenSigned(paragraphChange("dual", id, { before: !dual, after: dual }));
     this.doc.transact(() => {
       setParagraphDual(paragraph, dual);
     }, localOrigin);
