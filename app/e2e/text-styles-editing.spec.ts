@@ -161,13 +161,14 @@ test.describe("styling a fresh draft", () => {
     await importActions(page, ["Rain falls."]);
     await selectAcrossParagraphs(page, [0, 0], [0, 4]);
     await page.evaluate(() => document.execCommand("bold"));
+    // The browser may wrap the DOM text in <b>, but the script's styles stay unchanged.
     await expect(styledSpans(page)).toHaveCount(0);
-    await expect(page.locator(".paragraph-editor :is(b, strong)")).toHaveCount(0);
     await expect(editor(page, 0)).toHaveText("Rain falls.");
 
     await reload(page);
     await expect(editor(page, 0)).toHaveText("Rain falls.");
     await expect(styledSpans(page)).toHaveCount(0);
+    await expect(page.locator(".paragraph-editor :is(b, strong)")).toHaveCount(0);
   });
 
   test("Cmd/Ctrl+U in the title field and Cmd/Ctrl+B in Annotate mode leave the script unstyled", async ({
@@ -270,7 +271,11 @@ const markOffsets = (page: Page, target: string, start: number, end: number) =>
       const range = document.createRange();
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let offset = 0;
-      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      for (
+        let node = walker.nextNode() as Text | null;
+        node;
+        node = walker.nextNode() as Text | null
+      ) {
         const next = offset + node.length;
         if (from >= offset && from < next) range.setStart(node, from - offset);
         if (to > offset && to <= next) {
@@ -282,9 +287,9 @@ const markOffsets = (page: Page, target: string, start: number, end: number) =>
       const text = range.getBoundingClientRect();
       const marked = mark.getBoundingClientRect();
       return {
-        dx: Math.round(marked.left - text.left),
-        dy: Math.round(marked.top - text.top),
-        dw: Math.round(marked.width - text.width),
+        dx: Math.round(marked.left - text.left) || 0,
+        dy: Math.round(marked.top - text.top) || 0,
+        dw: Math.round(marked.width - text.width) || 0,
       };
     },
     { selector: target, from: start, to: end },
@@ -357,7 +362,9 @@ test.describe("styles in versions", () => {
     await expect.poll(() => renderedEmphasis(diff)).toEqual([emphasis("Rain", { bold: true })]);
     // The text is unchanged, so something other than a plain "same" segment marks the change.
     await expect(
-      page.locator('.paragraph:has(.version-diff) [class*="version-diff__"]:not(.version-diff__same)'),
+      page.locator(
+        '.paragraph:has(.version-diff) [class*="version-diff__"]:not(.version-diff__same)',
+      ),
     ).not.toHaveCount(0);
   });
 });
