@@ -1,5 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { addNote, fdxDocument, importFdx, paragraphs, saveWithMessage } from "./helpers";
+import {
+  addNote,
+  fdxDocument,
+  importFdx,
+  paragraphs,
+  saveWithMessage,
+  selectAcrossParagraphs,
+} from "./helpers";
 import {
   editFromPreview,
   editors,
@@ -270,6 +277,48 @@ test.describe("previewing versions", () => {
     await savedCard(page, "v1").click();
     await expect(previewBar(page)).toBeHidden();
     await expect(editors(page)).toHaveText([texts.v1]);
+  });
+
+  // Regression test for #494: a preview showed a version's text without its styles.
+  test("a preview shows the version's text styles and marks style-only changes", async ({
+    page,
+  }) => {
+    await typeInParagraph(page, 0, "Mara walks in.");
+    await selectAcrossParagraphs(page, [0, 0], [0, 4]);
+    await page.keyboard.press("ControlOrMeta+b");
+    await saveWithShortcut(page, "v0");
+    await selectAcrossParagraphs(page, [0, 0], [0, 4]);
+    await page.keyboard.press("ControlOrMeta+b");
+    await selectAcrossParagraphs(page, [0, 5], [0, 10]);
+    await page.keyboard.press("ControlOrMeta+i");
+    await saveWithShortcut(page, "v1");
+
+    await previewVersion(page, "v0");
+    const parts = page
+      .locator(".version-diff")
+      .first()
+      .evaluate((diff) =>
+        Array.from(diff.querySelectorAll<HTMLElement>("span")).map((span) => {
+          const style = getComputedStyle(span);
+          return {
+            type: span.className.replace("version-diff__", ""),
+            text: span.textContent,
+            bold: Number(style.fontWeight) >= 700,
+            italic: style.fontStyle === "italic",
+          };
+        }),
+      );
+    expect(await parts).toEqual([
+      { type: "restyled", text: "Mara", bold: true, italic: false },
+      { type: "same", text: " ", bold: false, italic: false },
+      { type: "restyled", text: "walks", bold: false, italic: false },
+      { type: "same", text: " in.", bold: false, italic: false },
+    ]);
+
+    // Edit from here restores the styles the preview showed.
+    await previewBar(page).getByRole("button", { name: "Return to current version" }).click();
+    await editFromPreview(page, "v0");
+    await expect(editors(page).first().locator("[data-text-style]")).toHaveText(["Mara"]);
   });
 });
 

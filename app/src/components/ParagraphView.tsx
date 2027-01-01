@@ -15,7 +15,7 @@ import { paragraphPlaceholder } from "../lib/paragraph_placeholder";
 import type { CollaboratorPresence, LocalProject, ProjectSnapshot } from "../lib/project";
 import { anchoredAnnotation } from "../lib/project_annotations";
 import { syncStyledText, textStyleCss } from "../lib/styled_text_dom";
-import { diffSegments } from "../lib/version_diff";
+import { styledDiffSegments } from "../lib/version_diff";
 import { RemoteCaret } from "./RemotePresence";
 
 type SignedAnnotation = ProjectSnapshot["annotations"][number];
@@ -89,11 +89,29 @@ function AnnotationSegments({
   });
 }
 
-function VersionDiff({ live, historic }: { live: string; historic: string }) {
+function VersionDiff({
+  live,
+  historic,
+}: {
+  live: ScreenplayParagraph | undefined;
+  historic: ScreenplayParagraph;
+}) {
+  const segments = styledDiffSegments(
+    { text: live?.text || "", styles: live?.styles },
+    { text: historic.text, styles: historic.styles },
+  );
   return (
     <div className="version-diff" aria-label="Difference from current version">
-      {diffSegments(live, historic).map((segment, index) => (
-        <span className={`version-diff__${segment.type}`} key={`${index}-${segment.text}`}>
+      {segments.map((segment, index) => (
+        <span
+          className={`version-diff__${segment.type}`}
+          data-text-style={segment.styles.length ? segment.styles.join(" ") : undefined}
+          style={segment.styles.length ? textStyleCss(segment.styles) : undefined}
+          title={
+            segment.type === "restyled" ? "Styled differently from the current text" : undefined
+          }
+          key={`${index}-${segment.text}`}
+        >
           {segment.text}
         </span>
       ))}
@@ -189,8 +207,8 @@ function ParagraphBody({
   hasMarks: boolean;
 }) {
   if (context.isHistoryPreview) {
-    const live = context.liveParagraphs.find((item) => item.id === paragraph.id)?.text || "";
-    return <VersionDiff live={live} historic={paragraph.text} />;
+    const live = context.liveParagraphs.find((item) => item.id === paragraph.id);
+    return <VersionDiff live={live} historic={paragraph} />;
   }
   if (context.mode === "write")
     return <ParagraphEditor paragraph={paragraph} context={context} hasMarks={hasMarks} />;
