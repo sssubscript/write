@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { defaultConfig } from "./config";
 import type { ScreenplayParagraph } from "./fdx";
-import { loadIdentity } from "./identity";
+import { digest, loadIdentity } from "./identity";
 import { LocalProject } from "./project";
 import { mapParagraph, readParagraph, yTextRangeHasStyle } from "./project_document";
 import { formatInputStyle, styleShortcut, toggleSelectionStyle } from "./text_style_commands";
@@ -21,6 +21,9 @@ const openProject = async (initialParagraphs: ScreenplayParagraph[]) => {
 
 const stylesOf = (project: LocalProject, id: string) =>
   project.snapshot().paragraphs.find((paragraph) => paragraph.id === id)?.styles;
+
+const styleOperations = (project: LocalProject) =>
+  project.snapshot().operations.filter(({ payload }) => payload.kind === "style");
 
 const alone: ScreenplayParagraph = { id: "a", type: "action", text: "She is not alone." };
 const partly: ScreenplayParagraph = {
@@ -87,6 +90,50 @@ describe("toggling a style over text ranges", () => {
     expect(project.toggleStyle([{ paragraphId: "a", start: 4, end: 4 }], "bold")).toBeNull();
     expect(project.toggleStyle([{ paragraphId: "gone", start: 0, end: 3 }], "bold")).toBeNull();
     expect(project.snapshot().canUndo).toBe(false);
+    await project.flushPendingEdits();
+    expect(styleOperations(project)).toEqual([]);
+  });
+
+  it("logs a signed style operation when a style is turned on and off (#493)", async () => {
+    const project = await openProject([alone]);
+    const range = { paragraphId: "a", start: 7, end: 10 };
+    project.toggleStyle([range], "bold");
+    project.toggleStyle([range], "bold");
+    await project.flushPendingEdits();
+    const bolded = [{ start: 7, end: 10, styles: ["bold"] }];
+    const [on, off] = styleOperations(project);
+    expect(on.signature).toEqual(expect.any(String));
+    expect(on.payload).toMatchObject({
+      kind: "style",
+      paragraphId: "a",
+      style: { start: 7, end: 10, style: "bold", on: true },
+      before: await digest([]),
+      after: await digest(bolded),
+    });
+    expect(off.payload).toMatchObject({
+      kind: "style",
+      paragraphId: "a",
+      style: { start: 7, end: 10, style: "bold", on: false },
+      before: await digest(bolded),
+      after: await digest([]),
+    });
+  });
+
+  it("logs one style operation per paragraph of a selection across paragraphs", async () => {
+    const project = await openProject([alone, partly]);
+    project.toggleStyle(
+      [
+        { paragraphId: "a", start: 11, end: 17 },
+        { paragraphId: "b", start: 0, end: 10 },
+      ],
+      "underline",
+    );
+    await project.flushPendingEdits();
+    expect(styleOperations(project).map(({ payload }) => payload.paragraphId)).toEqual(["a", "b"]);
+    expect(styleOperations(project)[1].payload).toMatchObject({
+      before: await digest(partly.styles),
+      after: await digest(stylesOf(project, "b")),
+    });
   });
 
   it("is one undo step of its own, separate from typing just before it", async () => {
