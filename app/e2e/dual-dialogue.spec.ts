@@ -83,7 +83,7 @@ test.beforeEach(async ({ page }) => {
 test.describe("gutter type menu in a pair", () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 
-  test.fixme("changes the paragraph it was shown for (#505)", async ({ page }) => {
+  test("changes the paragraph it was shown for (#505)", async ({ page }) => {
     await importPair(
       page,
       `<Paragraph Type="Character"><Text>ANNA</Text></Paragraph>
@@ -125,6 +125,58 @@ test.describe("gutter type menu in a pair", () => {
         { type: "dialogue", text: "Left side." },
         { type: "character", text: "BEN" },
         { type: "dialogue", text: "Right side." },
+        after,
+      ]);
+  });
+
+  test("shows a right-column paragraph's menu in the right margin (#505)", async ({ page }) => {
+    await importPair(page);
+    const right = await editor(page, "Right side.").boundingBox();
+    if (!right) throw new Error("Right side. is not visible");
+    await page.mouse.move(right.x + right.width / 2, right.y + right.height / 2);
+    await expect(paragraph(page, "Right side.")).toHaveClass(/\bis-hovered\b/);
+
+    // The menu sits right of the right column, clear of the left column's gutter menu.
+    const menu = await typeSelect(page, "Right side.").boundingBox();
+    const leftMenu = await typeSelect(page, "Left side.").boundingBox();
+    if (!menu || !leftMenu) throw new Error("A type menu has no box");
+    expect(menu.x).toBeGreaterThan(right.x + right.width);
+    expect(menu.x + menu.width).toBeLessThan(leftMenu.x + 820);
+    const x = menu.x + menu.width / 2;
+    const y = menu.y + menu.height / 2;
+    await page.mouse.move(x, y);
+    await expect(paragraph(page, "Right side.")).toHaveClass(/\bis-hovered\b/);
+    await expect(typeSelect(page, "Right side.")).toHaveCSS("opacity", "1");
+    expect(
+      await typeSelect(page, "Right side.").evaluate(
+        (select, [px, py]) => document.elementFromPoint(px, py) === select,
+        [x, y],
+      ),
+    ).toBe(true);
+
+    // The left column's invisible menus take no clicks over its visible one.
+    const leftX = leftMenu.x + leftMenu.width / 2;
+    const leftY = leftMenu.y + leftMenu.height / 2;
+    await page.mouse.move(leftX, leftY);
+    await expect(paragraph(page, "Left side.")).toHaveClass(/\bis-hovered\b/);
+    expect(
+      await typeSelect(page, "Left side.").evaluate(
+        (select, [px, py]) => document.elementFromPoint(px, py) === select,
+        [leftX, leftY],
+      ),
+    ).toBe(true);
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    await page.locator("select.element-type-select:focus").selectOption("parenthetical");
+    await expect
+      .poll(() => renderedParagraphs(page))
+      .toEqual([
+        before,
+        ...pair.slice(0, 3),
+        { type: "parenthetical", text: "Right side." },
         after,
       ]);
   });
