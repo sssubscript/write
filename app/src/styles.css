@@ -382,8 +382,8 @@
 .privacy-note strong { margin-bottom: 2px; color: #a6d8cf; font-size: 10px; }
 
 @media (min-width: 761px) {
-  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select, .dual-dialogue__speech + .dual-dialogue__speech .element-type-placeholder { left: calc(100% + 6px); }
-  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select { width: 84px; }
+  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select, .dual-dialogue__speech + .dual-dialogue__speech .element-type-placeholder { left: calc(100% + 4px); }
+  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select { width: 88px; padding-right: 16px; }
   :scope.is-scenes-collapsed .panel-visibility-button:not(.panel-visibility-button-right) { left: 50px; }
   :scope.is-scenes-collapsed .document-title { padding-left: 48px; }
 }

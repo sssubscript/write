@@ -181,7 +181,9 @@ export function ScreenplayPages({
   const numbers = pageNumbers(pages);
 
   const updateHoveredParagraph = (event: React.MouseEvent<HTMLElement>) => {
-    const nextParagraphId = paragraphAtPointer(event.currentTarget, event.clientX, event.clientY)?.dataset.paragraphId || null;
+    const nextParagraphId =
+      paragraphAtPointer(event.currentTarget, event.clientX, event.clientY)?.dataset.paragraphId ||
+      null;
     setHoveredParagraphId((current) => (current === nextParagraphId ? current : nextParagraphId));
   };
 
