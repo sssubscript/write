@@ -59,7 +59,7 @@ Final Draft has no published schema. This comparison uses the structure of the f
 | Several `<Text>` runs in a paragraph | Joined in order | Supported |
 | Run `Style` `Bold`, `Italic`, `Underline`, `Strikeout`, `AllCaps`, alone or combined with `+` | Imported as styled ranges, shown in the editor, and exported as one styled `<Text>` run per range; other `Style` names are dropped | Supported ([#452](https://github.com/sssubscript/write/issues/452)) |
 | Run `Font`, `Size`, `Color`, `Background`, `AdornmentStyle` | Dropped; adornment text is kept | Not supported; documented in the README by #452 |
-| `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Speeches imported one after the other | [#453](https://github.com/sssubscript/write/issues/453) |
+| `<DualDialogue>`, bare or inside an untyped `<Paragraph>` | Imported as a side-by-side pair: the second speech's Character is marked dual. Exported as one `<DualDialogue>` block inside an untyped `<Paragraph>`; a dual mark with no speech before it is exported as an ordinary paragraph | Supported ([#453](https://github.com/sssubscript/write/issues/453)) |
 | `<TitlePage>` | Title read into the script title; the rest kept and written back on export | [#454](https://github.com/sssubscript/write/issues/454) |
 | Scene `Number` | Imported as written (including suffixes such as `12A`) and exported on numbered scene headings | Supported |
 | `<ScriptNote>` | Imported as a Comment note on the text run after it, kept out of the text; Write notes are exported as `<ScriptNote>` before the text they mark | Supported ([#457](https://github.com/sssubscript/write/issues/457)) |
@@ -88,7 +88,7 @@ Each supported feature maps to tests that fail if it breaks. Unit tests are in [
 | Only `<Content>` is imported | Unit: "imports only the script body, not the title page, headers, or other sections" |
 | Title page (#454) | Unit: the `FDX title page import` and `FDX title page export` tests, including "round-trips the title and title page through export and import". E2E: "takes the title from the title page and exports the title page back (#454)" |
 | Nested metadata kept out of the text (#440) | Unit: "ignores scene properties and script notes in paragraphs without text". E2E: "ignores scene summaries, arc beats, and script notes in empty paragraphs" |
-| Dual dialogue, bare and wrapped | Unit: the first two `FDX document model` tests. E2E: "imports wrapped dual dialogue as separate paragraphs (#18)" |
+| Dual dialogue, bare and wrapped (#453) | Unit: "imports semantic paragraphs, inline runs, and dual dialogue content", "marks the second speech of a dual dialogue block", "round-trips dual dialogue as one wrapped block, from either form", "exports a dual flag with no speech before it as an ordinary paragraph", and "imports dual dialogue wrapped in an untyped paragraph as separate elements". E2E: "imports wrapped dual dialogue as separate paragraphs (#18)", "keeps unwrapped dual dialogue side by side through export and re-import (#453)", "keeps wrapped dual dialogue side by side through export and re-import (#453)", and "breaks and makes dual dialogue from the toolstrip (#453)" |
 | CDATA, character references, lowercase element names | Unit: "reads CDATA sections, character references, and lowercase element names" |
 | Empty documents | Unit: "returns no paragraphs when the document has no script body". E2E: the `empty.fdx` error case |
 | Malformed and foreign XML | Unit: "rejects malformed and unrelated XML". E2E: the `broken.fdx` error case |

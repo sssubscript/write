@@ -71,7 +71,7 @@ Known limitations: undoing one paste of several Write elements takes one undo st
 
 **Undo** and **Redo** in the toolbar, or **Cmd/Ctrl+Z** and **Cmd/Ctrl+Shift+Z** (or **Cmd/Ctrl+Y**), step back and forward through your changes to the screenplay.
 
-- **What can be undone.** Paragraph text, splitting and joining paragraphs, adding and removing paragraphs, element-type changes (Tab, Shift+Tab, or the element-type select), scene moves, pastes, and notes added or removed in Annotate mode. The title, logline, and genres are not undoable; change them back by hand.
+- **What can be undone.** Paragraph text, splitting and joining paragraphs, adding and removing paragraphs, element-type changes (Tab, Shift+Tab, or the element-type select), making and breaking dual dialogue, scene moves, pastes, and notes added or removed in Annotate mode. The title, logline, and genres are not undoable; change them back by hand.
 - **How big one step is.** Edits made less than about half a second apart are merged into one step, so a sentence typed without pausing is undone all at once. Pressing Enter, changing an element's type, moving a scene, and adding or removing a paragraph always start a new step. A paste is always one step of its own, however many elements it adds: one undo removes the whole paste, along with any selection it replaced, and one redo puts it back.
 - **Write and Annotate modes.** The keyboard shortcuts work only in Write mode. The toolbar **Undo** and **Redo** buttons work in both modes, and in Annotate mode they undo and redo notes as well as text. Both the buttons and the shortcuts are disabled while you preview a version from **History**.
 - **Shared drafts.** Undo reverses only your own edits, never a collaborator's. Your history still includes edits you made before you shared the script, so after a collaborator has made changes, repeated undos can still remove text you wrote earlier, even text a collaborator has since edited around.
@@ -91,6 +91,31 @@ Known limitations: after an undo or redo the caret doesn't always return to wher
 - **Shared drafts.** Styling syncs to collaborators like typing. When you style a range while a collaborator types in the same paragraph, the two merge: text they type inside the range you are bolding ends up bold.
 - **Versions and signing.** Styles sync, and saved versions, shared drafts, copy and paste within Write, and Export Final Draft keep them. A style change is not yet a signed edit, though: it isn't recorded under `operations` and doesn't count toward a version's "signed changes" ([#493](https://github.com/sssubscript/write/issues/493)). A **History** preview shows the version's text in its styles and highlights text whose styling differs from the current text, and **Edit from here** restores the version's styles. In a [signed archive](#signed-archive), styles appear in the unsigned `paragraphs` snapshot, and in the paragraphs stored with each signed version under `checkpoints`.
 
+### Dual dialogue
+
+Dual dialogue is two speeches printed side by side, for characters talking at the same time. A speech is a Character and the Parentheticals and Dialogue under it. The first speech is on the left, and the speech after it on the right.
+
+**Dual dialogue** in the Write toolbar makes and breaks a pair for the speech the caret is in:
+
+- **Making a pair.** With the caret anywhere in a speech (its Character, a Parenthetical, or a Dialogue) that comes right after another speech, the button puts it beside that speech.
+- **Breaking a pair.** Inside a pair the button shows as pressed. Clicking it with the caret in either speech breaks the pair, and the right speech goes back below the left one.
+- **When it is disabled.** In the first speech of a run of speeches (there is nothing before it to stand beside), outside speeches, and while you preview a version from **History**.
+- Making or breaking a pair is a signed edit, recorded like typing, and one step for **Undo** and **Redo**.
+
+Editing inside a pair:
+
+- **Enter** at the end of the left speech inserts an Action between the two speeches, as it does after any Dialogue. The speeches are no longer next to each other, so the pair breaks and the right speech drops below. Changing the new paragraph to a Parenthetical or Dialogue (it then belongs to the left speech), or deleting it, pairs them again.
+- Changing the right speech's Character to another type breaks the pair; changing it back to Character restores it.
+- The caret and the arrow keys follow the script's order: through the left speech, then the right speech, then on to the paragraph after the pair.
+
+**Copy and paste.** Copying a pair puts both speeches on the clipboard, one after the other. Pasting them back gives two ordinary speeches, not a pair; use the button to pair them again.
+
+**History.** A preview shows each version's pairs as they were when it was saved, and **Edit from here** restores them. A change that only makes or breaks a pair isn't highlighted as a difference in the preview, because the text and element types are the same.
+
+**Pages.** A pair is laid out as one unit, as tall as its taller speech. It moves to the next page as a whole rather than splitting, and a pair taller than a page starts a new page that grows to fit it (see [Pages](#pages)).
+
+For how pairs are imported from and exported to Final Draft, see [Importing and exporting](#importing-and-exporting).
+
 ### Pages
 
 The script is laid out on printed-size pages, and page breaks are placed automatically as you write. A Character never ends up at the bottom of one page with its lines on the next: the Character and the Dialogue and Parentheticals under it move to the next page together. Each page shows its number in the top-right corner. When the paragraph you're typing in grows past the foot of a page and moves to the next one, the caret moves with it and typing continues normally.
@@ -99,6 +124,7 @@ Nothing is cut off when an element is taller than a page:
 
 - **A single element taller than a page** isn't split. It starts a new page, and that page grows to fit it. A Character followed by a single Dialogue taller than a page is treated the same way: the two move to a new page together, which grows to fit them.
 - **A dialogue block taller than a page** that has more than one Dialogue or Parenthetical under its Character is split between those elements, never inside one. The first page ends with "(MORE)", and the next page starts with the character's name followed by "(CONT'D)".
+- **A dual dialogue pair** is never split. It takes as much of the page as its taller speech, moves to the next page as a whole when it doesn't fit, and a pair taller than a page gets a page of its own that grows to fit it (see [Dual dialogue](#dual-dialogue)).
 
 **Single page** in the toolbar shows the whole script on one continuous page with no page breaks; **Paged view** switches back. The choice isn't remembered: after a reload the script opens in paged view again.
 
@@ -316,7 +342,7 @@ What an import keeps and what it drops:
 | Paragraph text | Kept. Empty Action paragraphs are dropped. |
 | Styled text runs: `Style` values Bold, Italic, Underline, Strikeout, and AllCaps, alone or combined (such as `Bold+Underline`) | Kept, and shown in the editor. Other `Style` values are dropped, and the text is kept. |
 | Run fonts and colors: the `Font`, `Size`, `Color`, and `Background` attributes of a `<Text>` run | Dropped. The text is kept, in the script's own font. |
-| Dual dialogue | The text and paragraph types are kept, but the two speeches are imported one after the other instead of side by side ([#453](https://github.com/sssubscript/write/issues/453)). |
+| Dual dialogue | Kept. The two speeches are shown side by side, whether the file wraps `<DualDialogue>` in an untyped `<Paragraph>` or not, and **Export Final Draft** writes each pair as one `<DualDialogue>` block inside a `<Paragraph>`. See [Dual dialogue](#dual-dialogue). |
 | Title page | The title fills the script's title: the first centered lines, up to a blank line or a credit such as "by" or "Written by", joined with spaces. The rest of the title page text (authors, contact, draft date) is kept with the script and written back on export. Write doesn't show it, and its styling is dropped. |
 | Scene numbers | Kept as written, including letter suffixes such as `12A`, and exported again. |
 | Revisions (revision marks, colors, and sets) | Kept. A revised paragraph shows its revision mark in the right margin, and export writes the revision sets and marks back. Deleted revision text (`<DeletedText>`) is kept with its revision set and its place in the paragraph, and exported back there. It isn't shown in the editor or part of the editable text. If the text around it is edited, it moves with the text; it is dropped only from an Action paragraph whose remaining text is empty. |
