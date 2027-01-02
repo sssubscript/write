@@ -58,6 +58,40 @@ const stylesPerCharacter = ({ text, styles }: StyledText) =>
 const sameStyles = (left: readonly TextStyle[], right: readonly TextStyle[]) =>
   left.length === right.length && left.every((style, index) => style === right[index]);
 
+/** Adds one character to the diff, extending the last part when its type and styles match. */
+const appendCharacter = (
+  segments: StyledDiffSegment[],
+  type: StyledDiffSegment["type"],
+  character: string,
+  styles: TextStyle[],
+) => {
+  const last = segments.at(-1);
+  if (last && last.type === type && sameStyles(last.styles, styles)) last.text += character;
+  else segments.push({ type, text: character, styles });
+};
+
+/** How one character of a diff segment shows, and which versions' offsets it moves past. */
+type CharacterPart = {
+  type: StyledDiffSegment["type"];
+  styles: TextStyle[];
+  advancesLive: boolean;
+  advancesHistoric: boolean;
+};
+
+const characterPart = (
+  segmentType: DiffSegment["type"],
+  liveStyles: TextStyle[] | undefined,
+  historicStyles: TextStyle[] | undefined,
+): CharacterPart => {
+  if (segmentType === "removed")
+    return { type: "removed", styles: [], advancesLive: true, advancesHistoric: false };
+  const styles = historicStyles ?? [];
+  if (segmentType === "added")
+    return { type: "added", styles, advancesLive: false, advancesHistoric: true };
+  const type = sameStyles(styles, liveStyles ?? []) ? "same" : "restyled";
+  return { type, styles, advancesLive: true, advancesHistoric: true };
+};
+
 /**
  * The saved version's paragraph diffed against the live one, each part carrying the styles the
  * version shows it in, with shared text whose styles changed marked `restyled`.
@@ -66,27 +100,19 @@ export const styledDiffSegments = (live: StyledText, historic: StyledText): Styl
   const liveStyles = stylesPerCharacter(live);
   const historicStyles = stylesPerCharacter(historic);
   const segments: StyledDiffSegment[] = [];
-  const push = (type: StyledDiffSegment["type"], character: string, styles: TextStyle[]) => {
-    const last = segments.at(-1);
-    if (last && last.type === type && sameStyles(last.styles, styles)) last.text += character;
-    else segments.push({ type, text: character, styles });
-  };
   let liveIndex = 0;
   let historicIndex = 0;
   for (const segment of diffSegments(live.text, historic.text)) {
     for (const character of segment.text) {
+      const part = characterPart(
+        segment.type,
+        liveStyles[liveIndex],
+        historicStyles[historicIndex],
+      );
+      appendCharacter(segments, part.type, character, part.styles);
       // `for...of` walks code points; offsets count UTF-16 units like the styled runs do.
-      const width = character.length;
-      if (segment.type === "removed") {
-        push("removed", character, []);
-        liveIndex += width;
-        continue;
-      }
-      const styles = historicStyles[historicIndex] ?? [];
-      const restyled = segment.type === "same" && !sameStyles(styles, liveStyles[liveIndex] ?? []);
-      push(restyled ? "restyled" : segment.type, character, styles);
-      historicIndex += width;
-      if (segment.type === "same") liveIndex += width;
+      if (part.advancesLive) liveIndex += character.length;
+      if (part.advancesHistoric) historicIndex += character.length;
     }
   }
   return segments;
