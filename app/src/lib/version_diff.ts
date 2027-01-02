@@ -104,7 +104,11 @@ export const styledDiffSegments = (live: StyledText, historic: StyledText): Styl
   let historicIndex = 0;
   for (const segment of diffSegments(live.text, historic.text)) {
     for (const character of segment.text) {
-      const part = characterPart(segment.type, liveStyles[liveIndex], historicStyles[historicIndex]);
+      const part = characterPart(
+        segment.type,
+        liveStyles[liveIndex],
+        historicStyles[historicIndex],
+      );
       appendCharacter(segments, part.type, character, part.styles);
       // `for...of` walks code points; offsets count UTF-16 units like the styled runs do.
       if (part.advancesLive) liveIndex += character.length;
