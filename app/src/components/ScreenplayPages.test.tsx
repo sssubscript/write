@@ -2,7 +2,7 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScreenplayParagraph } from "../lib/fdx";
-import { ScreenplayPages } from "./ScreenplayPages";
+import { paragraphAtPointer, ScreenplayPages } from "./ScreenplayPages";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -90,5 +90,35 @@ describe("ScreenplayPages dual dialogue", () => {
         : (element as HTMLElement).dataset.paragraphId,
     );
     expect(topLevelIds).toEqual(["a1", "dual", "a2"]);
+  });
+});
+
+describe("paragraphAtPointer", () => {
+  /** A paragraph element that reports the given bounds. */
+  const paragraphAt = (id: string, left: number, top: number, right: number, bottom: number) => {
+    const element = document.createElement("div");
+    element.className = "paragraph";
+    element.dataset.paragraphId = id;
+    element.getBoundingClientRect = () =>
+      ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect;
+    container.append(element);
+    return element;
+  };
+
+  it("picks the paragraph nearest the pointer on its row, not the first one (#505)", () => {
+    const above = paragraphAt("above", 100, 0, 700, 20);
+    paragraphAt("left", 100, 30, 380, 50);
+    paragraphAt("right", 420, 30, 700, 70);
+    const at = (x: number, y: number) => paragraphAtPointer(container, x, y)?.dataset.paragraphId;
+
+    expect(at(500, 40)).toBe("right");
+    expect(at(200, 40)).toBe("left");
+    // The left gutter goes to the left speech, the right margin to the right speech.
+    expect(at(20, 40)).toBe("left");
+    expect(at(760, 40)).toBe("right");
+    // Below the left speech, only the right speech is on the row.
+    expect(at(20, 60)).toBe("right");
+    expect(at(20, 10)).toBe(above.dataset.paragraphId);
+    expect(at(20, 25)).toBeUndefined();
   });
 });

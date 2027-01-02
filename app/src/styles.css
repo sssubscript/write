@@ -252,6 +252,8 @@
 .element-type-select { position: absolute; top: -2px; left: calc(-126px - var(--element-gutter-offset, 0px)); width: 112px; height: 24px; padding: 0 18px 0 6px; border: 1px solid #9ca3af; border-radius: 4px; background: #e5e7eb; color: #4b5563; opacity: 0; font: 700 13px ui-monospace, monospace; text-transform: uppercase; cursor: pointer; user-select: none; -webkit-user-select: none; transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease; }
 .element-type-select option { background: #e5e7eb; color: #4b5563; }
 .paragraph.is-hovered .element-type-select, .element-type-select:focus { border-color: #6b7280; background: #e5e7eb; opacity: 1; }
+/* An invisible select takes no clicks, so it never covers another paragraph's visible select (#505). */
+.paragraph:not(.is-hovered) > .element-type-select:not(:focus) { pointer-events: none; }
 .paragraph.is-active .element-type-placeholder { opacity: .65; }
 .paragraph.is-hovered .element-type-placeholder { opacity: 0; }
 .page-add-element { display: flex; align-items: center; gap: 7px; margin: 28px auto 0; padding: 7px 11px; border: 1px dashed #c5c4bd; border-radius: 5px; background: transparent; color: #868780; font: 11px ui-monospace, monospace; cursor: pointer; }
@@ -277,6 +279,7 @@
 .dual-dialogue .paragraph-character { --element-gutter-offset: calc(83px + var(--dual-column-offset)); width: auto; margin-left: 30%; }
 .dual-dialogue .paragraph-parenthetical { --element-gutter-offset: calc(28px + var(--dual-column-offset)); width: auto; margin-left: 10%; }
 .dual-dialogue .paragraph-dialogue { --element-gutter-offset: var(--dual-column-offset); width: auto; margin-left: 0; }
+/* The right speech's selects sit in the right margin, so each column's select is reachable from its own side (#505). */
 .paragraph-transition textarea { text-align: right; }
 .paragraph-transition .paragraph-editor { text-align: right; }
 /* Act breaks are centered, upper-case, and underlined, as Final Draft's defaults set them. */
@@ -379,6 +382,8 @@
 .privacy-note strong { margin-bottom: 2px; color: #a6d8cf; font-size: 10px; }
 
 @media (min-width: 761px) {
+  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select, .dual-dialogue__speech + .dual-dialogue__speech .element-type-placeholder { left: calc(100% + 4px); }
+  .dual-dialogue__speech + .dual-dialogue__speech .element-type-select { width: 88px; padding-right: 16px; }
   :scope.is-scenes-collapsed .panel-visibility-button:not(.panel-visibility-button-right) { left: 50px; }
   :scope.is-scenes-collapsed .document-title { padding-left: 48px; }
 }
@@ -478,6 +483,7 @@
   .element-type-select { z-index: 2; top: 0; left: auto; right: 0; width: auto; height: 22px; background: #ebeae5; opacity: 0; visibility: hidden; }
   .paragraph.is-hovered .element-type-select { opacity: 0; }
   .paragraph.is-active .element-type-select, .element-type-select:focus { opacity: 1; visibility: visible; }
+  .paragraph.is-active > .element-type-select:not(:disabled) { pointer-events: auto; }
   .paragraph-transition .element-type-select { left: 0; right: auto; }
   /* Annotate mode disables the select, so it gets no room and stays out of the text being marked up. */
   .screenplay-page--annotate .paragraph.is-active { padding-top: 0; }

@@ -58,11 +58,25 @@ function useSharedPointerHandlers(project: LocalProject | null) {
   return { publishPointer, clearPointer };
 }
 
-const paragraphAtPointer = (event: React.MouseEvent<HTMLElement>) =>
-  [...event.currentTarget.querySelectorAll<HTMLElement>(".paragraph")].find((element) => {
+/**
+ * The paragraph on the pointer's row that is horizontally nearest the pointer. A dual dialogue
+ * pair puts two paragraphs on one row, so the row alone does not say which one is hovered: the
+ * left gutter belongs to the left speech and the right margin to the right speech (#505).
+ */
+export const paragraphAtPointer = (container: HTMLElement, clientX: number, clientY: number) => {
+  let nearest: HTMLElement | undefined;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const element of container.querySelectorAll<HTMLElement>(".paragraph")) {
     const bounds = element.getBoundingClientRect();
-    return event.clientY >= bounds.top && event.clientY <= bounds.bottom;
-  });
+    if (clientY < bounds.top || clientY > bounds.bottom) continue;
+    const distance = Math.max(bounds.left - clientX, 0, clientX - bounds.right);
+    if (distance < nearestDistance) {
+      nearest = element;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+};
 
 const pageClassName = (mode: EditorMode, isHistoryPreview: boolean) =>
   `screenplay-page${mode === "annotate" ? " screenplay-page--annotate" : ""}${isHistoryPreview ? " screenplay-page--history-preview" : ""}`;
@@ -167,7 +181,9 @@ export function ScreenplayPages({
   const numbers = pageNumbers(pages);
 
   const updateHoveredParagraph = (event: React.MouseEvent<HTMLElement>) => {
-    const nextParagraphId = paragraphAtPointer(event)?.dataset.paragraphId || null;
+    const nextParagraphId =
+      paragraphAtPointer(event.currentTarget, event.clientX, event.clientY)?.dataset.paragraphId ||
+      null;
     setHoveredParagraphId((current) => (current === nextParagraphId ? current : nextParagraphId));
   };
 
