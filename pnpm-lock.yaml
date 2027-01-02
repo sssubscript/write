@@ -6,7 +6,7 @@ settings:
 
 overrides:
   semver@7: ^7.8.6
-  ws@8: ^8.23.0
+  ws@8: ^8.23.4
 
 patchedDependencies:
   y-webrtc@10.3.0:
@@ -1995,8 +1995,8 @@ packages:
       '@cloudflare/workers-types':
         optional: true
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3266,7 +3266,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.13.3)
       undici: 7.30.2
       workerd: 1.20261127.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -3644,7 +3644,7 @@ snapshots:
       - utf-8-validate
       - vitest
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xml-name-validator@5.0.0: {}
 
@@ -3667,7 +3667,7 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.31)
       yjs: 13.6.31
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
